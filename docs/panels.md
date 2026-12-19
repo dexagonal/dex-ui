@@ -1,0 +1,137 @@
+# Dex Panels specification
+
+**Version 1 of the layout contract · Dex UI · December 2026**
+
+Dex Panels arranges application-owned views. An IDE, a monitoring console and a signal editor can register different content with the same layout engine. No renderer needs a product account, network access or a service.
+
+## The experience to preserve
+
+Open a conversation, a diff and a terminal. Put the diff on a second screen, move the terminal below it, switch projects in the conversation and disconnect the display. The diff and terminal must remain reachable with their original projects, the conversation must keep its draft and the terminal must have only one input owner. Opening the same arrangement in a narrow window must not write a phone layout over it.
+
+Use the standalone **Signal lab** to exercise that contract. A choice of signal and its parameters drives multiple panels. Move a plot between windows and adjust a parameter from the first window. Both windows must reflect one model. The same interaction must work on a phone with a single visible panel and on a tablet with two.
+
+## Ownership
+
+| Object | Owner and lifetime |
+| --- | --- |
+| Resource | Application session. A document, stream, task or instrument may outlive every window. |
+| Panel | One registered view with a stable, opaque ID. Opening a second view of a resource gives it a new ID. |
+| Stack | Ordered tab IDs and one active member. Contains no view objects. |
+| Split | Two subtrees, a logical axis and a preferred share for the first child. Nest them to create arbitrary rows and columns. |
+| Float | A panel above a window's tree with a logical rectangle and stacking order. |
+| Window | One dock root, possibly empty, and independent floats. The main window survives extraction of its last panel. |
+| Workspace | A versioned document, active panel and one writer coordinating all open windows. |
+| Renderer | Native views, focus handles, gestures, drag preview, window handles, display metrics and theme. |
+
+The registry supplies localized titles and render functions, minimum sizes and explicit permissions. A product can implement pinned versus follow-selection behavior by binding a resource to a panel. The engine is unaware of the resource or binding. Store drafts, credentials, privileged handles, file paths and network connections outside layout JSON and undo history. Use application state keyed by ID for content that must survive a cross-window remount. A layout change must never send a prompt, execute a terminal command or start a second stream.
+
+## Portable document
+
+Use UTF-8 JSON with a version, logical window IDs, a focused panel and ordered window records. IDs are non-empty, stable ASCII identifiers, at most 96 bytes, containing letters, digits, dot, colon, underscore or hyphen. The reserved window ID is `main`. Source addresses for splitters are paths of left and right branches from the current root. Only use them against the revision that produced them.
+
+```json
+{
+  "version": 1,
+  "focus": "plot",
+  "windows": [{
+    "id": "main",
+    "root": {
+      "kind": "split", "axis": "x", "ratio": 0.6,
+      "first": { "kind": "stack", "tabs": ["plot"], "active": "plot" },
+      "second": { "kind": "stack", "tabs": ["controls", "notes"], "active": "controls" }
+    },
+    "floats": []
+  }]
+}
+```
+
+Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the window's usable area. Clamp restored geometry before presenting it. Exact monitor identity and OS coordinates stay local to the host. A saved document expresses intent. The renderer projects it into available space, excluding toolbars, safe areas and keyboard occlusion. Resizing the viewport and changing orientation never mutate preferred shares.
+
+### Invariants
+
+- The main window exists and window IDs are unique. Each registered panel has exactly one placement. Each stack has one or more distinct tabs and selects a member. The focused panel exists and is active in its stack or floating.
+- A split is binary. Its ratio is finite and strictly between zero and one. Empty stacks disappear and single-child splits collapse. A secondary window that loses its last panel closes.
+- A command either returns a valid replacement or an identifiable error. It cannot partially remove a source. Stale drag targets, unknown IDs, cyclic or excessively deep trees, incompatible versions and malformed geometry must not alter a working workspace.
+- The host validates a restored document against its current catalog and capabilities. Keep the last good layout or fall back to a known template on failure. Import and export must never include application content. A future version needs an explicit migration or a clean version error.
+- Keep undo scoped to layout edits. A whole drag is one edit. View selection alone must not flood history. New edits invalidate redo. Policy changes invalidate incompatible history. Revalidate restored placements.
+
+## Commands and feedback
+
+| User intention | Command semantics and preview |
+| --- | --- |
+| Focus a panel | Activate its tab. Raise a float. Transfer keyboard focus to the receiving view using the host adapter. |
+| Reorder | Drop before or after a tab. Show an insertion line. Resolve the index after removing the source. |
+| Stack | Drop in a group's centre. Append to its tabs and select the incoming panel. |
+| Split | Drop at its left, right, top or bottom edge. Split the target group, defaulting to equal shares. Treat a whole-window target separately from a local target. |
+| Resize | Drag a separator or use arrows. Clamp to both subtree minima. Snap to even shares and neighbouring dividers. Double-click or press Enter to equalize. |
+| Align | Equalize a split or use aligned rows in a grid. Matching dividers can share a ratio. Constrain the shared move to all participants. |
+| Float | Move above the current dock. A title grip repositions it. A corner or a command resizes it. Dock through the menu or a drop. |
+| Extract | Open a secondary window from a user action, then commit a move. Its dock accepts tabs, further splits and panels from any other window. |
+| Gather | Return secondary arrangements to the main window. Respect ordinary transfer restrictions. Preserve all IDs and the active panel. |
+| Recover | On actual loss of a host, reclaim its panels exactly once even if gathering was disabled. Rebind the lost window's restricted panels to an accessible home, or use an app-supplied recovery window. |
+| Focus mode | Temporarily fill available space with one panel. Escape restores the previous tree and focus. |
+| Presets | Apply a named complete layout through validation. Give the app ownership of names and bindings. Preserve a safe undo path. |
+
+Drag feedback starts after a short movement threshold. Keep a visible label beside the pointer, mark the source and draw a preview over the destination. Distinguish an invalid target with text as well as color. Cancel on Escape, loss of pointer capture, a stale revision or OS interruption. Keep destructive decisions out of pointer movement. The accessible alternative is a destination menu or keyboard command.
+
+### Permissions
+
+The host configures each panel and can expose a subset as editable preferences. A user preference can restrict an app permission. It cannot grant an operation forbidden by the host. Resolve current policy before preview and again at commit. The input source is part of the command.
+
+| Setting | False means |
+| --- | --- |
+| move | Block direct relocation including explicit commands and tab reordering. Keep activation available. |
+| drag | Block pointer relocation. Keep explicit menu and keyboard operations if permitted. |
+| resize | Disable manual resizing of that float or any divider affecting the panel, including an inactive tab. Adaptive reflow still runs. |
+| transfer | Keep the panel in its current logical window. It may still move within that window. |
+| float | Deny entry into the floating layer. Permit docking an existing float if allowed. |
+
+The host may omit support for extra OS windows or floats, especially on mobile. Disable or omit those commands and retain an in-window alternative. Closing an OS window is an exceptional recovery event, never a shortcut for ordinary transfers. Layout permissions govern placement. They do not authenticate users or authorize application data access.
+
+## Native mobile and adaptive layout
+
+Use SwiftUI with UIKit integration where necessary and Jetpack Compose on Android. Both consume Rust commands. There is no JavaScript engine, DOM, WebView or React Native runtime in either mobile renderer. Keep touch recognition, interactive animation, accessibility and drawing in platform UI code. The choice avoids a web runtime in the native sample. It does not by itself establish a performance advantage.
+
+| Available content area | Presentation |
+| --- | --- |
+| Narrow phone, split-screen app or keyboard-reduced height | One active panel. A thumb-reachable switcher gives every panel a name and a tap target. Overflow opens the full list. Expose secondary controls in a sheet. |
+| Tablet, foldable or wide phone | Allow a two-panel comparison if both minima fit. Reordering or changing the comparison pair is explicit. |
+| Large tablet with pointer or desktop | Show the preferred splits when feasible, with adjustable separators, keyboard commands and window controls according to host capability. |
+
+1. Compute minimum width and height bottom-up. A stack uses the greatest minima of all tabs. A split adds minima along its axis, takes their maximum across it and reserves the gutter.
+2. Place the preferred tree when it fits. Clamp the first extent into the feasible interval, round once and give the remainder to its sibling. Avoid fractional gaps. Width and height are logical points, dp or CSS pixels.
+3. When the tree cannot fit, keep the selected view and offer an adaptive comparison or switcher. Never leave a hidden panel without a way to select it. Compact floats become ordinary reachable entries. A phone-only preference such as switcher order belongs to the device.
+4. Give scrolling and text selection priority over drag. Start touch movement from an explicit handle or an intentional hold. Provide tap alternatives for every drag. Use at least 44 pt on Apple touch surfaces and 48 dp on Android. Respect keyboard insets, dynamic text, screen readers, reduced motion and hardware keyboards.
+5. Keep the selected view visible across rotation, backgrounding and resizing. Restore the wide arrangement once it fits. On hosts without secondary windows, recover detached views into a local workspace before displaying them. Prefer explicit placement over launching unsolicited windows.
+
+## Keyboard and accessibility
+
+Register actions by semantic ID. The default modifier pair is Alt + Shift (Option + Shift on macOS). Expose visible shortcut help, rebinding, clearing, conflict feedback and a reset. Keep keymaps separate from saved arrangements and allow the app to override the defaults. Scope handlers to the active workspace. Do not steal composition, typing, system, editor or terminal shortcuts.
+
+| Keys after modifiers | Action |
+| --- | --- |
+| Left, Right | Previous, next panel |
+| M | Move. Tab cycles destinations, arrows choose an edge, Space stacks, Enter confirms, Escape cancels. |
+| R | Focus a separator. Arrows adjust it and Enter centres it. |
+| F, W, G | Float or dock, extract, gather |
+| Z, Y | Undo, redo layout |
+| P, K | Panel menu, shortcut settings |
+
+Expose semantic tabs, labelled buttons, selected state and adjustable separators. Restore focus after a menu closes, a panel transfers or a window disappears. Announce a completed action or a refusal once. Theme tokens cover canvas, surfaces, ink, muted text, outlines, focus, selection, target overlay, gutter and corners. The app supplies content visuals and localized messages. Support both light and dark appearances.
+
+## Window transactions
+
+One coordinator owns the document. Open a host before removing a panel. For browsers, create the app-owned window synchronously from a user gesture. If blocked, keep the panel intact and explain the fallback. Mount only trusted app chrome in a satellite. A drag across windows transfers an opaque move token, never serialized application content. Reject unsolicited drops. Commands from a secondary window pass through the same writer. Use an explicit destination picker when the OS cannot expose continuous drag coordinates.
+
+When moving into an existing window, resolve its current dock and policy, preview the exact change, commit once and restore focus. Close empty windows after commit. Guard close callbacks against double recovery. On restart restore access to detached panels before requesting permission for new windows. Automatic monitor selection, unattended restoration and multi-process session management are separate host capabilities.
+
+## Performance and release gates
+
+Measure build outputs and fixtures. Targets are budgets, not observations.
+
+- Aim for at most 30 KiB gzip for the essential web engine, binding and chrome, excluding peer React and demo assets. Report optional packages separately. No dependency on an icon font, global store or network.
+- On a named test machine, target under 2 ms p95 for 32-panel geometry and hit testing. Report actual frame timing separately. A microbenchmark cannot establish 120 Hz rendering.
+- Limit drag projection to one visible update per frame. Persist only commits. Keep view models stable, avoid rebuilding unrelated content and redraw heavyweight graphics only when visible.
+- Exercise 50 transfer and recovery cycles, compact-to-wide projection, delayed signals, policy changes, a blocked window, invalid input and an unsaved draft. Flag real-device, mixed-DPI and OS coverage gaps explicitly.
+
+The initial standalone release excludes Cobalt integration, cloud sync, collaborative editing, executable third-party plugins and remote desktop services. Future extensions include group transfers, movable linked dividers outside templates, per-axis pinned dimensions, named device profiles and optional host-specific display selection.
