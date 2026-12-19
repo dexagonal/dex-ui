@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "examples/desktop"]
+default-members = ["crates/dex-panels", "crates/dex-panels-mobile"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+repository = "https://github.com/dexagonal/dex-ui"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
+dex-panels = { path = "crates/dex-panels" }
+dex-panels-gpui = { path = "crates/dex-panels-gpui" }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "symbols"
+
+[profile.mobile]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1

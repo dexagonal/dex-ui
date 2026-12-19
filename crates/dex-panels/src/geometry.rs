@@ -1,0 +1,267 @@
+use crate::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Copy, Clone, Serialize, Deserialize)]
+pub struct Viewport {
+    pub width: f64,
+    pub height: f64,
+    pub gap: f64,
+    #[serde(default)]
+    pub compact: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Projection {
+    pub compact: bool,
+    pub groups: Vec<Group>,
+    pub dividers: Vec<Divider>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Group {
+    pub rect: Rect,
+    pub tabs: Vec<String>,
+    pub active: String,
+    pub floating: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Divider {
+    pub rect: Rect,
+    pub axis: Axis,
+    pub path: String,
+    pub span: f64,
+    pub offset: f64,
+    pub low: f64,
+    pub high: f64,
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+}
+
+impl Divider {
+    pub fn ratio(&self, delta: f64) -> f64 {
+        let v = (self.offset + delta).clamp(self.low, self.high);
+        for f in [0.5, 1. / 3., 2. / 3.] {
+            if (v - self.span * f).abs() <= 5. {
+                return (self.span * f).clamp(self.low, self.high) / self.span;
+            }
+        }
+        v / self.span
+    }
+}
+
+impl Rect {
+    pub fn zone(&self, x: f64, y: f64) -> Option<Zone> {
+        let u = (x - self.x) / self.w;
+        let v = (y - self.y) / self.h;
+        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+            return None;
+        }
+        Some(if u < 0.24 {
+            Zone::Left
+        } else if u > 0.76 {
+            Zone::Right
+        } else if v < 0.25 {
+            Zone::Top
+        } else if v > 0.75 {
+            Zone::Bottom
+        } else {
+            Zone::Stack
+        })
+    }
+
+    fn fit_float(&self, frame: Rect, p: &Policy) -> Rect {
+        let w = (self.w * frame.w).max(p.min_width).min(self.w);
+        let h = (self.h * frame.h).max(p.min_height).min(self.h);
+        Rect {
+            x: (self.w * frame.x).min(self.w - w),
+            y: (self.h * frame.y).min(self.h - h),
+            w,
+            h,
+        }
+    }
+
+    fn divide(&self, axis: Axis, offset: f64, gap: f64) -> (Self, Self, Self) {
+        let Rect { x, y, w, h } = *self;
+        match axis {
+            Axis::X => (
+                Self { w: offset, ..*self },
+                Self {
+                    x: x + offset,
+                    w: gap,
+                    ..*self
+                },
+                Self {
+                    x: x + offset + gap,
+                    w: w - offset - gap,
+                    ..*self
+                },
+            ),
+            Axis::Y => (
+                Self { h: offset, ..*self },
+                Self {
+                    y: y + offset,
+                    h: gap,
+                    ..*self
+                },
+                Self {
+                    y: y + offset + gap,
+                    h: h - offset - gap,
+                    ..*self
+                },
+            ),
+        }
+    }
+}
+
+impl Node {
+    fn minimum(&self, axis: Axis, c: &Catalog, gap: f64) -> f64 {
+        match self {
+            Self::Stack { tabs, .. } => tabs
+                .iter()
+                .map(|id| {
+                    if axis == Axis::X {
+                        c[id].min_width
+                    } else {
+                        c[id].min_height
+                    }
+                })
+                .fold(0., f64::max),
+            Self::Split {
+                axis: direction,
+                first,
+                second,
+                ..
+            } => {
+                let a = first.minimum(axis, c, gap);
+                let b = second.minimum(axis, c, gap);
+                if axis == *direction {
+                    a + b + gap
+                } else {
+                    a.max(b)
+                }
+            }
+        }
+    }
+
+    fn arrange(&self, out: &mut Projection, r: Rect, path: &str, gap: f64, c: &Catalog) {
+        match self {
+            Self::Stack { tabs, active } => out.groups.push(Group {
+                rect: r,
+                tabs: tabs.clone(),
+                active: active.clone(),
+                floating: false,
+            }),
+            Self::Split {
+                first,
+                second,
+                ratio,
+                axis,
+                link,
+            } => {
+                let span = (if *axis == Axis::X { r.w } else { r.h }) - gap;
+                let low = first.minimum(*axis, c, gap);
+                let high = (span - second.minimum(*axis, c, gap)).max(low);
+                let offset = (span * ratio).round().clamp(low, high);
+                let (a, rect, b) = r.divide(*axis, offset, gap);
+                out.dividers.push(Divider {
+                    rect,
+                    axis: *axis,
+                    path: path.into(),
+                    offset,
+                    span,
+                    low,
+                    high,
+                    enabled: self.resizable(c),
+                    link: link.clone(),
+                });
+                first.arrange(out, a, &format!("{path}0"), gap, c);
+                second.arrange(out, b, &format!("{path}1"), gap, c);
+            }
+        }
+    }
+}
+
+impl Layout {
+    pub fn project(&self, window: &str, v: Viewport, c: &Catalog) -> Result<Projection> {
+        self.validate(c)?;
+        if ![v.width, v.height, v.gap]
+            .iter()
+            .all(|n| n.is_finite() && *n >= 0. && *n <= 1e7)
+        {
+            return Err(Error::Invalid);
+        }
+        let w = self.surface(window)?;
+        let r = Rect {
+            x: 0.,
+            y: 0.,
+            w: v.width,
+            h: v.height,
+        };
+        let compact = v.compact
+            || w.root.as_ref().is_some_and(|n| {
+                n.minimum(Axis::X, c, v.gap) > v.width || n.minimum(Axis::Y, c, v.gap) > v.height
+            });
+        let mut out = Projection {
+            compact,
+            groups: vec![],
+            dividers: vec![],
+        };
+        if compact {
+            let tabs: Vec<_> = w.panels().into_iter().map(str::to_string).collect();
+            if let Some(first) = tabs.first() {
+                let active = if tabs.contains(&self.focus) {
+                    self.focus.clone()
+                } else {
+                    tabs.iter()
+                        .find(|t| w.root.as_ref().is_some_and(|n| n.active(t)))
+                        .unwrap_or(first)
+                        .clone()
+                };
+                out.groups.push(Group {
+                    rect: r,
+                    tabs,
+                    active,
+                    floating: false,
+                });
+            }
+            return Ok(out);
+        }
+        if let Some(n) = &w.root {
+            n.arrange(&mut out, r, "", v.gap, c);
+        }
+        out.synchronize();
+        for f in &w.floats {
+            out.groups.push(Group {
+                rect: r.fit_float(f.frame, &c[&f.id]),
+                tabs: vec![f.id.clone()],
+                active: f.id.clone(),
+                floating: true,
+            });
+        }
+        Ok(out)
+    }
+}
+
+impl Projection {
+    fn synchronize(&mut self) {
+        let linked: Vec<_> = self
+            .dividers
+            .iter()
+            .filter(|d| d.link.is_some())
+            .cloned()
+            .collect();
+        for d in self.dividers.iter_mut().filter(|d| d.link.is_some()) {
+            for other in linked.iter().filter(|o| o.link == d.link) {
+                d.enabled &= other.enabled;
+                d.low = d.low.max(other.low / other.span * d.span);
+                d.high = d.high.min(other.high / other.span * d.span);
+            }
+            if d.low > d.high {
+                d.enabled = false;
+                d.high = d.low;
+            }
+        }
+    }
+}

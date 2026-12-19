@@ -1,0 +1,10 @@
+[package]
+name = "dex-panels-gpui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dex-panels.workspace = true
+gpui.workspace = true

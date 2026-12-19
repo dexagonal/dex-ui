@@ -1,0 +1,39 @@
+{
+  "catalog": {"a": {}, "b": {}, "c": {}, "d": {}},
+  "start": {
+    "version": 1,
+    "focus": "a",
+    "windows": [{
+      "id": "main",
+      "root": {
+        "kind": "split", "axis": "x", "ratio": 0.6,
+        "first": { "kind": "stack", "tabs": ["a", "b"], "active": "a" },
+        "second": { "kind": "stack", "tabs": ["c", "d"], "active": "c" }
+      },
+      "floats": []
+    }]
+  },
+  "steps": [
+    {"command":{"type":"focus","id":"b"},"order":"abcd"},
+    {"command":{"type":"place","id":"a","window":"main","target":"b","zone":"after","drag":true},"order":"bacd"},
+    {"command":{"type":"place","id":"b","window":"main","target":"c","zone":"top"},"order":"abcd"},
+    {"command":{"type":"resize","window":"main","path":"1","ratio":0.4},"order":"abcd"},
+    {"command":{"type":"extract","window":"aux","id":"c"},"order":"abd/c"},
+    {"command":{"type":"place","id":"b","window":"aux","target":"c","zone":"stack"},"order":"ad/cb"},
+    {"command":{"type":"extract","window":"third","id":"a"},"order":"d/cb/a"},
+    {"command":{"type":"place","id":"b","window":"third","target":"a","zone":"left"},"order":"d/c/ba"},
+    {"command":{"type":"place","id":"c","window":"third","target":"b","zone":"before"},"order":"d/cba"},
+    {"command":{"type":"place","id":"d","window":"aux","target":"a","zone":"right"},"error":"unknownWindow"},
+    {"command":{"type":"recover","window":"third"},"order":"dcba"},
+    {"command":{"type":"float","id":"c","frame":{"x":0.2,"y":0.25,"w":0.5,"h":0.5}},"order":"dbac"},
+    {"command":{"type":"frame","id":"c","frame":{"x":0.15,"y":0.3,"w":0.4,"h":0.5},"drag":true},"order":"dbac"},
+    {"command":{"type":"frame","id":"c","frame":{"x":0.8,"y":0.2,"w":0.4,"h":0.5}},"error":"invalid"},
+    {"command":{"type":"place","id":"c","window":"main","target":"b","zone":"bottom"},"order":"dbca"},
+    {"command":{"type":"place","id":"c","window":"main","target":"c","zone":"stack"},"error":"target"},
+    {"command":{"type":"place","id":"a","window":"main","zone":"left"},"order":"adbc"},
+    {"command":{"type":"extract","id":"b","window":"two"},"order":"adc/b"},
+    {"command":{"type":"gather"},"order":"adcb"},
+    {"command":{"type":"resize","window":"main","path":"1","ratio":0.7},"error":"target"},
+    {"command":{"type":"recover","window":"main"},"error":"target"}
+  ]
+}

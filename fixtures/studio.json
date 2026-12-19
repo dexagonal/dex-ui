@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "focus": "scope",
+  "windows": [{
+    "id": "main",
+    "root": {
+      "kind": "split", "axis": "x", "ratio": 0.21,
+      "first": { "kind": "stack", "tabs": ["library"], "active": "library" },
+      "second": {
+        "kind": "split", "axis": "x", "ratio": 0.7,
+        "first": {
+          "kind": "split", "axis": "y", "ratio": 0.61,
+          "first": { "kind": "stack", "tabs": ["scope"], "active": "scope" },
+          "second": { "kind": "stack", "tabs": ["spectrum", "notes"], "active": "spectrum" }
+        },
+        "second": { "kind": "stack", "tabs": ["controls"], "active": "controls" }
+      }
+    },
+    "floats": []
+  }]
+}

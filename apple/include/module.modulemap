@@ -1,0 +1,4 @@
+module DexPanelsCore {
+    header "DexPanelsCore.h"
+    export *
+}
