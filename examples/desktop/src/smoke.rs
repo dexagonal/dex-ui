@@ -1,7 +1,7 @@
 //! Exercise real application windows using GPUI's input dispatch and native renderer.
 //! DEX_SMOKE isolates this run from the user's saved data.
 use super::*;
-use dex_panels::{Command, Rect, Zone};
+use dex_panels::{Command, Rect};
 use dex_panels_gpui::{Metrics, Position};
 use gpui::{
     AnyWindowHandle, AsyncApp, Entity, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -224,7 +224,15 @@ impl Probe {
         eprintln!("Drag {source} {id} {start:?} to {dest} {over} {end:?}");
         self.mouse(source, start, Mouse::Down, cx);
         self.mouse(source, end, Mouse::Move, cx);
-        self.capture(dest, "Desktop incoming", cx);
+        self.capture(
+            dest,
+            if source == "main" {
+                "Desktop incoming"
+            } else {
+                "Desktop between windows"
+            },
+            cx,
+        );
         self.mouse(source, end, Mouse::Up, cx);
         assert_eq!(self.board.read(cx).layout().owner(id).unwrap().id, dest);
     }
@@ -233,15 +241,22 @@ impl Probe {
         self.capture("window-2", "Desktop secondary", cx);
         self.check_draft(cx);
         self.edit(
-            Command::Place {
+            Command::Extract {
                 id: "controls".into(),
-                window: "window-2".into(),
-                target: Some("notes".into()),
-                zone: Zone::Right,
-                drag: false,
+                window: "window-3".into(),
             },
             cx,
         );
+    }
+    fn prepare_source(&self, cx: &mut App) {
+        self.host("window-3", cx)
+            .update(cx, |_, window, _| window.resize(size(px(540.), px(385.))))
+            .unwrap();
+    }
+    fn between_popouts(&self, cx: &mut App) {
+        self.cross("window-3", "window-2", "controls", "notes", cx);
+        assert!(self.board.read(cx).window("window-3").is_none());
+        self.check_draft(cx);
         let mut rules = self.board.read(cx).catalog().clone();
         rules.get_mut("controls").unwrap().transfer = false;
         self.board.update(cx, |b, cx| {
@@ -302,6 +317,10 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         cx.update(|cx|test.edit_draft(cx));
         frame(cx).await;
         cx.update(|cx|test.handoff(cx));
+        frame(cx).await;
+        cx.update(|cx|test.prepare_source(cx));
+        frame(cx).await;
+        cx.update(|cx|test.between_popouts(cx));
         frame(cx).await;
         cx.update(|cx|test.recovered(cx));
         frame(cx).await;
