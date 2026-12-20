@@ -8,7 +8,7 @@ Dex Panels arranges application-owned views. An IDE, a monitoring console and a 
 
 Open a conversation, a diff and a terminal. Put the diff on a second screen, move the terminal below it, switch projects in the conversation and disconnect the display. The diff and terminal must remain reachable with their original projects, the conversation must keep its draft and the terminal must have only one input owner. Opening the same arrangement in a narrow window must not write a phone layout over it.
 
-Use the standalone **Signal lab** to exercise that contract. A choice of signal and its parameters drives multiple panels. Move a plot between windows and adjust a parameter from the first window. Both windows must reflect one model. The same interaction must work on a phone with a single visible panel and on a tablet with two.
+Use the standalone **Signal Lab** to exercise that contract. A choice of signal and its parameters drives multiple panels. Move a plot between windows and adjust a parameter from the first window. Both windows must reflect one model. The same interaction must work on a phone with a single visible panel and on a tablet with two.
 
 ## Ownership
 
@@ -84,6 +84,8 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | Menu, extraction button, focus button or resize corner | Run only the control's own action. |
 | Phone title bar to switcher item | Change local order. Preserve the underlying split tree. |
 | Content area | Leave scrolling, editing and text selection to the application. |
+
+<img src="images/tear-off.png" width="760" alt="Notes is ready to open in a new window. A single drag label stays at the right edge and a release hint appears at the bottom.">
 
 Apply the same move and drag permissions to the grip, free title area and tabs. A disabled handle must leave buttons and tab activation available. The operating system's own window title bar still moves the window.
 

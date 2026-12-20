@@ -6,16 +6,16 @@ The checks below ran against the standalone libraries and examples. Signal Lab u
 
 ## Results
 
-[The GitHub run for `51bf869`](https://github.com/dexagonal/dex-ui/actions/runs/50565697235) passed all four jobs. A separate clean checkout passed the workspace tests, lint, web builds, standalone packaging, browser tests, Android build and iOS Simulator build. The checkout stayed clean after the builds.
+[The GitHub run for `027a082`](https://github.com/dexagonal/dex-ui/actions/runs/50568554426) passed all four jobs. It covers the web, Rust core, Apple and Android builds. The local desktop run also exercised real macOS windows. The native mobile hosts and the portable document format are unchanged by tear-off dragging.
 
 | Surface | Evidence |
 | --- | --- |
-| Rust | 15 tests across the workspace, including 11 core contract tests. Formatting, Clippy with warnings denied and the packaged headless crate passed. |
-| TypeScript | 13 tests passed. Both engines consume identical command traces, compare errors and layouts, and check projected pixel rectangles. Invalid documents, stale revisions, partial removals, history and per-operation locks have dedicated cases. |
-| Browser | Playwright passed 44 checks across Chromium, WebKit and Firefox. Four combinations are explicitly skipped. Driving a touch drag and capturing a real native drag payload across browser windows require Chromium's DevTools protocol in this harness. |
-| Multi-window web | The tests use real pop-ups. They move live views between main and secondary windows and from one secondary window to another. They test a blocked popup, undo, focus, recovery and notes. Fifty additional open, edit and close cycles kept the same Preview DOM node and text. |
-| Title bars | The empty bar moves the active tab. The blank bar of a float moves its frame. Buttons retain their click actions. The three browser engines exercised the blank-bar path. A separate Chrome check on each offline file verified one visible custom label and a transparent 1 × 1 native drag image. |
-| Desktop | A macOS run used GPUI's input dispatch on real rendered windows. It exercised the signal picker, a slider, divider resizing, keyboard undo, a title drag, a float, a new window, a transfer between two detached windows and recovery of a draft after closing. The local arm64 application passed signature verification after extraction. |
+| Rust | 17 tests across the workspace, including 11 core contract tests. Formatting, Clippy with warnings denied and the packaged headless crate passed. |
+| TypeScript | 16 tests passed. Both engines consume identical command traces, compare errors and layouts, and check projected pixel rectangles. Invalid documents, stale revisions, partial removals, history and per-operation locks have dedicated cases. |
+| Browser | Playwright passed 60 checks across Chromium, WebKit and Firefox. Nine browser combinations were skipped. The touch and native drag instrumentation uses Chromium's DevTools protocol. Firefox automation cannot deliver a mouse release beyond its viewport, so a separate test supplies the final pointer event and checks cancellation, stale state and blocked extraction on all three engines. |
+| Multi-window web | Chromium and WebKit opened real pop-ups after a title or tab drag, including a tab in an existing pop-up and a floating title. The tests cover docking after returning, Escape, resize, a blocked pop-up, preferences, undo and recovery. The headless cross-window test supplies separate screen origins for real windows. Fifty open, edit and close cycles kept the original Preview node. |
+| Chrome on macOS | With visible browser windows and native screen coordinates, Scratchpad opened Preview at (1260, 225) and Editor at (1230, 690). Both grabbed points matched the release coordinates. The same live editor moved from main to a second window, to a third window, back to the second, and home. Both offline apps displayed a single drag label and preserved the original editor through extraction and recovery. |
+| Desktop | GPUI dispatched input in native macOS windows. The grabbed point on Controls matched the release at (166, 415). The run covered keyboard extraction, disabled tear-off, Escape, a floating title, undo, two detached windows and draft recovery. Geometry tests cover displays left of and above the main display. The arm64 app passed signature verification after extraction. |
 | SwiftUI | Seven Swift package tests passed. Five XCUITests passed on each of iOS 18.5 iPhone SE, iOS 26.4 iPhone 17 Pro, and iOS 27 iPhone and iPad simulators. Tests include title drags, keyboard undo, hardware settings shortcut, permissions, a linked signal, Notes and tablet floating operations. Phone and tablet branches exercise different cases. |
 | Compose | One local snapping test and six instrumentation tests passed. The instrumentation suite ran on an API 35 arm64 emulator at phone and tablet sizes and against the AAR in a separate Gradle app. Both ABIs in the APK and AAR passed 16 KiB ELF checks. The APK passed zip alignment and signature checks. |
 | Packaging | The web tarballs installed into a temporary TypeScript and React consumer. A clean project imported the zipped Swift package and passed all five iPhone UI tests. The showcase also built against a standalone AAR. The TypeScript, Rust, GPUI, Swift and Kotlin examples in the [guide](integration.md) were compiled. |
@@ -28,18 +28,18 @@ Local host with Apple M4 Max and 64 GB of memory, macOS 26.6.2. These are indivi
 | --- | ---: | ---: | ---: |
 | TypeScript projection and hit test, 32 panels | 22.9 µs | 66.7 µs | 234.0 µs |
 | Rust release projection and hit test, 32 panels | 17.3 µs | 18.1 µs | 26.2 µs |
-| Chromium input dispatch to next animation callback | 16.7 ms | 17.5 ms | 17.6 ms |
+| Chromium input dispatch to next animation callback | 16.6 ms | 17.5 ms | 17.6 ms |
 
 Each engine handled 10,000 varying-width projections of a balanced split tree with hit testing. Both were below the 2 ms p95 geometry budget. The browser test drove a live Frequency slider at 1440 × 900 in headless Chromium 161.0.8219.4 and recorded 120 intervals after warm-up. It measures the delay until a JavaScript frame callback. It excludes device input latency and display presentation. These numbers establish neither a sustained frame rate nor a speed advantage over another mobile framework.
 
 | Web build | Minified bytes | Gzip bytes |
 | --- | ---: | ---: |
 | Headless TypeScript | 10,512 | 4,361 |
-| DOM including engine | 41,262 | 14,728 |
-| React binding including DOM and engine | 41,917 | 15,026 |
+| DOM including engine | 45,347 | 16,109 |
+| React binding including DOM and engine | 46,002 | 16,416 |
 | Separate stylesheet | 10,258 | 2,938 |
 
-Use the row for the chosen adapter plus the stylesheet. The React path totals 17,964 bytes compressed, about 17.5 KiB against the 30 KiB budget. Production bundles exclude the app, React and React DOM. The [measurement script](../scripts/size.mjs) fails if the complete binding exceeds the budget.
+Use the row for the chosen adapter plus the stylesheet. The React path totals 19,354 bytes compressed, about 18.9 KiB against the 30 KiB budget. Production bundles exclude the app, React and React DOM. The [measurement script](../scripts/size.mjs) fails if the complete binding exceeds the budget.
 
 ## Reproduce the checks
 
@@ -112,7 +112,7 @@ cd android
 ## Remaining release checks
 
 - The [CI workflow](../.github/workflows/checks.yml) checks Rust, web, the Android build and local unit tests, Swift package and iPhone interactions, plus a desktop compile. Android instrumentation, iPad and native desktop window tests currently run locally.
-- Browser pop-ups must be permitted. Browsers and window managers decide where a window opens. Test physical transfers across mixed-DPI displays, display removal, touch hardware, different keyboard layouts and browser-specific pop-up restrictions before promising support. Direct cross-window dragging is tested on Chromium and macOS GPUI. The destination menu remains available.
+- Browser pop-ups must be permitted. Browsers and window managers decide where a window opens. Test physical transfers across mixed-DPI displays, display removal, touch hardware, different keyboard layouts and browser-specific pop-up restrictions before promising support. Separate, visible windows were tested in Chrome and GPUI on macOS. Firefox still needs a manual outside-release check. The destination menu remains available.
 - The GPUI build ran on Apple silicon. Linux and Windows desktop runtime behavior remains unverified. The macOS app has a local ad hoc signature and no notarization. The iOS device target compiled unsigned. The iOS archive is for arm64 Simulator only. Android's APK is debug signed.
 - Mobile renders in one scene per store. Test memory pressure, lifecycle changes, accessibility tools, dynamic type, low-end devices, real keyboards and sustained frame times on physical devices before a public release. The Android emulator used a resized display for the tablet run.
 - Review licensing, notices, public names, support policy and versioning before publishing. Private flags remain in place. No production service, package registry release or signing identity is required to exercise these examples.
