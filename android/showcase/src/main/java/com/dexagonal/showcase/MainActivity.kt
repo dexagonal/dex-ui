@@ -1,6 +1,7 @@
 package com.dexagonal.showcase
 
 import android.os.Bundle
+import androidx.core.content.edit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,9 +20,16 @@ import com.dexagonal.panels.Panel
 import com.dexagonal.panels.PanelPolicy
 import com.dexagonal.panels.PanelStore
 import com.dexagonal.panels.PanelWorkspace
+import com.dexagonal.panels.PanelBindings
+import com.dexagonal.panels.PanelSettings
+import com.dexagonal.panels.PanelText
 
 class MainActivity : ComponentActivity() {
-    private val prefs by lazy { getSharedPreferences("signal-lab", MODE_PRIVATE) }
+    private val prefs by lazy {
+        val profile = if (BuildConfig.DEBUG) intent.getStringExtra("demoProfile")
+            ?.takeIf { it.matches(Regex("[a-zA-Z0-9-]{1,48}")) } else null
+        getSharedPreferences(profile?.let { "signal-lab-test-$it" } ?: "signal-lab", MODE_PRIVATE)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,13 +40,20 @@ class MainActivity : ComponentActivity() {
             }
         }
         val fallback = assets.open("studio.json").bufferedReader().use { it.readText() }
-        fun workspace(raw: String) = PanelStore(inputs,raw) { prefs.edit().putString("layout",it).apply() }
+        fun workspace(raw: String) = PanelStore(inputs,raw) { prefs.edit { putString("layout", it) } }
         val store = runCatching { workspace(prefs.getString("layout",null) ?: fallback) }.getOrElse { workspace(fallback) }
-        setContent { SignalLab(store) }
+        prefs.getString("rules", null)?.let { json -> runCatching { store.configure(PanelPolicy.decode(json)) } }
+        prefs.getString("keys", null)?.let { json -> runCatching { store.bind(PanelBindings.decode(json)) } }
+        store.onPreferences = { keys, policies ->
+            prefs.edit { putString("keys", keys.encode()); putString("rules", PanelPolicy.encode(policies)) }
+        }
+        setContent { SignalLab(store, fallback) }
     }
 
     @Composable
-    private fun SignalLab(store: PanelStore) {
+    private fun SignalLab(store: PanelStore, initial: String) {
+        var settings by remember { mutableStateOf(false) }
+        val labels = remember { PanelText() }
         var dark by remember { mutableStateOf(prefs.getBoolean("dark",false)) }
         var signal by remember { mutableStateOf(loadSignal()) }
         var notes by remember { mutableStateOf(prefs.getString("notes","") ?: "") }
@@ -53,18 +69,23 @@ class MainActivity : ComponentActivity() {
                         Text(Copy.brand,fontWeight=FontWeight.Bold,fontSize=18.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(Copy.lab,modifier=Modifier.weight(1f),fontSize=14.sp,color=colors.onSurfaceVariant)
-                        IconButton({ dark = !dark; prefs.edit().putBoolean("dark",dark).apply() },
+                        IconButton({ dark = !dark; prefs.edit { putBoolean("dark", dark) } },
                             Modifier.semantics { contentDescription = Copy.theme }) {
                             Text(if (dark) "☀" else "◐",color=colors.primary,fontSize=21.sp)
                         }
+                        IconButton({ settings = true }, Modifier.testTag("settings")
+                            .semantics { contentDescription = labels.settings }) {
+                            Text("⚙",color=colors.primary,fontSize=22.sp)
+                        }
                     }
-                    PanelWorkspace(store,Modifier.fillMaxSize()) { id ->
+                    if (settings) PanelSettings(store, labels, editPolicies = true, initial = initial) { settings = false }
+                    PanelWorkspace(store, Modifier.fillMaxSize(), labels = labels, settings = { settings = true }) { id ->
                         when(id) {
                             "library" -> Library(signal) { signal=it; saveSignal(it) }
                             "scope" -> Scope(signal)
                             "spectrum" -> Spectrum(signal)
                             "controls" -> Controls(signal, update = { signal=it }, save = { saveSignal(signal) })
-                            "notes" -> Notes(signal,notes) { notes=it; prefs.edit().putString("notes",it).apply() }
+                            "notes" -> Notes(signal,notes) { notes=it; prefs.edit { putString("notes", it) } }
                         }
                     }
                 }
@@ -74,12 +95,17 @@ class MainActivity : ComponentActivity() {
 
     private fun loadSignal(): Signal = with(prefs) {
         val s = Signal.presets.getOrElse(getInt("preset",0)) { Signal.presets.first() }
-        s.copy(frequency=getInt("frequency",s.frequency),blend=getInt("blend",s.blend),
-            phase=getInt("phase",s.phase),gain=getInt("gain",s.gain))
+        s.copy(frequency=getInt("frequency",s.frequency).coerceIn(100,700),blend=getInt("blend",s.blend).coerceIn(0,100),
+            phase=getInt("phase",s.phase).coerceIn(0,360),gain=getInt("gain",s.gain).coerceIn(10,100))
     }
 
     private fun saveSignal(s: Signal) {
-        prefs.edit().putInt("preset",s.index).putInt("frequency",s.frequency)
-            .putInt("blend",s.blend).putInt("phase",s.phase).putInt("gain",s.gain).apply()
+        prefs.edit {
+            putInt("preset", s.index)
+            putInt("frequency", s.frequency)
+            putInt("blend", s.blend)
+            putInt("phase", s.phase)
+            putInt("gain", s.gain)
+        }
     }
 }

@@ -7,6 +7,12 @@ internal fun JSONArray.strings() = List(length()) { getString(it) }
 private fun <T> JSONArray.mapItems(make: (JSONObject) -> T) = List(length()) { make(getJSONObject(it)) }
 private fun JSONObject.number(key: String) = getDouble(key).toFloat()
 
+data class PanelFrame(val x: Double, val y: Double, val width: Double, val height: Double) {
+    internal fun json() = JSONObject().put("x", x).put("y", y).put("w", width).put("h", height)
+    internal constructor(obj: JSONObject): this(obj.getDouble("x"), obj.getDouble("y"),
+        obj.getDouble("w"), obj.getDouble("h"))
+}
+
 internal class Frame(data: JSONObject) {
     val x = data.number("x")
     val y = data.number("y")
@@ -18,6 +24,7 @@ internal class Group(data: JSONObject) {
     val frame = Frame(data.getJSONObject("rect"))
     val tabs = data.getJSONArray("tabs").strings()
     val active = data.getString("active")
+    val floating = data.getBoolean("floating")
 }
 
 internal class Splitter(data: JSONObject) {

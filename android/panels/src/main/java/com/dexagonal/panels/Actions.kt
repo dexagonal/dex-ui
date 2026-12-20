@@ -33,7 +33,7 @@ internal fun Actions(host: Host, id: String) {
                         close()
                     })
                 }
-                mode.isNotEmpty() -> store.panels.filter { it.id != id }.forEach { other ->
+                mode.isNotEmpty() -> store.panels.filter { it.id != id && (mode != "move" || store.floating(it.id) == null) }.forEach { other ->
                     DropdownMenuItem(text = { Text(other.title) }, onClick = {
                         when (mode) {
                             "sheet" -> { host.inspect(other.id); close() }
@@ -44,18 +44,27 @@ internal fun Actions(host: Host, id: String) {
                 }
                 else -> {
                     if (store.canUndo) DropdownMenuItem(text = { Text(l.undo) }, onClick = { store.undo(); close() })
-                    if (host.wide) DropdownMenuItem(text = { Text(l.full) }, onClick = { host.show(false); close() })
+                    if (store.canRedo) DropdownMenuItem(text = { Text(l.redo) }, onClick = { store.redo(); close() })
+                    if (host.wide && !host.docked) DropdownMenuItem(text = { Text(l.full) }, onClick = { host.show(false); close() })
                     if (host.canPair) {
                         DropdownMenuItem(text = { Text(l.single) }, onClick = { store.select(id); host.show(true); close() })
                         DropdownMenuItem(text = { Text(l.compare) }, onClick = { mode = "pair" })
                     }
                     DropdownMenuItem(text = { Text(l.openSheet) }, onClick = { mode = "sheet" })
                     if (p.move) {
-                        val index = store.order.indexOf(id)
-                        DropdownMenuItem(text = { Text(l.earlier) }, enabled = index > 0,
-                            onClick = { store.reorder(id, index - 1); close() })
-                        DropdownMenuItem(text = { Text(l.later) }, enabled = index < store.order.lastIndex,
-                            onClick = { store.reorder(id, index + 1); close() })
+                        if (host.docked) {
+                            if (store.floating(id) != null) {
+                                DropdownMenuItem(text = { Text(l.dock) }, onClick = { store.dock(id); close() })
+                            } else if (p.float) {
+                                DropdownMenuItem(text = { Text(l.floating) }, onClick = { store.float(id); close() })
+                            }
+                        } else {
+                            val index = store.order.indexOf(id)
+                            DropdownMenuItem(text = { Text(l.earlier) }, enabled = index > 0,
+                                onClick = { store.reorder(id, index - 1); close() })
+                            DropdownMenuItem(text = { Text(l.later) }, enabled = index < store.order.lastIndex,
+                                onClick = { store.reorder(id, index + 1); close() })
+                        }
                         if (host.wide) DropdownMenuItem(text = { Text(l.move) }, onClick = { mode = "move" })
                     }
                 }

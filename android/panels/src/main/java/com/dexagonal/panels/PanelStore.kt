@@ -9,16 +9,20 @@ import org.json.JSONObject
 
 /** All calls belong on the UI thread. The host retains resource data by panel ID. */
 class PanelStore(
-    val panels: List<Panel>,
+    panels: List<Panel>,
     layout: String,
     private val onCommit: (String) -> Unit = {}
 ) {
-    private val catalog = JSONObject().also { obj ->
-        for (panel in panels) obj.put(panel.id, panel.policy.json())
-        require(obj.length() == panels.size)
-    }
+    var panels by mutableStateOf(panels.toList())
+        private set
+    var bindings by mutableStateOf(PanelBindings())
+        private set
+    var onPreferences: ((PanelBindings, Map<String, PanelPolicy>) -> Unit)? = null
+    val policies get() = panels.associate { it.id to it.policy }
+    private var catalog = JSONObject(PanelPolicy.encode(policies)).also { require(it.length() == panels.size) }
     private var document: JSONObject
     private val history = ArrayDeque<Pair<JSONObject, List<String>>>()
+    private val future = ArrayDeque<Pair<JSONObject, List<String>>>()
     var order: List<String> by mutableStateOf(panels.map { it.id })
         private set
     var revision by mutableIntStateOf(0)
@@ -27,7 +31,10 @@ class PanelStore(
         private set
     var lastError by mutableStateOf<String?>(null)
         private set
-    val canUndo get() = history.isNotEmpty()
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
 
     init {
         val input = JSONObject(layout)
@@ -44,8 +51,9 @@ class PanelStore(
     }
 
     private fun command(name: String) = JSONObject().put("type", name)
-    private fun call(layout: JSONObject, cmd: JSONObject? = null, viewport: JSONObject? = null): JSONObject {
-        val request = JSONObject().put("layout", layout).put("catalog", catalog)
+    private fun call(layout: JSONObject, cmd: JSONObject? = null, viewport: JSONObject? = null,
+                     rules: JSONObject = catalog): JSONObject {
+        val request = JSONObject().put("layout", layout).put("catalog", rules)
             .put("command", cmd).put("viewport", viewport)
         val result = JSONObject(PanelsBridge.call(request.toString()))
         if (result.has("error")) throw PanelException(result.getString("error"))
@@ -77,11 +85,66 @@ class PanelStore(
         commit()
     }
 
-    fun undo() {
-        val (doc, old) = history.removeLastOrNull() ?: return
+    fun undo() = travel(history, future)
+    fun redo() = travel(future, history)
+
+    private fun travel(from: ArrayDeque<Pair<JSONObject, List<String>>>, to: ArrayDeque<Pair<JSONObject, List<String>>>) {
+        val (doc, old) = from.removeLastOrNull() ?: return
+        to.addLast(document to order)
         document = doc
         order = old
         commit()
+    }
+
+    fun bind(keys: PanelBindings) {
+        require(keys.valid)
+        bindings = PanelBindings(keys.values.toMap())
+        onPreferences?.invoke(bindings, policies)
+    }
+
+    /** Only the host grants permissions. Imported layout data never changes them. */
+    fun configure(rules: Map<String, PanelPolicy>) {
+        require(order.containsAll(rules.keys))
+        val next = JSONObject(PanelPolicy.encode(policies + rules))
+        call(document, rules = next)
+        panels = panels.map { p -> Panel(p.id, p.title, rules[p.id] ?: p.policy, p.icon) }
+        catalog = next
+        history.clear()
+        future.clear()
+        canUndo = false
+        canRedo = false
+        lastError = null
+        revision++
+        onPreferences?.invoke(bindings, policies)
+    }
+
+    fun restore(data: String): Boolean {
+        val source = JSONObject(data)
+        val layout = source.optJSONObject("layout") ?: source
+        val ids = source.optJSONArray("order")?.strings() ?: panels.map { it.id }
+        if (ids.sorted() != order.sorted() || layout.getJSONArray("windows").length() != 1 ||
+            order.indices.any { ids[it] != order[it] && !panel(order[it]).policy.move }) {
+            lastError = "invalid"
+            return false
+        }
+        return send(command("restore").put("layout", layout), replacingOrder = ids)
+    }
+
+    fun float(id: String, frame: PanelFrame = PanelFrame(0.16, 0.13, 0.56, 0.58)) =
+        send(command("float").put("id", id).put("frame", frame.json()))
+
+    fun setFrame(id: String, frame: PanelFrame, drag: Boolean = false) =
+        send(command("frame").put("id", id).put("frame", frame.json()).put("drag", drag))
+
+    fun dock(id: String) = send(command("place").put("window", "main").put("id", id).put("zone", "stack"))
+
+    fun floating(id: String): PanelFrame? {
+        val floats = document.getJSONArray("windows").getJSONObject(0).getJSONArray("floats")
+        for (i in 0 until floats.length()) {
+            val item = floats.getJSONObject(i)
+            if (item.getString("id") == id) return PanelFrame(item.getJSONObject("frame"))
+        }
+        return null
     }
 
     internal fun project(width: Float, height: Float, gap: Float): Projection {
@@ -90,21 +153,25 @@ class PanelStore(
         return Projection(call(document, viewport = viewport).getJSONObject("projection"))
     }
 
-    private fun send(cmd: JSONObject, edit: Boolean = true): Boolean {
+    private fun send(cmd: JSONObject, edit: Boolean = true, replacingOrder: List<String>? = null): Boolean {
         val next = try { call(document, cmd).getJSONObject("layout") }
         catch (e: PanelException) { lastError = e.code; return false }
         if (edit) remember()
+        if (replacingOrder != null) order = replacingOrder
         document = next
         commit()
         return true
     }
 
     private fun remember() {
+        future.clear()
         history.addLast(document to order)
         if (history.size > 32) history.removeFirst()
     }
 
     private fun commit() {
+        canUndo = history.isNotEmpty()
+        canRedo = future.isNotEmpty()
         focus = document.getString("focus")
         lastError = null
         revision++

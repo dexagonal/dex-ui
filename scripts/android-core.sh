@@ -13,7 +13,11 @@ for arch in aarch64 x86_64; do
   triple="$arch-linux-android"
   key=$(echo "$triple" | tr '[:lower:]-' '[:upper:]_')
   env "CARGO_TARGET_${key}_LINKER=$ndk/toolchains/llvm/prebuilt/$host/bin/${triple}26-clang" \
-    cargo build --locked -p dex-panels-mobile --profile mobile --target "$triple"
+    cargo rustc --locked -p dex-panels-mobile --lib --profile mobile --target "$triple" -- \
+      -C link-arg=-Wl,-z,max-page-size=16384
+  # The AAR must work on devices with 4 KiB and 16 KiB pages.
+  "$ndk/toolchains/llvm/prebuilt/$host/bin/llvm-readelf" -lW "$target_dir/$triple/mobile/libdex_panels_mobile.so" |
+    awk '$1 == "LOAD" { seen = 1; if ($NF !~ /^0x(4000|8000|10000)$/) exit 1 } END { if (!seen) exit 1 }'
   dir="android/panels/src/main/jniLibs/$abi"
   mkdir -p "$dir"
   cp "$target_dir/$triple/mobile/libdex_panels_mobile.so" "$dir/"

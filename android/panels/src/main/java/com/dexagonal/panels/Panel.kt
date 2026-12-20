@@ -18,6 +18,21 @@ data class PanelPolicy(
     internal fun json() = JSONObject().put("move", move).put("drag", drag)
         .put("transfer", transfer).put("resize", resize).put("float", float)
         .put("minWidth", minWidth).put("minHeight", minHeight)
+
+    companion object {
+        fun encode(policies: Map<String, PanelPolicy>) = JSONObject().also {
+            for ((id, policy) in policies) it.put(id, policy.json())
+        }.toString()
+
+        fun decode(source: String): Map<String, PanelPolicy> {
+            val obj = JSONObject(source)
+            return obj.keys().asSequence().associate { id ->
+                val p = obj.getJSONObject(id)
+                id to PanelPolicy(p.getBoolean("move"), p.getBoolean("drag"), p.getBoolean("transfer"),
+                    p.getBoolean("resize"), p.getBoolean("float"), p.getInt("minWidth"), p.getInt("minHeight"))
+            }
+        }
+    }
 }
 
 class Panel(
@@ -40,6 +55,25 @@ data class PanelText(
     val later: String = "Move later",
     val undo: String = "Undo layout",
     val resize: String = "Resize panels",
+    val redo: String = "Redo layout",
+    val dock: String = "Dock panel",
+    val floating: String = "Float panel",
+    val settings: String = "Workspace settings",
+    val keyboard: String = "Keyboard shortcuts",
+    val policies: String = "Panel permissions",
+    val drag: String = "Drag",
+    val resizeFlag: String = "Resize",
+    val previous: String = "Previous panel",
+    val next: String = "Next panel",
+    val clear: String = "Unassigned",
+    val reset: String = "Restore defaults",
+    val resetLayout: String = "Reset layout",
+    val conflict: String = "Another action already uses this shortcut.",
+    val restricted: String = "This change is unavailable.",
+    val modifierNames: Map<Modifiers, String> = mapOf(
+        Modifiers.AltShift to "Alt + Shift", Modifiers.CtrlShift to "Ctrl + Shift",
+        Modifiers.MetaShift to "Meta + Shift", Modifiers.CtrlAlt to "Ctrl + Alt"
+    ),
     val done: String = "Done",
     val edgeNames: Map<Edge, String> = mapOf(
         Edge.Left to "Left", Edge.Right to "Right", Edge.Top to "Above", Edge.Bottom to "Below",

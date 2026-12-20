@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/dex_indigo"/>
+    <foreground android:drawable="@drawable/panels_mark"/>
+    <monochrome android:drawable="@drawable/panels_mark"/>
+</adaptive-icon>
