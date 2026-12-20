@@ -41,7 +41,7 @@ impl std::ops::Add for Position {
 pub struct Metrics {
     /// Top-left of the window's content area in logical screen coordinates.
     pub origin: Position,
-    /// Difference between the system frame and the content height.
+    /// Vertical offset from the requested GPUI window position to its content.
     pub title_height: f64,
     pub width: f64,
     pub height: f64,
@@ -57,6 +57,17 @@ impl Metrics {
             .unwrap_or_default();
         let mut origin = Position::from(bounds.origin) + offset;
         origin.y += title_height;
+        // Win32 reports the client origin in WM_MOVE. GPUI restores windows
+        // using a frame centered around the client, so the two origins differ
+        // by part of the native caption. Never compare a maximized window to
+        // its saved normal bounds.
+        #[cfg(target_os = "windows")]
+        let title_height = match window.window_bounds() {
+            gpui::WindowBounds::Windowed(saved) => {
+                f32::from(bounds.origin.y - saved.origin.y).max(0.) as f64
+            }
+            _ => title_height,
+        };
         Self {
             origin,
             title_height,
