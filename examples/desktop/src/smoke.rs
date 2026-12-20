@@ -48,11 +48,18 @@ impl Probe {
         self.host(id, cx)
             .update(cx, |_, window, cx| {
                 window.draw(cx).clear(cx);
-                let image = window.render_to_image().expect("offscreen renderer");
-                eprintln!("{name} · {} × {}", image.width(), image.height());
-                image
-                    .save(self.directory.join(format!("{name}.png")))
-                    .unwrap();
+                // X11 presents through WGPU but has no GPUI offscreen readback.
+                // The Linux job checks the release window through Xvfb instead.
+                #[cfg(target_os = "linux")]
+                eprintln!("{name} · {:?}", window.viewport_size());
+                #[cfg(not(target_os = "linux"))]
+                {
+                    let image = window.render_to_image().expect("offscreen renderer");
+                    eprintln!("{name} · {} × {}", image.width(), image.height());
+                    image
+                        .save(self.directory.join(format!("{name}.png")))
+                        .unwrap();
+                }
             })
             .unwrap();
     }
@@ -492,6 +499,8 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx| {
             test.undo_tear_off(cx);
+            std::fs::write(test.directory.join("passed.txt"), "All native interactions passed.\n")
+                .expect("record completed smoke run");
             eprintln!("Passed native tear-off, floating title, undo, cross-window drag, policy enforcement and draft recovery.");
             cx.quit();
         })

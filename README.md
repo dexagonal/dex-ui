@@ -54,6 +54,12 @@ The two engines read [the same JSON](fixtures/studio.json) and run shared [comma
 
 Use stable Rust with Cargo, rustup and a native linker. Run these commands from the repository root. Choose the section for your platform.
 
+### Windows and Linux
+
+[Native desktop builds](https://github.com/dexagonal/dex-ui/actions/workflows/desktop.yml) run on Windows Server 2025 and Ubuntu 24.04 x64. Download the matching **signal-lab** artifact from a successful run. On Windows, unzip and launch the executable. On Linux, unzip, extract the tarball to preserve executable permissions and run `./dex-showcase` in a graphical session.
+
+To build locally, use the MSVC Rust toolchain with the Windows SDK on Windows or the [Linux development packages](.github/workflows/desktop.yml) on Ubuntu. Run `cargo run --locked --release -p dex-showcase`.
+
 ### macOS
 
 Install Xcode with the macOS SDK and Metal build tools. The desktop showcase uses GPUI. The packaging script creates a locally signed `dist/Signal Lab.app`.
@@ -97,7 +103,7 @@ npx playwright install chromium webkit firefox
 npm run e2e:all
 ```
 
-The [verification guide](docs/verification.md) covers native UI tests, packaging and measurements. Browser and GPUI hosts support multiple windows. The native mobile hosts use one workspace per scene. Physical devices, physical mixed-DPI displays and desktop platforms beyond macOS need separate validation.
+The [verification guide](docs/verification.md) covers native UI tests, packaging and measurements. Browser and GPUI hosts support multiple windows. The native mobile hosts use one workspace per scene. Physical devices, physical mixed-DPI displays and Wayland sessions need separate validation.
 
 ## Distribution
 

@@ -1,4 +1,4 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(feature = "smoke")), windows_subsystem = "windows")]
 mod data;
 mod panels;
 mod plot;

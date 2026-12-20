@@ -6,7 +6,7 @@ The checks below ran against the standalone libraries and examples. Signal Lab u
 
 ## Results
 
-[Dex Panels checks on GitHub](https://github.com/dexagonal/dex-ui/actions/workflows/checks.yml) cover the web, Rust core, Apple and Android builds. The local desktop tests also exercised real macOS windows.
+[Dex Panels checks on GitHub](https://github.com/dexagonal/dex-ui/actions/workflows/checks.yml) cover the web, Rust core, Apple and Android builds. The [native desktop workflow](../.github/workflows/desktop.yml) runs Signal Lab on Windows and Linux. Local desktop checks also exercise real macOS windows.
 
 | Surface | Evidence |
 | --- | --- |
@@ -61,7 +61,7 @@ mkdir -p dist/frames
 DEX_SMOKE="$PWD/dist/frames" cargo run --locked -p dex-showcase --features smoke
 ```
 
-The smoke run needs a graphical desktop with room for multiple windows. It opens and closes showcase windows, saves rendered frames under `DEX_SMOKE` and uses an isolated model. The regular example saves preferences locally. Avoid running automation against a user's workspace.
+The smoke run needs a graphical desktop with room for multiple windows. It opens and closes showcase windows, uses an isolated model and writes `passed.txt` under `DEX_SMOKE` only after the last assertion. macOS and Windows save GPUI frames there too. On Linux the workflow opens the packaged release on a private Xvfb display using Mesa software rendering, checks its X11 window for a nonblank frame and closes it with Ctrl + W. It then exercises the same interactions as the other platforms in the smoke build. The regular example saves preferences locally. Avoid running automation against a user's workspace.
 
 ### Web
 
@@ -112,8 +112,8 @@ cd android
 
 ## Remaining release checks
 
-- The [CI workflow](../.github/workflows/checks.yml) checks Rust, web, the Android build and local unit tests, Swift package and iPhone interactions, plus a desktop compile. Android instrumentation, iPad and native desktop window tests currently run locally.
+- The [CI workflow](../.github/workflows/checks.yml) checks Rust, web, the Android build and local unit tests, Swift package and iPhone interactions, plus a desktop compile. The separate desktop workflow runs for changes to native code, fixtures or that workflow and can also be started manually. It packages the regular release before enabling test support. Build downloads last 14 days and frame captures last seven. Android instrumentation, iPad and macOS window tests run locally.
 - Browser pop-ups must be permitted. Browsers and window managers decide where a window opens. Test physical transfers across mixed-DPI displays, display removal, touch hardware, different keyboard layouts and browser-specific pop-up restrictions before promising support. Separate, visible windows were tested in Chrome and GPUI on macOS. Firefox still needs a manual outside-release check. The destination menu remains available.
-- The GPUI build ran on Apple silicon. Linux and Windows desktop runtime behavior remains unverified. The macOS app has a local ad hoc signature and no notarization. The iOS device target compiled unsigned. The iOS archive is for arm64 Simulator only. Android's APK is debug signed.
+- Hosted runners do not cover hardware GPU drivers, Wayland placement or physical multi-monitor transfers. The macOS app has a local ad hoc signature and no notarization. The iOS device target compiled unsigned. The iOS archive is for arm64 Simulator only. Android's APK is debug signed.
 - Mobile renders in one scene per store. Test memory pressure, lifecycle changes, accessibility tools, dynamic type, low-end devices, real keyboards and sustained frame times on physical devices before a public release. The Android emulator used a resized display for the tablet run.
 - Review licensing, notices, public names, support policy and versioning before publishing. Private flags remain in place. No production service, package registry release or signing identity is required to exercise these examples.
