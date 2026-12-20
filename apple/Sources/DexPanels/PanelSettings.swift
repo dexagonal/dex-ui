@@ -39,7 +39,7 @@ public struct PanelSettings: View {
                         DisclosureGroup {
                             Picker(labels.keys, selection: key(action)) {
                                 Text(labels.clear).tag("")
-                                ForEach(PanelChord.keys, id: \.self) { Text($0.uppercased()).tag($0) }
+                                ForEach(PanelChord.keys, id: \.self) { Text($0.capitalized).tag($0) }
                             }
                             if store.bindings.values[action] != nil {
                                 Picker(labels.modifiers, selection: modifiers(action)) {
@@ -52,7 +52,7 @@ public struct PanelSettings: View {
                                 Text(action.title(labels))
                                 Spacer()
                                 if let chord = store.bindings.values[action] {
-                                    Text(chord.modifiers.rawValue + " " + chord.key.uppercased())
+                                    Text(chord.title)
                                         .foregroundStyle(.secondary)
                                 } else {
                                     Text(labels.clear).foregroundStyle(.secondary)

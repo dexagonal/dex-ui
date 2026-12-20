@@ -1,6 +1,8 @@
 export const defaults = {
   previous: 'Alt+Shift+ArrowLeft',
   next: 'Alt+Shift+ArrowRight',
+  previousPane: 'Alt+Shift+ArrowUp',
+  nextPane: 'Alt+Shift+ArrowDown',
   move: 'Alt+Shift+KeyM',
   resize: 'Alt+Shift+KeyR',
   floating: 'Alt+Shift+KeyF',
@@ -19,22 +21,26 @@ export function binding(event: KeyboardEvent) {
   const { code, ctrlKey, altKey, metaKey, shiftKey } = event
   if (!code || /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code) || (!ctrlKey && !altKey && !metaKey))
     return ''
-  return [ctrlKey && 'Ctrl', altKey && 'Alt', shiftKey && 'Shift', metaKey && 'Meta', code]
+  return [ctrlKey && 'Control', altKey && 'Alt', shiftKey && 'Shift', metaKey && 'Meta', code]
     .filter(Boolean)
     .join('+')
 }
+export function ariaBinding(combo: string) {
+  return combo.replace(/(Key|Digit)(?=[A-Z0-9]$)/, '')
+}
 export function display(combo: string) {
-  return combo
-    .replace(/(Key|Digit)(?=[A-Z0-9]$)/, '')
+  return ariaBinding(combo)
     .replace('ArrowLeft', '←')
     .replace('ArrowRight', '→')
+    .replace('ArrowUp', '↑')
+    .replace('ArrowDown', '↓')
     .replaceAll('+', ' + ')
 }
 export function validateBinding(map: Keymap, action: Action, value: string) {
   if (!value) return
   if (
-    !/^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Meta\+)?[A-Za-z0-9]+$/.test(value) ||
-    !/(?:Ctrl|Alt|Meta)\+/.test(value) ||
+    !/^(?:Control\+)?(?:Alt\+)?(?:Shift\+)?(?:Meta\+)?[A-Za-z0-9]+$/.test(value) ||
+    !/(?:Control|Alt|Meta)\+/.test(value) ||
     /\+(?:Alt|Control|Shift|Meta)(Left|Right)$/.test(value)
   )
     return 'modifier'

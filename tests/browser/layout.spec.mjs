@@ -118,7 +118,7 @@ test('remapping detects conflicts and persists across a reload', async ({ lab: p
   await p.keyboard.press('Alt+Shift+KeyF')
   await expect(p.locator('.dx-warning')).toContainText('Another action')
   await p.keyboard.press('Control+Shift+KeyJ')
-  await expect(key).toHaveText('Ctrl + Shift + J')
+  await expect(key).toHaveText('Control + Shift + J')
   await p.keyboard.press('Escape')
   await p.reload()
   await tab(p, 'scope').focus()

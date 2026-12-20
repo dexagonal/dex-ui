@@ -106,7 +106,15 @@ impl Panels {
     pub(super) fn request(&mut self, window: &str, request: Request, cx: &mut Context<Self>) {
         self.message = None;
         match request {
-            Request::Open(menu) => self.menu = Some((window.into(), menu)),
+            Request::Open(menu) => {
+                self.menu_index = match &menu {
+                    Menu::Keys(Some(action)) => {
+                        ACTIONS.iter().position(|a| a == action).unwrap_or(0)
+                    }
+                    _ => 0,
+                };
+                self.menu = Some((window.into(), menu))
+            }
             Request::Close => self.menu = None,
             Request::Action(action, id) => self.invoke(window, &id, action, cx),
             Request::Command(command) => self.perform(command, cx),
@@ -152,6 +160,33 @@ impl Panels {
             cx,
         )
     }
+    fn cycle_panes(&mut self, id: &str, previous: bool, cx: &mut Context<Self>) {
+        let mut panes = Vec::new();
+        for window in &self.layout().windows {
+            let Ok(mut scene) = self.projection(&window.id) else {
+                continue;
+            };
+            // Focusing a float raises it. Keep keyboard order independent of z-order.
+            scene.groups.sort_by(|a, b| {
+                a.floating
+                    .then_some(&a.active)
+                    .cmp(&b.floating.then_some(&b.active))
+            });
+            panes.extend(scene.groups);
+        }
+        let count = panes.len();
+        if count == 0 {
+            return;
+        }
+        let current = panes.iter().position(|g| g.tabs.iter().any(|t| t == id));
+        let offset = if previous { count - 1 } else { 1 };
+        let index = current.map_or(if previous { count - 1 } else { 0 }, |i| {
+            (i + offset) % count
+        });
+        let id = panes[index].active.clone();
+        self.perform(Command::Focus { id }, cx);
+        self.activate_owner(cx)
+    }
     fn float_or_dock(&mut self, window: &str, id: String, cx: &mut Context<Self>) {
         if self
             .layout()
@@ -187,6 +222,7 @@ impl Panels {
 
     fn invoke(&mut self, window: &str, panel: &str, action: Action, cx: &mut Context<Self>) {
         self.menu = None;
+        self.menu_index = 0;
         let id = panel.to_owned();
         let mut open = |menu| self.menu = Some((window.into(), menu));
         match action {
@@ -194,6 +230,9 @@ impl Panels {
             Action::Redo => self.perform(Edit::Redo, cx),
             Action::Gather => self.perform(Command::Gather, cx),
             Action::Keys => open(Menu::Keys(None)),
+            Action::PreviousPane | Action::NextPane => {
+                self.cycle_panes(panel, action == Action::PreviousPane, cx)
+            }
             _ if id.is_empty() => open(Menu::Layout),
             Action::Previous | Action::Next => {
                 self.cycle(window, panel, action == Action::Previous, cx)
@@ -375,6 +414,12 @@ impl Panels {
     ) -> bool {
         let k = &event.keystroke;
         if k.key == "escape" {
+            if matches!(&self.menu, Some((origin, Menu::Keys(Some(_)))) if origin == window) {
+                self.menu = Some((window.into(), Menu::Keys(None)));
+                self.message = None;
+                cx.notify();
+                return true;
+            }
             if self.gesture.take().is_none() && self.menu.take().is_none() {
                 if let Some(w) = self.hosts.get_mut(window)
                     && w.zoom
@@ -388,6 +433,7 @@ impl Panels {
             cx.notify();
             return true;
         }
+        let mut source = None;
         if let Some((origin, menu)) = self.menu.clone()
             && origin == window
         {
@@ -401,7 +447,14 @@ impl Panels {
                 }
                 Menu::Frame(id) => return self.frame_by_key(window, &id, &k.key, cx),
                 Menu::Resize(index) => return self.adjust_by_key(window, index, &k.key, cx),
-                _ => {}
+                _ => {
+                    if self.navigate_menu(window, &menu, event, cx) {
+                        return true;
+                    }
+                    if let Menu::Panel(panel) | Menu::Rules(panel) = menu {
+                        source = Some(panel)
+                    }
+                }
             }
         }
         if event.prefer_character_input || event.is_held {
@@ -414,7 +467,12 @@ impl Panels {
         else {
             return false;
         };
-        self.invoke(window, &self.active(window), a, cx);
+        self.invoke(
+            window,
+            &source.unwrap_or_else(|| self.active(window)),
+            a,
+            cx,
+        );
         true
     }
 }

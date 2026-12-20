@@ -1,11 +1,13 @@
 import SwiftUI
 
 public enum PanelAction: String, CaseIterable, Codable, Sendable {
-    case previous, next, undo, redo, earlier, later, settings
+    case previous, next, previousPane, nextPane, undo, redo, earlier, later, settings
     func title(_ text: PanelLabels) -> String {
         switch self {
         case .previous: text.previous
         case .next: text.next
+        case .previousPane: text.previousPane
+        case .nextPane: text.nextPane
         case .undo: text.undo
         case .redo: text.redo
         case .earlier: text.earlier
@@ -16,10 +18,10 @@ public enum PanelAction: String, CaseIterable, Codable, Sendable {
 }
 
 public enum PanelModifiers: String, CaseIterable, Codable, Sendable {
-    case optionShift = "⌥ ⇧"
-    case controlShift = "⌃ ⇧"
-    case commandShift = "⌘ ⇧"
-    case controlOption = "⌃ ⌥"
+    case optionShift = "Alt + Shift"
+    case controlShift = "Control + Shift"
+    case commandShift = "Command + Shift"
+    case controlOption = "Control + Alt"
 
     var flags: EventModifiers {
         switch self {
@@ -38,17 +40,26 @@ public struct PanelChord: Codable, Hashable, Sendable {
         self.key = key.lowercased()
         self.modifiers = modifiers
     }
-    static let keys = ["←", "→"] + "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init)
+    var title: String { modifiers.rawValue + " + " + key.capitalized }
+    static let keys = ["←", "→", "↑", "↓", "space"] + "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init)
     var shortcut: KeyboardShortcut? {
         guard Self.keys.contains(key), let character = key.first else { return nil }
-        let k: KeyEquivalent = key == "←" ? .leftArrow : key == "→" ? .rightArrow : KeyEquivalent(character)
+        let k: KeyEquivalent = switch key {
+        case "←": .leftArrow
+        case "→": .rightArrow
+        case "↑": .upArrow
+        case "↓": .downArrow
+        case "space": .space
+        default: KeyEquivalent(character)
+        }
         return KeyboardShortcut(k, modifiers: modifiers.flags)
     }
 }
 
 public struct PanelBindings: Codable, Equatable, Sendable {
     public var values: [PanelAction: PanelChord] = [
-        .previous: .init("←"), .next: .init("→"), .undo: .init("z"), .redo: .init("y"),
+        .previous: .init("←"), .next: .init("→"), .previousPane: .init("↑"), .nextPane: .init("↓"),
+        .undo: .init("z"), .redo: .init("y"),
         .earlier: .init("b"), .later: .init("a"), .settings: .init("k"),
     ]
     public init() {}
@@ -73,11 +84,28 @@ extension PanelWorkspace {
         }.frame(width: 0, height: 0).hidden().accessibilityHidden(true)
     }
 
+    var paneOrder: [String] {
+        if let geometry, !geometry.compact, !single, pair == nil { return geometry.paneOrder }
+        if let pair, let primary = comparisonPrimary(workspaceSize) { return [primary, pair] }
+        return [store.focus]
+    }
+
+    func focusPane(from id: String, next: Bool) {
+        let panes = paneOrder
+        guard panes.count > 1, let index = panes.firstIndex(of: id) ?? panes.firstIndex(of: store.focus)
+        else { return }
+        let target = panes[(index + panes.count + (next ? 1 : -1)) % panes.count]
+        store.select(target)
+        keyboardPane = target
+    }
+
     private func invoke(_ action: PanelAction) {
         switch action {
         case .undo: store.undo()
         case .redo: store.redo()
         case .settings: settings?()
+        case .previousPane, .nextPane:
+            focusPane(from: keyboardPane ?? store.focus, next: action == .nextPane)
         case .previous, .next:
             let i = store.order.firstIndex(of: store.focus) ?? 0
             let delta = action == .next ? 1 : -1

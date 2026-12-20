@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actions, defaults, binding, keymap, validateBinding } from '@dexagonal/panels-dom'
+import { actions, defaults, display, binding, keymap, validateBinding } from '@dexagonal/panels-dom'
 test('key matches use physical codes across keyboard layouts and can be cleared or reassigned', () => {
   assert.equal(binding({ code: 'KeyM', key: 'Â', altKey: true, shiftKey: true }), defaults.move)
   assert.equal(binding({ code: 'KeyM' }), '')
@@ -15,8 +15,16 @@ test('key conflicts and plain editing keys are refused', () => {
 })
 
 test('noncanonical bindings cannot bypass conflict detection or create unreachable keys', () => {
-  for (const key of ['Shift+Alt+KeyK', 'Ctrl+Ctrl+KeyA', 'Ctrl+ShiftLeft', 'Alt+MetaRight']) {
+  for (const key of ['Shift+Alt+KeyK', 'Control+Control+KeyA', 'Control+ShiftLeft', 'Alt+MetaRight']) {
     assert.throws(() => keymap({ move: key }), TypeError)
   }
-  assert.equal(keymap({ move: 'Ctrl+Alt+Shift+Meta+KeyB' }).move, 'Ctrl+Alt+Shift+Meta+KeyB')
+  assert.equal(keymap({ move: 'Control+Alt+Shift+Meta+KeyB' }).move, 'Control+Alt+Shift+Meta+KeyB')
+})
+
+test('shortcut labels spell out modifiers and Space in title case', () => {
+  assert.equal(
+    display(binding({ code: 'Space', ctrlKey: true, altKey: true, shiftKey: true })),
+    'Control + Alt + Shift + Space',
+  )
+  assert.equal(display(defaults.nextPane), 'Alt + Shift + ↓')
 })

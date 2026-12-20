@@ -407,6 +407,12 @@ body.dx-popout:has([data-dex-theme='dark']) {
   min-height: 35px;
   border-radius: 7px;
 }
+.dx-menu .dx-row:focus {
+  color: var(--dx-accent);
+  background: var(--dx-selection);
+  outline: 2px solid var(--dx-accent);
+  outline-offset: -2px;
+}
 .dx-row kbd {
   color: var(--dx-muted);
   font: 11px var(--dx-font);

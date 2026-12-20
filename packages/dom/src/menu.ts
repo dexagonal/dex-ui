@@ -1,6 +1,14 @@
 import { owner, type Zone } from '@dexagonal/panels'
 import { button, el, symbol } from './elements.js'
-import { actions, binding, defaults, display, validateBinding, type Action } from './shortcuts.js'
+import {
+  actions,
+  ariaBinding,
+  binding,
+  defaults,
+  display,
+  validateBinding,
+  type Action,
+} from './shortcuts.js'
 import { destinations } from './move.js'
 import type { Surface } from './surface.js'
 
@@ -26,7 +34,7 @@ export function dialog(s: Surface, title: string) {
   return node
 }
 
-export function openMenu(s: Surface, id: string) {
+export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = false) {
   const { doc, host, labels } = s
   const p = host.store.catalog[id]!,
     current = owner(host.store.layout, id)
@@ -35,12 +43,15 @@ export function openMenu(s: Surface, id: string) {
   menu.setAttribute('aria-label', labels.menu)
   const row = (text: string, fn: () => void, key?: Action) => {
     const b = button(doc, text, 'dx-row', () => {
-      s.closeMenu()
+      s.closeMenu(true)
       fn()
     })
     b.setAttribute('role', 'menuitem')
     b.append(el(doc, 'span', '', text))
-    if (key && host.keys[key]) b.append(el(doc, 'kbd', '', display(host.keys[key])))
+    if (key && host.keys[key]) {
+      b.setAttribute('aria-keyshortcuts', ariaBinding(host.keys[key]))
+      b.append(el(doc, 'kbd', '', display(host.keys[key])))
+    }
     menu.append(b)
     return b
   }
@@ -83,9 +94,12 @@ export function openMenu(s: Surface, id: string) {
     })
   if (s.ordered().length > 1 && s.root.clientWidth >= 336)
     row(labels.compare + '…', () => chooseCompanion(s, id, true))
+  menu.append(el(doc, 'hr', ''))
+  for (const action of ['previousPane', 'nextPane'] as const)
+    row(labels[action], () => host.invoke(action, id), action)
   if (host.options.onConfigure) row(labels.configure + '…', () => host.options.onConfigure?.(id))
   row(labels.keys, () => openKeys(s), 'keys')
-  s.popup(menu, id)
+  s.popup(menu, id, trigger)
   const anchor = s.tab(id)?.closest('.dx-header')?.querySelector('[data-action=menu]') ?? s.tab(id)
   const r = anchor?.getBoundingClientRect() ?? s.root.getBoundingClientRect()
   const bounds = s.root.getBoundingClientRect()
@@ -96,23 +110,54 @@ export function openMenu(s: Surface, id: string) {
     ) + 'px'
   menu.style.top =
     Math.max(2, Math.min(bounds.height - menu.offsetHeight - 2, r.bottom - bounds.top + 4)) + 'px'
-  const items = [...menu.querySelectorAll('button')]
-  items[0]?.focus({ preventScroll: true })
+  menuNavigation(s, menu, last)
+}
+
+function menuNavigation(s: Surface, menu: HTMLElement, last: boolean) {
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
+  const focus = (index: number) => {
+    const item = items[(index + items.length) % items.length]
+    if (!item) return
+    for (const b of items) b.tabIndex = b === item ? 0 : -1
+    item.focus({ preventScroll: true })
+    item.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  focus(last ? -1 : 0)
   menu.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      s.closeMenu(true)
-      return
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+    const index = items.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement)
+    let next: number
+    switch (e.key) {
+      case 'ArrowUp':
+        next = index - 1
+        break
+      case 'ArrowDown':
+        next = index + 1
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = items.length - 1
+        break
+      case 'Tab':
+        next = index + (e.shiftKey ? -1 : 1)
+        if (next < 0 || next >= items.length) {
+          s.closeMenu(true)
+          return
+        }
+        break
+      default: {
+        if (e.key.length !== 1 || e.key === ' ') return
+        const match = [...items.slice(index + 1), ...items.slice(0, index + 1)].find((b) =>
+          b.getAttribute('aria-label')?.toLocaleLowerCase().startsWith(e.key.toLocaleLowerCase()),
+        )
+        if (!match) return
+        next = items.indexOf(match)
+      }
     }
-    const index = items.indexOf(doc.activeElement as HTMLButtonElement)
-    const next = (
-      { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: items.length - 1 } as Record<
-        string,
-        number
-      >
-    )[e.key]
-    if (next === undefined) return
     e.preventDefault()
-    items[(next + items.length) % items.length]?.focus()
+    focus(next)
   })
 }
 
@@ -236,9 +281,11 @@ export function openKeys(s: Surface) {
     e.preventDefault()
     e.stopPropagation()
     if (e.key === 'Escape') {
+      const canceled = capture
       capture = undefined
       feedback.textContent = ''
       redraw()
+      rows.querySelector<HTMLButtonElement>('[data-key="' + canceled + '"]')?.focus()
       return
     }
     if (e.key === 'Backspace' || e.key === 'Delete') {

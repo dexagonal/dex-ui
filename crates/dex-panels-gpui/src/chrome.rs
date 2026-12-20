@@ -225,7 +225,11 @@ impl PanelWindow {
             .occlude()
             .bg(rgb(t.surface))
             .border_1()
-            .border_color(rgb(if g.floating { t.accent } else { t.line }))
+            .border_color(rgb(if g.floating || b.layout().focus == *id {
+                t.accent
+            } else {
+                t.line
+            }))
             .when(g.floating, |base| base.shadow_lg())
             .rounded(px(t.radius))
             .overflow_hidden()

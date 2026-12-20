@@ -64,6 +64,20 @@ final class PanelStoreTests: XCTestCase {
         XCTAssertEqual(store.floating("b"), frame)
     }
 
+    @MainActor func testVisiblePaneOrderAndKeyNames() throws {
+        XCTAssertEqual(PanelBindings().values[.nextPane]?.title, "Alt + Shift + ↓")
+        let chord = PanelChord("space", modifiers: .controlShift)
+        XCTAssertEqual(chord.title, "Control + Shift + Space")
+        XCTAssertNotNil(chord.shortcut)
+        let store = try makeStore()
+        let size = CGSize(width: 940, height: 680)
+        XCTAssertEqual(store.project(size, gap: 12)?.paneOrder, ["a"])
+        store.move("b", to: "a", edge: .right)
+        XCTAssertEqual(store.project(size, gap: 12)?.paneOrder, ["a", "b"])
+        store.float("b")
+        XCTAssertEqual(store.project(size, gap: 12)?.paneOrder, ["a", "b"])
+    }
+
     @MainActor func testBindingValidationAndPersistence() throws {
         let store = try makeStore()
         var keys = PanelBindings()

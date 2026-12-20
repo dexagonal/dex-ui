@@ -41,6 +41,7 @@ impl Panels {
             preset.validate(store.catalog())?
         }
         Self::recover_all(&mut store)?;
+        menus::register_bindings(cx);
         let wrap = Rc::new(wrap);
         let opener: Opener = Rc::new(move |opts, build, cx| {
             let wrap = wrap.clone();
@@ -63,6 +64,7 @@ impl Panels {
                 pending: None,
                 gesture: None,
                 menu: None,
+                menu_index: 0,
                 message: None,
                 _closed: closed,
             }

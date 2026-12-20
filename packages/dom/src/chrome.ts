@@ -2,6 +2,7 @@ import type { Divider, Group } from '@dexagonal/panels'
 import { button, el, symbol } from './elements.js'
 import { splitter, floatControl } from './gesture.js'
 import type { Surface } from './surface.js'
+import { ariaBinding } from './shortcuts.js'
 import { openMenu, chooseCompanion } from './menu.js'
 
 function tab(s: Surface, id: string, active: boolean, bottom: boolean) {
@@ -104,9 +105,22 @@ export function addGroup(s: Surface, g: Group, index: number) {
         ),
       )
     const menu = symbol(doc, 'menu', labels.menu + ' · ' + host.view(id).title, () =>
-      s.menu ? s.closeMenu() : openMenu(s, id),
+      s.menu?.dataset.owner === id ? s.closeMenu(true) : openMenu(s, id, menu),
     )
+    if (host.keys.menu) menu.setAttribute('aria-keyshortcuts', ariaBinding(host.keys.menu))
     menu.setAttribute('aria-haspopup', 'menu')
+    menu.setAttribute('aria-expanded', 'false')
+    menu.addEventListener('keydown', (event) => {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        !['ArrowUp', 'ArrowDown'].includes(event.key)
+      )
+        return
+      event.preventDefault()
+      openMenu(s, id, menu, event.key === 'ArrowUp')
+    })
     tools.append(menu)
     header.append(tools)
   }

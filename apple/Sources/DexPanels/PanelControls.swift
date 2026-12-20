@@ -35,8 +35,14 @@ extension PanelWorkspace {
                     Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(labels.actions)
+                .accessibilityValue(store.focus == active ? labels.focusedPane : "")
                 .accessibilityIdentifier("actions-" + active)
             }.padding(.leading, 12).background(theme.surface)
+                .overlay(alignment: .bottom) {
+                    if store.focus == active && paneOrder.count > 1 {
+                        Rectangle().fill(theme.accent).frame(height: 2).allowsHitTesting(false)
+                    }
+                }
             Divider()
             content(active).id(active).frame(maxWidth: .infinity, maxHeight: .infinity)
         }.background(theme.surface).clipShape(RoundedRectangle(cornerRadius: theme.radius))
@@ -46,7 +52,7 @@ extension PanelWorkspace {
     func handle(_ panel: Panel, active: Bool, compact: Bool) -> some View {
         let space = token
         let label = Button {
-            if !compact { store.select(panel.id) }
+            if !compact || pair != nil { store.select(panel.id) }
         } label: {
             Label(panel.title, systemImage: panel.icon)
                 .font(.subheadline.weight(.semibold))
@@ -60,6 +66,7 @@ extension PanelWorkspace {
                 label
             }
         }
+        .focused($keyboardPane, equals: panel.id)
         .accessibilityIdentifier("tab-" + panel.id)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(space))

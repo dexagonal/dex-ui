@@ -67,7 +67,7 @@ const host = new PanelWorkspace(document.getElementById('workspace')!, store, {
   },
   theme: 'auto',
   tokens: { '--dx-accent': '#166e70', '--dx-radius': '8px' },
-  keymap: { extract: 'Ctrl+Shift+KeyE' },
+  keymap: { extract: 'Control+Shift+KeyE' },
   allowTearOff: id => id === 'plot',
 })
 ```
@@ -105,6 +105,7 @@ Keep `store` and `options` stable across renders. Each ID uses a persistent port
 - Set `allowTearOff: false` to disable automatic extraction, or supply an ID predicate as above. The default is enabled. The workspace checks the predicate on press and release. `allowWindows`, movement, dragging and transfer must all allow the gesture. The menu and keyboard shortcut still work when only automatic extraction is off. Embedded frames and panels without automatic extraction use native drag and drop with a temporary token.
 - The live node stays owned by the workspace. Use `container.ownerDocument` for new nodes and window-specific listeners. Attach extra fonts or styles through `onWindow`. An independent browser tab with its own store does not join the session.
 - Use `labels` to override chrome text, and provide localized view titles. Theme values are `auto`, `dark` and `light`. Change them with `host.setTheme()`. The [CSS tokens](../packages/dom/src/style.css) apply to the root and follow detached windows.
+- Use `host.invoke('nextPane')` or `host.invoke('previousPane')` to change the focused pane. The defaults are `Alt+Shift+ArrowDown` and `Alt+Shift+ArrowUp`. These actions visit one tab per visible group. Use `next` and `previous` to include inactive tabs in the current window.
 - Bindings use physical key codes, for example `Alt+Shift+KeyM`. Use an empty string to unassign an action. Use `onKeymap` to persist edits and `host.setKeymap()` to restore them. An editor can call `preventDefault()` for combinations it owns.
 - The web renderer reacts to its container. It uses compact mode below 600 CSS pixels in width, below 230 in height or when the layout cannot fit. Set `compactWidth` or switch explicitly with `host.setMode('single')`, `'compare'`, `'focus'` or `'auto'`. Keep device order via `order` and `onOrder`.
 
@@ -152,7 +153,7 @@ fn open_monitor(cx: &mut App) -> dex_panels::Result<Entity<Panels>> {
 }
 ```
 
-Retain the returned entity. Use `Panels::open_with` for a custom root view per window, as in the [desktop app](../examples/desktop/src/main.rs). Use `Panels::dispatch` for edits attached to live windows. New hosts open asynchronously and a failed open leaves the layout intact. `Options` supplies two palettes, `translate`, `keys`, `allow_windows`, `presets` and `on_change`. The shortcut editor uses GPUI-style strings such as `alt-shift-k`. Save the current document and settings from the callback. Keep `edit_policies` off when the app owns the rules.
+Retain the returned entity. Use `Panels::open_with` for a custom root view per window, as in the [desktop app](../examples/desktop/src/main.rs). Use `Panels::dispatch` for edits attached to live windows. New hosts open asynchronously and a failed open leaves the layout intact. `Options` supplies two palettes, `translate`, `keys`, `allow_windows`, `presets` and `on_change`. The GPUI actions `Action::NextPane` and `Action::PreviousPane` use `alt-shift-down` and `alt-shift-up`. The shortcut editor uses GPUI-style strings such as `alt-shift-k`. Save the current document and settings from the callback. Keep `edit_policies` off when the app owns the rules.
 
 The native host places a torn-off panel on the display containing the release point and keeps the full frame within its usable bounds. Set `options.allow_tear_off = false` to disable this gesture globally. For individual exceptions, insert IDs into `options.tear_off_disabled` or call `board.set_tear_off("plot", false, cx)` at runtime. Persist `board.tear_off_disabled()` alongside other local preferences. `board.can_tear_off("plot")` also checks the window, movement, dragging and transfer rules.
 
@@ -251,4 +252,4 @@ SwiftUI and Compose use Rust for committed layout commands through a C ABI or JN
 - Use `layout()` for portable JSON and `snapshot()` for local storage that includes mobile switcher order. Store large resources and drafts separately.
 - Drag an unused title area immediately or hold a tab before dragging. On a phone, drop onto a switcher item to reorder. On a tablet, drop in the centre to tab, along an edge to split, or beside a tab to insert. Menus provide tap alternatives.
 - Native hosts offer comparison from 600 by 300 logical units if both panels fit. They try the dock at 730 by 410 and use compact mode if the tree is too large. A reduced height such as the on-screen keyboard can change the projection.
-- With a hardware keyboard, hold Alt + Shift or Option + Shift. Left and Right cycle views, B and A move the focused item earlier or later in the switcher, Z and Y undo and redo, and K opens settings if the host supplies it. Use `PanelBindings` to rebind or clear actions. The desktop and web defaults are in the [specification](panels.md#keyboard-and-accessibility).
+- With a hardware keyboard, hold Alt + Shift or Option + Shift. Up and Down focus visible panes in a dock or comparison. Left and Right cycle all views, B and A move the focused item earlier or later in the switcher, Z and Y undo and redo, and K opens settings if the host supplies it. Use `PanelBindings` to rebind or clear actions. The desktop and web defaults are in the [specification](panels.md#keyboard-and-accessibility).

@@ -94,6 +94,40 @@ final class SignalLabUITests: XCTestCase {
         let app = start()
         XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 8))
         connectKeyboard(app)
+        if app.buttons["actions-library"].exists {
+            let modifiers: XCUIElement.KeyModifierFlags = [.alternate, .shift]
+            func checkFocus(_ id: String) {
+                let target = app.buttons["actions-" + id]
+                let check = NSPredicate(format: "value == %@", "Focused pane")
+                let focused = XCTNSPredicateExpectation(predicate: check, object: target)
+                XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 3), .completed, id)
+            }
+            app.typeKey(.downArrow, modifierFlags: modifiers)
+            checkFocus("spectrum")
+            app.typeKey(.downArrow, modifierFlags: modifiers)
+            checkFocus("controls")
+            app.typeKey(.upArrow, modifierFlags: modifiers)
+            checkFocus("spectrum")
+            app.buttons["tab-notes"].tap()
+            checkFocus("notes")
+            app.typeKey(.downArrow, modifierFlags: modifiers)
+            checkFocus("controls")
+            app.typeKey(.upArrow, modifierFlags: modifiers)
+            checkFocus("notes")
+            app.buttons["actions-notes"].tap()
+            app.buttons["Compare"].tap()
+            let item = NSPredicate(format: "label == %@ AND identifier != %@", "Library", "tab-library")
+            app.buttons.matching(item).firstMatch.tap()
+            let left = app.buttons["actions-notes"]
+            let right = app.buttons["actions-library"]
+            XCTAssertTrue(app.buttons["switch-library"].waitForExistence(timeout: 3))
+            XCTAssertLessThan(left.frame.midX, right.frame.midX)
+            app.typeKey(.downArrow, modifierFlags: modifiers)
+            checkFocus("library")
+            XCTAssertLessThan(left.frame.midX, right.frame.midX)
+            app.typeKey(.upArrow, modifierFlags: modifiers)
+            checkFocus("notes")
+        }
         app.typeKey("k", modifierFlags: [.alternate, .shift])
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3))
     }

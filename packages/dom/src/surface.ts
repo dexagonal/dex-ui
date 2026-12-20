@@ -34,7 +34,7 @@ export class Surface {
   private previous?: string
   private dispose: (() => void)[] = []
   private timeout?: number
-  private focusBack?: string
+  private focusBack?: HTMLElement
   private lastWidth = -1
   private lastHeight = -1
 
@@ -154,6 +154,15 @@ export class Surface {
         ? this.previous
         : (this.projection.groups[0]?.active ?? ids[0])
   }
+  keyboardPanel() {
+    const focused = this.doc.activeElement
+    const id =
+      this.menu?.dataset.owner ??
+      focused?.closest<HTMLElement>('[data-tab]')?.dataset.tab ??
+      focused?.closest<HTMLElement>('.dx-group')?.dataset.group ??
+      focused?.closest<HTMLElement>('.dx-body')?.dataset.panel
+    return id && this.ordered().includes(id) ? id : this.active()
+  }
   reorder(id: string, target: string, after = false) {
     if (this.host.store.catalog[id]?.move === false || !this.ordered().includes(id)) return
     const list = this.ordered().filter((t) => t !== id)
@@ -184,6 +193,14 @@ export class Surface {
   tab(id: string) {
     return this.doc.getElementById(this.host.prefix + id + '-tab')
   }
+  focusControl(target: HTMLElement | null) {
+    if (!target) return
+    const previous = this.doc.activeElement
+    target.focus({ preventScroll: true })
+    // Firefox can use the first request to activate a different window.
+    // Retry only when the intended control still hasn't received focus.
+    if (previous !== target && this.doc.activeElement === previous) target.focus()
+  }
   announce(message: string) {
     this.win.clearTimeout(this.timeout)
     this.toast.textContent = message
@@ -191,9 +208,16 @@ export class Surface {
       this.toast.textContent = ''
     }, 2600)
   }
-  popup(node: HTMLElement, id: string) {
+  popup(node: HTMLElement, id: string, trigger?: HTMLElement) {
     this.closeMenu()
-    this.focusBack = id
+    const current = this.doc.activeElement as HTMLElement | null
+    this.focusBack =
+      trigger ??
+      (current && this.root.contains(current) && this.keyboardPanel() === id
+        ? current
+        : (this.tab(id) ?? undefined))
+    node.dataset.owner = id
+    if (trigger?.hasAttribute('aria-haspopup')) trigger.setAttribute('aria-expanded', 'true')
     this.menu = node
     this.root.append(node)
   }
@@ -201,7 +225,10 @@ export class Surface {
     if (!this.menu) return
     this.menu.remove()
     this.menu = undefined
-    if (restore && this.focusBack) this.tab(this.focusBack)?.focus()
+    if (this.focusBack?.hasAttribute('aria-haspopup'))
+      this.focusBack.setAttribute('aria-expanded', 'false')
+    if (restore) this.focusBack?.focus({ preventScroll: true })
+    this.focusBack = undefined
   }
   hideMove() {
     this.overlay.hidden = true
@@ -224,11 +251,22 @@ export class Surface {
     const p = project(layout, this.id, this.viewport, this.host.store.catalog)
     const first = p.groups[0]
     if (!p.compact || !first) return p
-    const focused = first.tabs.includes(layout.focus)
+    let focused = first.tabs.includes(layout.focus)
       ? layout.focus
       : this.previous && first.tabs.includes(this.previous)
         ? this.previous
         : first.active
+    // Focusing the right hand pane must not replace the left hand pane.
+    const [primary, secondary] = this.projection.groups
+    if (
+      this.mode === 'compare' &&
+      this.projection.compact &&
+      primary &&
+      secondary?.active === focused &&
+      focused === this.companion &&
+      first.tabs.includes(primary.active)
+    )
+      focused = primary.active
     first.active = focused
     if (this.mode === 'focus') return p
     const bodyHeight = Math.max(0, h - (h < 360 ? 48 : 64))
@@ -306,7 +344,7 @@ export class Surface {
     for (const divider of p.dividers) addDivider(this, divider)
     if (p.compact && this.mode !== 'focus' && list.length) addSwitcher(this, list)
     this.position(p)
-    if (oldId && !old?.isConnected) this.doc.getElementById(oldId)?.focus({ preventScroll: true })
+    if (oldId && !old?.isConnected) this.focusControl(this.doc.getElementById(oldId))
     for (const selected of this.chrome.querySelectorAll<HTMLElement>('[aria-selected=true]')) {
       if (
         selected.parentElement &&

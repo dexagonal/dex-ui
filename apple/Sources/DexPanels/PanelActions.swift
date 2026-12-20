@@ -3,6 +3,18 @@ import SwiftUI
 extension PanelWorkspace {
     @ViewBuilder
     func actions(_ id: String, canPair: Bool) -> some View {
+        if paneOrder.count > 1 {
+            ForEach([PanelAction.previousPane, .nextPane], id: \.self) { action in
+                Button {
+                    focusPane(from: id, next: action == .nextPane)
+                } label: {
+                    Text(action.title(labels))
+                    if let chord = store.bindings.values[action] {
+                        Text(chord.title)
+                    }
+                }
+            }
+        }
         if store.canUndo { Button(labels.undo, action: store.undo) }
         if store.canRedo { Button(labels.redo, action: store.redo) }
         if canPair {
@@ -21,6 +33,7 @@ extension PanelWorkspace {
                 ForEach(store.panels.filter { $0.id != id }) { p in
                     Button(p.title) {
                         store.select(id)
+                        pairAnchor = id
                         pair = p.id
                     }
                 }

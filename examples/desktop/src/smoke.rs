@@ -143,6 +143,66 @@ impl Probe {
         );
         eprintln!("Verified native preset, slider, separator and keyboard undo.");
     }
+    fn menu_input(&self, cx: &mut App) {
+        self.edit(Command::Focus { id: "scope".into() }, cx);
+        for key in ["alt-shift-p", "end", "up", "space", "home", "down", "enter"] {
+            self.key("main", key, cx);
+        }
+        assert!(
+            !self.board.read(cx).catalog()["scope"].drag,
+            "keyboard permission change"
+        );
+        self.key("main", "space", cx);
+        assert!(self.board.read(cx).catalog()["scope"].drag);
+        for key in ["escape", "alt-shift-p", "home", "up", "down", "n"] {
+            self.key("main", key, cx);
+        }
+        self.capture("main", "Desktop panel menu", cx);
+        self.key("main", "enter", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "spectrum");
+        self.key("main", "alt-shift-down", cx);
+        assert_eq!(
+            self.board.read(cx).layout().focus,
+            "controls",
+            "skip inactive Notes"
+        );
+        self.key("main", "alt-shift-up", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "spectrum");
+        self.key("main", "alt-shift-right", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "notes");
+        self.key("main", "alt-shift-down", cx);
+        self.key("main", "alt-shift-up", cx);
+        assert_eq!(
+            self.board.read(cx).layout().focus,
+            "notes",
+            "remember selected tab"
+        );
+        for key in [
+            "alt-shift-left",
+            "alt-shift-up",
+            "alt-shift-k",
+            "home",
+            "tab",
+            "tab",
+            "tab",
+            "enter",
+            "escape",
+            "space",
+            "ctrl-shift-space",
+            "escape",
+        ] {
+            self.key("main", key, cx);
+        }
+        assert_eq!(self.board.read(cx).keys()["nextPane"], "ctrl-shift-space");
+        self.key("main", "ctrl-shift-space", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "spectrum");
+        for key in ["alt-shift-k", "end", "enter", "escape", "alt-shift-up"] {
+            self.key("main", key, cx);
+        }
+        assert_eq!(self.board.read(cx).keys()["nextPane"], "alt-shift-down");
+        assert_eq!(self.board.read(cx).layout().focus, "scope");
+        eprintln!("Verified native panel menu, permissions, focus order and shortcut recording.");
+    }
     fn local_move(&self, cx: &mut App) {
         let s = self.rect("scope", cx);
         let from = (s.x + s.w * 0.53, s.y + 19.);
@@ -191,6 +251,15 @@ impl Probe {
     }
     fn edit_draft(&self, cx: &mut App) {
         assert_eq!(self.board.read(cx).layout().windows.len(), 2);
+        self.key("window-2", "alt-shift-down", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "library");
+        self.key("main", "alt-shift-up", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "scope");
+        assert_eq!(
+            self.board.read(cx).layout().owner("scope").unwrap().id,
+            "window-2"
+        );
+        eprintln!("Verified native pane focus round trip across windows.");
         self.edit(Command::Focus { id: "notes".into() }, cx);
         self.capture("main", "Desktop editor", cx);
         let editor = self.model.editor.borrow().clone().expect("mounted editor");
@@ -359,6 +428,8 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
     cx.spawn(async move|cx|{
         frame(cx).await;
         cx.update(|cx|test.basic_input(cx));
+        frame(cx).await;
+        cx.update(|cx|test.menu_input(cx));
         frame(cx).await;
         cx.update(|cx|test.local_move(cx));
         frame(cx).await;

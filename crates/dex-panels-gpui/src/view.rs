@@ -15,6 +15,9 @@ pub struct PanelWindow {
     pub(super) id: String,
     pub(super) panels: Entity<Panels>,
     pub(super) focus: FocusHandle,
+    pub(super) menu_focus: Vec<FocusHandle>,
+    pub(super) menu_back: Option<FocusHandle>,
+    pub(super) menu_scroll: gpui::ScrollHandle,
     pub(super) metrics: Rc<Cell<Metrics>>,
 }
 
@@ -78,6 +81,9 @@ impl PanelWindow {
                 panels: board,
                 id,
                 focus,
+                menu_focus: Vec::new(),
+                menu_back: None,
+                menu_scroll: gpui::ScrollHandle::new(),
                 metrics,
             }
         })
@@ -222,8 +228,13 @@ impl PanelWindow {
 impl Render for PanelWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.metrics.set(Metrics::from_window(window, cx));
+        self.sync_menu_focus(window, cx);
         let board = self.panels.read(cx);
-        let mut root = self.shell(board.theme()).child(self.capture());
+        let here = board.menu.as_ref().is_some_and(|(id, _)| id == &self.id);
+        let mut root = self
+            .shell(board.theme())
+            .when(here, |root| root.key_context(menus::MENU_CONTEXT))
+            .child(self.capture());
         let Ok(scene) = board.projection(&self.id) else {
             return root;
         };

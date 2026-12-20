@@ -102,6 +102,7 @@ export function splitter(s: Surface, b: HTMLElement, d: Divider) {
   })
   b.addEventListener('dblclick', () => s.host.run(command(0.5)))
   b.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     const step = e.shiftKey ? 2 : Math.max(12, d.span * 0.04)
     const keys: Record<string, number> = {
       ArrowLeft: -step,
@@ -167,6 +168,7 @@ export function floatControl(s: Surface, b: HTMLElement, id: string, original: R
     else change(s, e, build)
   })
   b.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')
     const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp')

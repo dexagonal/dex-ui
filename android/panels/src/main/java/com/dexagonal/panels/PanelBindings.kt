@@ -5,11 +5,13 @@ import androidx.compose.ui.input.key.*
 import org.json.JSONObject
 
 enum class PanelAction {
-    Previous, Next, Undo, Redo, Earlier, Later, Settings;
+    Previous, Next, PreviousPane, NextPane, Undo, Redo, Earlier, Later, Settings;
 
     internal fun label(text: PanelText) = when (this) {
         Previous -> text.previous
         Next -> text.next
+        PreviousPane -> text.previousPane
+        NextPane -> text.nextPane
         Undo -> text.undo
         Redo -> text.redo
         Earlier -> text.earlier
@@ -30,19 +32,25 @@ enum class Modifiers {
 }
 
 data class PanelChord(val key: String, val modifiers: Modifiers = Modifiers.AltShift) {
+    internal fun title(labels: PanelText) =
+        (labels.modifierNames[modifiers] ?: modifiers.name) + " + " + key.replaceFirstChar { it.uppercase() }
+
     internal fun matches(e: KeyEvent) = modifiers.matches(e) && e.key.nativeKeyCode == when (key) {
         "←" -> AndroidKey.KEYCODE_DPAD_LEFT
         "→" -> AndroidKey.KEYCODE_DPAD_RIGHT
+        "↑" -> AndroidKey.KEYCODE_DPAD_UP
+        "↓" -> AndroidKey.KEYCODE_DPAD_DOWN
         else -> AndroidKey.keyCodeFromString("KEYCODE_" + key.uppercase())
     }
 
     companion object {
-        val keys = listOf("←", "→") + "abcdefghijklmnopqrstuvwxyz0123456789".map { it.toString() }
+        val keys = listOf("←", "→", "↑", "↓", "space") + "abcdefghijklmnopqrstuvwxyz0123456789".map { it.toString() }
     }
 }
 
 data class PanelBindings(val values: Map<PanelAction, PanelChord> = mapOf(
     PanelAction.Previous to PanelChord("←"), PanelAction.Next to PanelChord("→"),
+    PanelAction.PreviousPane to PanelChord("↑"), PanelAction.NextPane to PanelChord("↓"),
     PanelAction.Undo to PanelChord("z"), PanelAction.Redo to PanelChord("y"),
     PanelAction.Earlier to PanelChord("b"), PanelAction.Later to PanelChord("a"),
     PanelAction.Settings to PanelChord("k")
@@ -68,13 +76,16 @@ data class PanelBindings(val values: Map<PanelAction, PanelChord> = mapOf(
     }
 }
 
-internal fun PanelStore.handleKey(event: KeyEvent, settings: (() -> Unit)?): Boolean {
+internal fun PanelStore.handleKey(
+    event: KeyEvent, settings: (() -> Unit)?, focusPane: (Boolean) -> Boolean
+): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val action = bindings.values.entries.firstOrNull { it.value.matches(event) }?.key ?: return false
     val index = order.indexOf(focus)
     when (action) {
         PanelAction.Previous -> select(order[(index - 1).mod(order.size)])
         PanelAction.Next -> select(order[(index + 1).mod(order.size)])
+        PanelAction.PreviousPane, PanelAction.NextPane -> return focusPane(action == PanelAction.NextPane)
         PanelAction.Undo -> undo()
         PanelAction.Redo -> redo()
         PanelAction.Earlier -> reorder(focus, index - 1)

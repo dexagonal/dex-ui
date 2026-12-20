@@ -11,6 +11,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.zIndex
@@ -42,22 +44,19 @@ fun PanelWorkspace(
     var single by rememberSaveable { mutableStateOf(false) }
     var pair by rememberSaveable { mutableStateOf<String?>(null) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(store.focus) { if (store.focus == pair) pair = null }
+    var pairAnchor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(store.focus, pair) { if (store.focus != pair) pairAnchor = store.focus }
+    val tabs = remember(store) { store.order.associateWith { FocusRequester() } }
     val requester = remember { FocusRequester() }
     val drag = remember(store) { PanelDrag(store) }
     val scale = LocalDensity.current.density
-    LaunchedEffect(requester) { requester.requestFocus() }
+    val inputMode = LocalInputModeManager.current
     BoxWithConstraints(modifier.background(theme.canvas)
         .onGloballyPositioned {
             val rect = it.boundsInRoot()
             if (rect != drag.bounds) drag.clear()
             drag.bounds = rect
-        }
-        .onPreviewKeyEvent {
-            if (it.key == Key.Escape && drag.current != null) { drag.clear(); true }
-            else store.handleKey(it, settings)
-        }
-        .focusRequester(requester).focusable()) {
+        }) {
         val width = maxWidth
         val height = maxHeight
         val compare = width >= 600.dp && height >= 300.dp
@@ -67,25 +66,38 @@ fun PanelWorkspace(
         }
         val dock = projection?.takeIf { !it.compact && !single && pair == null }
         SideEffect { drag.update(dock, scale) }
-        val host = Host(store, theme, labels, compare, wide, dock != null, drag, content,
-            show = { single = it; pair = null },
-            compare = { active, other -> store.select(active); pair = other },
-            inspect = { sheet = it })
-        if (dock != null) {
-            Dock(host, dock)
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    val secondary = pair?.takeIf { id -> id != store.focus && compare && store.order.contains(id) &&
-                        store.panel(id).policy.minWidth + store.panel(store.focus).policy.minWidth + theme.gap.value <= width.value }
-                    if (secondary != null) Compare(host, width.value, secondary)
-                    else PanelCard(host, listOf(store.focus), store.focus, compact = true, Modifier.fillMaxSize())
-                }
-                PanelSwitcher(host)
-            }
+        val first = if (store.focus == pair) pairAnchor ?: store.focus else store.focus
+        val second = pair?.takeIf { id ->
+            id != first && compare && id in store.order && first in store.order &&
+                store.panel(id).policy.minWidth + store.panel(first).policy.minWidth + theme.gap.value <= width.value
         }
-        DragLayer(host)
-        sheet?.let { id -> PanelSheet(host, id) { sheet = null } }
+        val panes = dock?.paneOrder ?: if (second != null) listOf(first, second) else listOf(store.focus)
+        val host = Host(store, theme, labels, compare, wide, dock != null, drag, content, panes, tabs,
+            show = { single = it; pair = null },
+            compare = { active, other -> store.select(active); pairAnchor = active; pair = other },
+            inspect = { sheet = it })
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            if (event.key == Key.Escape && drag.current != null) { drag.clear(); true }
+            else store.handleKey(event, settings) { next ->
+                if (panes.size > 1) inputMode.requestInputMode(InputMode.Keyboard)
+                host.focusPane(store.focus, next)
+            }
+        }.focusRequester(requester).focusable()) {
+            LaunchedEffect(requester) { requester.requestFocus() }
+            if (dock != null) {
+                Dock(host, dock)
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        if (second != null) Compare(host, width.value, first, second)
+                        else PanelCard(host, listOf(store.focus), store.focus, compact = true, Modifier.fillMaxSize())
+                    }
+                    PanelSwitcher(host)
+                }
+            }
+            DragLayer(host)
+            sheet?.let { id -> PanelSheet(host, id) { sheet = null } }
+        }
     }
 }
 
@@ -98,10 +110,21 @@ internal class Host(
     val docked: Boolean,
     val drag: PanelDrag,
     val content: @Composable (String) -> Unit,
+    val panes: List<String>,
+    val tabs: Map<String, FocusRequester>,
     val show: (Boolean) -> Unit,
     val compare: (String, String) -> Unit,
     val inspect: (String) -> Unit
-)
+) {
+    fun focusPane(from: String, next: Boolean): Boolean {
+        val index = panes.indexOf(from)
+        if (panes.size < 2 || index < 0) return false
+        val target = panes[(index + if (next) 1 else -1).mod(panes.size)]
+        store.select(target)
+        tabs.getValue(target).requestFocus()
+        return true
+    }
+}
 
 private fun Modifier.position(frame: Frame) = absoluteOffset(frame.x.dp, frame.y.dp).size(frame.width.dp, frame.height.dp)
 
@@ -134,9 +157,8 @@ private fun Dock(host: Host, projection: Projection) {
 }
 
 @Composable
-private fun Compare(host: Host, width: Float, second: String) {
+private fun Compare(host: Host, width: Float, first: String, second: String) {
     var ratio by rememberSaveable { mutableFloatStateOf(0.54f) }
-    val first = host.store.focus
     val p = host.store.panel(first).policy
     val q = host.store.panel(second).policy
     val span = width - host.theme.gap.value

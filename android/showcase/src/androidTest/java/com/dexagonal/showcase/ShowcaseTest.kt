@@ -76,6 +76,43 @@ class ShowcaseTest {
     }
 
     @Test fun permissionsAndKeys() {
+        if (!compact()) {
+            press(Key.DirectionDown)
+            ui.onNodeWithTag("actions-spectrum").assert(hasStateDescription("Focused pane"))
+            ui.onNodeWithTag("tab-spectrum").assertIsFocused()
+            press(Key.DirectionDown)
+            ui.onNodeWithTag("tab-controls").assertIsFocused()
+            press(Key.DirectionUp)
+            ui.onNodeWithTag("tab-spectrum").assertIsFocused()
+            ui.onNodeWithTag("tab-notes").performClick()
+            press(Key.DirectionDown)
+            ui.onNodeWithTag("tab-controls").assertIsFocused()
+            press(Key.DirectionUp)
+            ui.onNodeWithTag("tab-notes").assertIsFocused()
+            ui.onNodeWithTag("actions-notes").performClick()
+            val previous = ui.onNodeWithText("Previous pane")
+            previous.assertIsFocused()
+            previous.performKeyInput { pressKey(Key.DirectionDown) }
+            val next = ui.onNodeWithText("Next pane")
+            next.assertIsFocused()
+            next.performKeyInput { pressKey(Key.DirectionUp) }
+            previous.assertIsFocused()
+            previous.performKeyInput { pressKey(Key.Enter) }
+            ui.onNodeWithTag("actions-scope").assert(hasStateDescription("Focused pane"))
+            ui.onNodeWithTag("actions-scope").performClick()
+            ui.onNodeWithText("Compare").performClick()
+            ui.onNode(hasText("Library") and hasAnyAncestor(isPopup())).performClick()
+            val left = ui.onNodeWithTag("actions-scope")
+            val right = ui.onNodeWithTag("actions-library")
+            assertTrue(left.fetchSemanticsNode().boundsInRoot.left < right.fetchSemanticsNode().boundsInRoot.left)
+            press(Key.DirectionDown)
+            ui.onNodeWithTag("tab-library").assertIsFocused()
+            assertTrue(left.fetchSemanticsNode().boundsInRoot.left < right.fetchSemanticsNode().boundsInRoot.left)
+            press(Key.DirectionUp)
+            ui.onNodeWithTag("tab-scope").assertIsFocused()
+            left.performClick()
+            ui.onNodeWithText("Full layout").performClick()
+        }
         press(Key.K)
         ui.onNodeWithTag("panel-settings-heading").assertIsDisplayed()
         ui.onNodeWithText("Drag").performClick().assertIsOff()

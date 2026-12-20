@@ -21,7 +21,10 @@ internal fun Actions(host: Host, id: String) {
     fun close() { open = false; mode = ""; destination = "" }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("actions-$id")
-            .semantics { contentDescription = l.actions }) {
+            .semantics {
+                contentDescription = l.actions
+                if (host.store.focus == id) stateDescription = l.focusedPane
+            }) {
             Text("•••", color = host.theme.foreground, fontSize = 17.sp)
         }
         DropdownMenu(expanded = open, onDismissRequest = ::close) {
@@ -43,6 +46,17 @@ internal fun Actions(host: Host, id: String) {
                     })
                 }
                 else -> {
+                    if (host.panes.size > 1) {
+                        for (action in listOf(PanelAction.PreviousPane, PanelAction.NextPane)) {
+                            val chord = store.bindings.values[action]
+                            DropdownMenuItem(text = { Text(action.label(l)) }, trailingIcon = {
+                                if (chord != null) Text(chord.title(l))
+                            }, onClick = {
+                                close()
+                                host.focusPane(id, action == PanelAction.NextPane)
+                            })
+                        }
+                    }
                     if (store.canUndo) DropdownMenuItem(text = { Text(l.undo) }, onClick = { store.undo(); close() })
                     if (store.canRedo) DropdownMenuItem(text = { Text(l.redo) }, onClick = { store.redo(); close() })
                     if (host.wide && !host.docked) DropdownMenuItem(text = { Text(l.full) }, onClick = { host.show(false); close() })

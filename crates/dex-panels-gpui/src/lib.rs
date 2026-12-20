@@ -32,6 +32,7 @@ pub struct Panels {
     pending: Option<Layout>,
     gesture: Option<Gesture>,
     menu: Option<(String, Menu)>,
+    menu_index: usize,
     message: Option<String>,
     _closed: Subscription,
 }

@@ -36,6 +36,8 @@ export interface PanelOptions {
 export const english = {
   previous: 'Previous panel',
   next: 'Next panel',
+  previousPane: 'Previous pane',
+  nextPane: 'Next pane',
   move: 'Move panel',
   resize: 'Resize panels',
   floating: 'Float or dock',
@@ -101,6 +103,6 @@ export const english = {
   stale: 'The layout changed. Start the move again.',
   unavailable: 'This action is unavailable here.',
   conflict: 'Another action uses these keys.',
-  modifier: 'Include Alt, Ctrl or Meta with a key.',
+  modifier: 'Include Alt, Control or Meta with a key.',
 } satisfies Record<Action | Zone | Issue, string> & Record<string, string>
 export type Labels = Record<keyof typeof english, string>

@@ -50,6 +50,8 @@ impl Theme {
 pub enum Action {
     Previous,
     Next,
+    PreviousPane,
+    NextPane,
     Move,
     Resize,
     Float,
@@ -60,9 +62,11 @@ pub enum Action {
     Menu,
     Keys,
 }
-pub const ACTIONS: [Action; 11] = [
+pub const ACTIONS: [Action; 13] = [
     Action::Previous,
     Action::Next,
+    Action::PreviousPane,
+    Action::NextPane,
     Action::Move,
     Action::Resize,
     Action::Float,
@@ -79,6 +83,8 @@ impl Action {
         match self {
             Self::Previous => "Previous panel",
             Self::Next => "Next panel",
+            Self::PreviousPane => "Previous pane",
+            Self::NextPane => "Next pane",
             Self::Move => "Move panel",
             Self::Resize => "Resize panels",
             Self::Float => "Float or dock",
@@ -94,6 +100,8 @@ impl Action {
         match self {
             Self::Previous => "previous",
             Self::Next => "next",
+            Self::PreviousPane => "previousPane",
+            Self::NextPane => "nextPane",
             Self::Move => "move",
             Self::Resize => "resize",
             Self::Float => "floating",
@@ -110,7 +118,9 @@ pub type Keymap = BTreeMap<String, String>;
 pub fn default_shortcuts() -> Keymap {
     ACTIONS
         .into_iter()
-        .zip(["left", "right", "m", "r", "f", "w", "g", "z", "y", "p", "k"])
+        .zip([
+            "left", "right", "up", "down", "m", "r", "f", "w", "g", "z", "y", "p", "k",
+        ])
         .map(|(action, key)| (action.id().to_owned(), format!("alt-shift-{key}")))
         .collect()
 }

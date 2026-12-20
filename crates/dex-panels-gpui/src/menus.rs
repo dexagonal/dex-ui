@@ -4,7 +4,42 @@ use gpui::{AnyElement, FontWeight, MouseButton, Role, div, prelude::*, px, rgb};
 use input::{Request, Rule};
 use pointer::placement;
 
+pub(super) const MENU_CONTEXT: &str = "DexPanelsPopup";
+struct MenuBindings;
+impl gpui::Global for MenuBindings {}
+
+/// Keep a host's normal Tab traversal outside the active popup. While open,
+/// Tab and Shift-Tab belong to the menu, move or resize handlers.
+pub(super) fn register_bindings(cx: &mut gpui::App) {
+    if !cx.has_global::<MenuBindings>() {
+        cx.bind_keys(
+            ["tab", "shift-tab"]
+                .map(|key| gpui::KeyBinding::new(key, gpui::NoAction {}, Some(MENU_CONTEXT))),
+        );
+        cx.set_global(MenuBindings);
+    }
+}
+
 impl Panels {
+    fn shortcut_label(&self, action: Action) -> String {
+        self.keys()[action.id()]
+            .split('-')
+            .map(|part| match part {
+                "alt" => self.t("Alt"),
+                "ctrl" => self.t("Control"),
+                "space" | " " => self.t("Space"),
+                "shift" => self.t("Shift"),
+                "cmd" if cfg!(target_os = "macos") => self.t("Cmd"),
+                "cmd" => self.t("Meta"),
+                "up" => "↑".into(),
+                "down" => "↓".into(),
+                "left" => "←".into(),
+                "right" => "→".into(),
+                key => key.to_uppercase(),
+            })
+            .collect::<Vec<_>>()
+            .join(" + ")
+    }
     pub(super) fn host_name(&self, id: &str) -> String {
         if id == MAIN {
             self.t("Main window")
@@ -43,14 +78,17 @@ impl Row {
     }
     fn action(b: &Panels, action: Action, id: &str) -> Self {
         Self::new(b.t(action.label()), Request::Action(action, id.to_owned()))
-            .detail(b.keys()[action.id()].clone())
+            .detail(b.shortcut_label(action))
     }
 }
 
-impl PanelWindow {
+struct MenuRows<'a> {
+    id: &'a str,
+}
+impl MenuRows<'_> {
     fn layout_rows(&self, b: &Panels) -> Vec<Row> {
         let mut rows = vec![];
-        let current = b.active(&self.id);
+        let current = b.active(self.id);
         for (name, layout) in &b.options.presets {
             rows.push(Row::new(
                 name,
@@ -77,7 +115,7 @@ impl PanelWindow {
             }),
             Request::Theme,
         ));
-        if let Ok(w) = b.layout().surface(&self.id) {
+        if let Ok(w) = b.layout().surface(self.id) {
             for id in w.panels() {
                 rows.push(
                     Row::new(
@@ -99,8 +137,8 @@ impl PanelWindow {
             .layout()
             .owner(id)
             .is_ok_and(|w| w.floats.iter().any(|f| f.id == id));
-        let compact = b.projection(&self.id).is_ok_and(|p| p.compact);
-        let zoom = b.hosts[&self.id].zoom;
+        let compact = b.projection(self.id).is_ok_and(|p| p.compact);
+        let zoom = b.hosts[self.id].zoom;
         rows.push(Row::new(
             b.t(if zoom { "Exit focus" } else { "Focus panel" }),
             Request::Zoom(id.into()),
@@ -119,12 +157,12 @@ impl PanelWindow {
                         }),
                         Request::Action(Action::Float, id.into()),
                     )
-                    .detail(b.keys()[Action::Float.id()].clone()),
+                    .detail(b.shortcut_label(Action::Float)),
                 )
             }
             if b.options.allow_windows && p.transfer {
                 rows.push(Row::action(b, Action::Extract, id));
-                for window in b.hosts.keys().filter(|w| *w != &self.id) {
+                for window in b.hosts.keys().filter(|w| *w != self.id) {
                     rows.push(Row::new(
                         format!("{} · {}", b.t("Move to"), b.host_name(window)),
                         Request::Command(Command::Place {
@@ -141,6 +179,9 @@ impl PanelWindow {
         if p.resize && !compact {
             rows.push(Row::action(b, Action::Resize, id))
         }
+        rows.push(Row::action(b, Action::PreviousPane, id));
+        rows.push(Row::action(b, Action::NextPane, id));
+        rows.push(Row::action(b, Action::Keys, id));
         if b.options.edit_policies {
             rows.push(Row::new(
                 b.t("Panel permissions"),
@@ -194,7 +235,7 @@ impl PanelWindow {
             } else if key.is_empty() {
                 b.t("Unassigned")
             } else {
-                key.clone()
+                b.shortcut_label(action)
             };
             rows.push(
                 Row::new(b.t(action.label()), Request::Open(Menu::Keys(Some(action))))
@@ -263,6 +304,86 @@ impl PanelWindow {
             Menu::Resize(_)|Menu::Frame(_)=>unreachable!(),
         }
     }
+}
+
+impl Panels {
+    pub(super) fn navigate_menu(
+        &mut self,
+        window: &str,
+        menu: &Menu,
+        event: &gpui::KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = &event.keystroke;
+        let m = key.modifiers;
+        if m.control || m.alt || m.platform {
+            return false;
+        }
+        // Render and activate the same filtered actions, including per-panel policy.
+        let (_, _, mut rows) = MenuRows { id: window }.menu_rows(self, menu);
+        let count = rows.len();
+        if count == 0 {
+            return false;
+        }
+        let current = self.menu_index.min(count - 1);
+        self.menu_index = match key.key.as_str() {
+            "home" => 0,
+            "end" => count - 1,
+            "up" => (current + count - 1) % count,
+            "tab" if m.shift => (current + count - 1) % count,
+            "down" | "tab" => (current + 1) % count,
+            "enter" | "space" | " " => {
+                if !event.is_held {
+                    self.request(window, rows.swap_remove(current).request, cx);
+                }
+                return true;
+            }
+            letter if letter.chars().count() == 1 => {
+                let prefix = letter.to_lowercase();
+                (1..=count)
+                    .map(|d| (current + d) % count)
+                    .find(|i| rows[*i].label.to_lowercase().starts_with(&prefix))
+                    .unwrap_or(current)
+            }
+            _ => return false,
+        };
+        cx.notify();
+        true
+    }
+}
+
+impl PanelWindow {
+    pub(super) fn sync_menu_focus(&mut self, window: &mut gpui::Window, cx: &mut gpui::App) {
+        let b = self.panels.read(cx);
+        let Some((_, menu)) = b.menu.as_ref().filter(|(origin, menu)| {
+            origin == &self.id
+                && matches!(
+                    menu,
+                    Menu::Layout | Menu::Panel(_) | Menu::Rules(_) | Menu::Keys(_)
+                )
+        }) else {
+            if let Some(back) = self.menu_back.take()
+                && self.menu_focus.iter().any(|f| f.is_focused(window))
+            {
+                window.focus(&back, cx);
+            }
+            return;
+        };
+        let index = b.menu_index;
+        let header = 1 + usize::from(matches!(menu, Menu::Keys(_)));
+        if self.menu_back.is_none() {
+            self.menu_back = Some(window.focused(cx).unwrap_or_else(|| self.focus.clone()));
+        }
+        while self.menu_focus.len() <= index {
+            self.menu_focus.push(cx.focus_handle());
+        }
+        let target = &self.menu_focus[index];
+        if !target.is_focused(window) {
+            self.menu_scroll
+                .scroll_to_item(if index == 0 { 0 } else { header + index });
+            window.focus(target, cx);
+        }
+    }
 
     pub(super) fn menu(&self, b: &Panels) -> Option<AnyElement> {
         let (origin, menu) = b.menu.as_ref()?;
@@ -290,16 +411,18 @@ impl PanelWindow {
                     .into_any_element(),
             );
         }
-        let (title, hint, rows) = self.menu_rows(b, menu);
+        let (title, hint, rows) = MenuRows { id: &self.id }.menu_rows(b, menu);
+        let navigable = !matches!(menu, Menu::Move { .. });
         let metrics = self.metrics.get();
         let card = div()
             .id("options")
-            .role(Role::Dialog)
+            .role(if navigable { Role::Menu } else { Role::Dialog })
             .aria_label(title.clone())
             .occlude()
             .w(px((metrics.width as f32 - 36.).min(385.)))
             .max_h(px(metrics.height as f32 - 40.))
             .overflow_y_scroll()
+            .when(navigable, |card| card.track_scroll(&self.menu_scroll))
             .bg(rgb(t.surface))
             .border_1()
             .border_color(rgb(t.line))
@@ -338,7 +461,7 @@ impl PanelWindow {
             .children(
                 rows.into_iter()
                     .enumerate()
-                    .map(|(i, row)| self.row(b, i, row)),
+                    .map(|(i, row)| self.row(b, i, row, navigable)),
             );
         let board = self.panels.clone();
         let overlay = div()
@@ -361,13 +484,23 @@ impl PanelWindow {
         Some(overlay.child(dim).child(card).into_any_element())
     }
 
-    fn row(&self, b: &Panels, i: usize, row: Row) -> AnyElement {
+    fn row(&self, b: &Panels, i: usize, row: Row, navigable: bool) -> AnyElement {
         let t = b.theme();
         div()
             .id(("option", i))
             .focusable()
-            .tab_stop(true)
-            .role(Role::Button)
+            .tab_stop(!navigable || i == b.menu_index)
+            .role(if navigable {
+                Role::MenuItem
+            } else {
+                Role::Button
+            })
+            .when(navigable && i == b.menu_index, |r| {
+                r.track_focus(&self.menu_focus[i])
+                    .border_2()
+                    .border_color(rgb(t.accent))
+                    .bg(rgb(t.selection))
+            })
             .aria_label(format!("{} {}", row.label, row.detail))
             .h(px(36.))
             .w_full()

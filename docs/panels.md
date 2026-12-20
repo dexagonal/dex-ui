@@ -127,14 +127,19 @@ Register actions by semantic ID. The default modifier pair is Alt + Shift (Optio
 
 | Keys after modifiers | Action |
 | --- | --- |
-| Left, Right | Previous, next panel |
+| Up, Down | `previousPane`, `nextPane`. Move focus to the selected tab of the previous or next visible pane. |
+| Left, Right | `previous`, `next`. Visit every panel in the current window, including inactive tabs. |
 | M | Move. Tab cycles destinations, arrows choose an edge, Space stacks, Enter confirms, Escape cancels. |
 | R | Focus a separator. Arrows adjust it and Enter centres it. |
 | F, W, G | Float or dock, extract, gather |
 | Z, Y | Undo, redo layout |
 | P, K | Panel menu, shortcut settings |
 
-Native mobile exposes a smaller hardware keymap. Left, Right, Z, Y and K keep their meanings. B and A move a switcher item earlier and later. The host can replace or disable bindings. When multiple windows are unavailable, omit window actions.
+Visit docked groups in split-tree order, then floats in stable panel ID order. Continue through other windows of the same workspace in document order and wrap. Raising a float must not change its position in that traversal. In a comparison, focus can change sides while both panes stay in place. Focus commands preserve panel ownership, permissions and layout undo history. In a single-pane view, use Left and Right with the modifiers to change views. Plain Left and Right on web tabs select adjacent tabs in the same strip.
+
+In the web and GPUI panel menus, highlight the current command. Up and Down wrap, Home and End reach the first and last command, and a letter finds the next matching label. Enter and Space activate. Escape dismisses the menu and returns focus. Tab and Shift + Tab walk commands. On the web they leave the menu at its ends. The menu shows the current bindings beside Previous pane and Next pane.
+
+Native mobile exposes a smaller hardware keymap. Up and Down walk the visible panes of a tablet dock or comparison. Left and Right cycle views in local switcher order. Z, Y and K keep their meanings. B and A move a switcher item earlier and later. The host can replace or disable bindings. When multiple windows are unavailable, omit window actions.
 
 Expose semantic tabs, labelled buttons, selected state and adjustable separators. Restore focus after a menu closes, a panel transfers or a window disappears. Announce a completed action or a refusal once. Theme tokens cover canvas, surfaces, ink, muted text, outlines, focus, selection, target overlay, gutter and corners. The app supplies content visuals and localized messages. Support both light and dark appearances.
 

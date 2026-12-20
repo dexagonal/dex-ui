@@ -71,14 +71,17 @@ data class PanelText(
     val conflict: String = "Another action already uses this shortcut.",
     val restricted: String = "This change is unavailable.",
     val modifierNames: Map<Modifiers, String> = mapOf(
-        Modifiers.AltShift to "Alt + Shift", Modifiers.CtrlShift to "Ctrl + Shift",
-        Modifiers.MetaShift to "Meta + Shift", Modifiers.CtrlAlt to "Ctrl + Alt"
+        Modifiers.AltShift to "Alt + Shift", Modifiers.CtrlShift to "Control + Shift",
+        Modifiers.MetaShift to "Meta + Shift", Modifiers.CtrlAlt to "Control + Alt"
     ),
     val done: String = "Done",
     val edgeNames: Map<Edge, String> = mapOf(
         Edge.Left to "Left", Edge.Right to "Right", Edge.Top to "Above", Edge.Bottom to "Below",
         Edge.Stack to "As a tab", Edge.Before to "Before", Edge.After to "After"
-    )
+    ),
+    val previousPane: String = "Previous pane",
+    val nextPane: String = "Next pane",
+    val focusedPane: String = "Focused pane"
 )
 
 data class PanelTheme(

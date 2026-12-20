@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -28,8 +29,9 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
                     for (id in tabs) key(id) {
                         val panel = host.store.panel(id)
                         val color = if (id == active) t.accent else t.muted
-                        TextButton(onClick = { if (!compact) host.store.select(id) },
-                            modifier = Modifier.heightIn(min = 48.dp).panelMotion(host, id, Handle.Tab)
+                        TextButton(onClick = { if (!compact || host.panes.size > 1) host.store.select(id) },
+                            modifier = Modifier.heightIn(min = 48.dp).focusRequester(host.tabs.getValue(id))
+                                .panelMotion(host, id, Handle.Tab)
                                 .testTag("tab-$id").semantics { selected = active == id; role = Role.Tab }) {
                             panel.icon?.let { it(color); Spacer(Modifier.width(6.dp)) }
                             Text(panel.title, color = color, fontWeight = FontWeight.SemiBold)
@@ -46,7 +48,8 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
             }
             Actions(host, active)
         }
-        HorizontalDivider(color = t.muted.copy(alpha = 0.18f))
+        val focused = host.panes.size > 1 && active == host.store.focus
+        HorizontalDivider(color = if (focused) t.accent else t.muted.copy(alpha = 0.18f))
         Box(Modifier.fillMaxSize()) { key(active) { host.content(active) } }
     }
 }

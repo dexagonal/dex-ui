@@ -18,6 +18,7 @@ Mobile is a required consumer of the first contract. Do this before treating a d
 - Link the Rust core into a Swift package via a generated XCFramework and into a Kotlin library via JNI. Expose a small versioned request boundary. Encode IDs and preferred layout only on committed commands or when the layout constraints change. Keep live gesture feedback in native state.
 - Render phone navigation, labelled actions and two-pane comparison in SwiftUI and Compose. Persist state through the host. Exercise safe area insets, orientation, a visible soft keyboard, separate per-device selection, touch reordering, a constrained divider and recovery from imported window layouts.
 - Build native iOS and Android showcases with the same sample data as web. Test without a network or embedded browser. Include hardware keyboard access where the host supports it.
+- Test a popup opened from a tab, a menu button and a text input. Verify the focused row, keyboard activation, disabled actions, Escape and remapping. Test pane traversal with an inactive tab, a float, a comparison and an extracted panel. Verify the receiving control has focus.
 - Treat focus and accessibility as public interface concerns. Keep action IDs stable and messages replaceable. Validate the keymap independently of the view implementation.
 
 Exit when a phone can switch views, edit a setting, see the change in another panel, change order and return to a wider layout without losing state. Verify with a simulator or emulator and distinguish that evidence from device measurements.

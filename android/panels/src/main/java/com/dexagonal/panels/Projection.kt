@@ -50,4 +50,6 @@ internal class Projection(data: JSONObject) {
     val compact = data.getBoolean("compact")
     val groups = data.getJSONArray("groups").mapItems(::Group)
     val dividers = data.getJSONArray("dividers").mapItems(::Splitter)
+    val paneOrder = groups.filterNot { it.floating }.map { it.active } +
+        groups.filter { it.floating }.map { it.active }.sorted()
 }

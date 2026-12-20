@@ -100,14 +100,14 @@ private fun BindingEditor(
     fun name(m: Modifiers) = labels.modifierNames[m] ?: m.name
     TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().testTag("bind-${action.name}")) {
         Text(action.label(labels), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-        Text(if (chord != null) name(chord.modifiers) + " " + chord.key.uppercase() else labels.clear)
+        Text(chord?.title(labels) ?: labels.clear)
     }
     if (open) Row {
         if (chord != null) Choice(name(chord.modifiers), Modifiers.entries, ::name) {
             apply(chord.copy(modifiers = it))
         }
-        Choice(chord?.key?.uppercase() ?: labels.clear, listOf("") + PanelChord.keys,
-            { it.uppercase().ifEmpty { labels.clear } }) {
+        Choice(chord?.key?.replaceFirstChar { it.uppercase() } ?: labels.clear, listOf("") + PanelChord.keys,
+            { key -> key.replaceFirstChar { it.uppercase() }.ifEmpty { labels.clear } }) {
             apply(if (it.isEmpty()) null else PanelChord(it, chord?.modifiers ?: Modifiers.AltShift))
         }
     }

@@ -8,6 +8,8 @@ public struct PanelWorkspace<Content: View>: View {
     let settings: (() -> Void)?
     let content: (String) -> Content
     @State var pair: String?
+    @State var pairAnchor: String?
+    @FocusState var keyboardPane: String?
     @State var sheet: Panel?
     @State var ratio = 0.54
     @State var single = false
@@ -58,7 +60,7 @@ public struct PanelWorkspace<Content: View>: View {
             ) {
                 workspaceSize = proxy.size
                 geometry = wide ? store.project(proxy.size, gap: theme.gap) : nil
-                if pair == store.focus { pair = nil }
+                if pair != store.focus { pairAnchor = store.focus }
             }
             .sheet(item: $sheet) { panel in
                 VStack(spacing: 0) {
@@ -77,14 +79,24 @@ public struct PanelWorkspace<Content: View>: View {
         .background(shortcuts)
     }
 
+    func comparisonPrimary(_ size: CGSize) -> String? {
+        guard size.width >= 600, size.height >= 300, let pair,
+            let id = store.focus == pair ? pairAnchor : store.focus,
+            id != pair, let first = store.panel(id), let other = store.panel(pair),
+            first.policy.minWidth + other.policy.minWidth + theme.gap <= size.width
+        else { return nil }
+        return id
+    }
+
     private func compact(_ size: CGSize) -> some View {
-        let current = store.focus
+        let primary = comparisonPrimary(size)
+        let current = primary ?? store.focus
         let canPair = size.width >= 600 && size.height >= 300
         let minimum = store.panel(current)?.policy.minWidth ?? 168
         let otherMin = pair.flatMap { store.panel($0)?.policy.minWidth } ?? 168
         let span = max(1, size.width - theme.gap)
         return HStack(spacing: 0) {
-            if canPair, let pair, pair != current, minimum + otherMin <= span {
+            if primary != nil, let pair {
                 let left = min(max(CGFloat(ratio) * span, minimum), span - otherMin)
                 card([current], active: current, compact: true, canPair: true).frame(width: left)
                 PanelDivider(

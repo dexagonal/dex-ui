@@ -36,6 +36,10 @@ struct Projection: Decodable, Equatable {
     let compact: Bool
     let groups: [Group]
     let dividers: [Divider]
+
+    var paneOrder: [String] {
+        groups.filter { !$0.floating }.map(\.active) + groups.filter(\.floating).map(\.active).sorted()
+    }
 }
 
 enum Core {

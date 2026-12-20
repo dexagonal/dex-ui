@@ -1,7 +1,7 @@
 import { PanelError, PanelStore, owner, tabs, type Command, type Layout } from '@dexagonal/panels'
 import { cleanup, el, uuid } from './elements.js'
 import { english, type Issue, type Labels, type Mode, type PanelOptions, type Theme } from './options.js'
-import { actions, binding, keymap, type Keymap, type Action } from './shortcuts.js'
+import { actions, ariaBinding, binding, keymap, type Keymap, type Action } from './shortcuts.js'
 import { Surface } from './surface.js'
 import { alignPopup, popupPosition, type Placement } from './desktop.js'
 import { MoveSession } from './move.js'
@@ -114,6 +114,13 @@ export class PanelWorkspace {
   }
   setKeymap(input: Partial<Keymap>) {
     this.shortcuts = keymap(input)
+    for (const surface of this.windows.values()) {
+      for (const trigger of surface.chrome.querySelectorAll('[data-action=menu]')) {
+        if (this.shortcuts.menu)
+          trigger.setAttribute('aria-keyshortcuts', ariaBinding(this.shortcuts.menu))
+        else trigger.removeAttribute('aria-keyshortcuts')
+      }
+    }
     this.options.onKeymap?.(this.keys)
   }
   setMode(mode: Mode, window = 'main') {
@@ -178,8 +185,28 @@ export class PanelWorkspace {
     const s = this.getSurface(id)
     if (!s) return
     if (!s.doc.hasFocus()) s.win.focus()
-    s.tab(id)?.focus({ preventScroll: true })
+    s.focusControl(s.tab(id))
     s.tab(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  private cyclePanes(forward: boolean, id?: string) {
+    // A focused float comes to the front. Keep its traversal order independent of z-order.
+    const panes = this.store.layout.windows.flatMap(({ id }) => {
+      const surface = this.windows.get(id)
+      if (!surface || surface.win.closed) return []
+      const { groups } = surface.projection
+      const dock = groups.filter((g) => !g.floating)
+      const floats = groups.filter((g) => g.floating).sort((a, b) => a.active.localeCompare(b.active))
+      return [...dock, ...floats]
+    })
+    if (!panes.length) return
+    let at = panes.findIndex((g) => g.active === id)
+    if (at < 0 && id) at = panes.findIndex((g) => g.tabs.includes(id))
+    if (at < 0) at = forward ? -1 : 0
+    const next = panes[(at + (forward ? 1 : -1) + panes.length) % panes.length]!
+    const target = this.getSurface(next.active)
+    if (id && target !== this.getSurface(id)) target.win.focus()
+    if (target.sheet === next.active) this.focus(next.active)
+    else this.select(next.active, true)
   }
   invoke(action: Action, id = this.store.layout.focus) {
     const s = this.getSurface(id)
@@ -188,6 +215,10 @@ export class PanelWorkspace {
     const at = list.indexOf(id)
     let changed = false
     switch (action) {
+      case 'previousPane':
+      case 'nextPane':
+        this.cyclePanes(action === 'nextPane', id)
+        return
       case 'previous':
       case 'next':
         this.select(list[(at + list.length + (action === 'next' ? 1 : -1)) % list.length]!, true)
@@ -247,14 +278,16 @@ export class PanelWorkspace {
       return
     }
     const combo = binding(e)
-    if (!combo || e.repeat) return
+    if (!combo) return
     const action = actions.find((a) => this.shortcuts[a] === combo)
     if (!action) return
     e.preventDefault()
     e.stopPropagation()
-    s.closeMenu()
-    const current = s.active()
+    if (e.repeat && !['next', 'previous', 'nextPane', 'previousPane'].includes(action)) return
+    const current = s.keyboardPanel()
+    s.closeMenu(true)
     if (current) this.invoke(action, current)
+    else if (action === 'previousPane' || action === 'nextPane') this.cyclePanes(action === 'nextPane')
     else if (action === 'gather' || action === 'keys' || action === 'undo' || action === 'redo')
       this.invoke(action)
   }
