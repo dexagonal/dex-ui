@@ -5,7 +5,7 @@ use geometry::{HEADER, tab_slots};
 #[derive(Clone)]
 pub(super) enum Handle {
     Tab(String),
-    Split(Divider),
+    Split(Divider, Vec<f64>),
     Frame { id: String, rect: Rect, size: bool },
 }
 #[derive(Clone)]
@@ -155,7 +155,7 @@ impl Panels {
     pub(super) fn begin(
         &mut self,
         window: &str,
-        handle: Handle,
+        mut handle: Handle,
         screen: Position,
         cx: &mut Context<Self>,
     ) {
@@ -165,6 +165,11 @@ impl Panels {
         self.menu = None;
         self.message = None;
         self.mark_active(window);
+        if let Handle::Split(split, guides) = &mut handle
+            && let Ok(p) = self.projection(window)
+        {
+            *guides = split.guides(&p.dividers);
+        }
         self.gesture = Some(Gesture {
             window: window.to_owned(),
             handle,
@@ -231,10 +236,10 @@ impl Panels {
         let v = self.viewport(window).ok()?;
         match handle {
             Handle::Tab(_) => None,
-            Handle::Split(split) => Some(Command::Resize {
+            Handle::Split(split, guides) => Some(Command::Resize {
                 window: window.to_owned(),
                 path: split.path.clone(),
-                ratio: split.ratio(if split.axis == Axis::X { d.x } else { d.y }),
+                ratio: split.aligned_ratio(if split.axis == Axis::X { d.x } else { d.y }, guides),
             }),
             Handle::Frame { id, rect, size } => {
                 let f = self

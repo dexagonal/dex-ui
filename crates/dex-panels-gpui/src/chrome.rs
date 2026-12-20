@@ -254,7 +254,10 @@ impl PanelWindow {
         })
         .hover(move |s| s.bg(rgb(t.selection)))
         .when(active, |s| s.bg(rgb(t.selection)))
-        .on_mouse_down(MouseButton::Left, self.start(Handle::Split(d.clone())))
+        .on_mouse_down(
+            MouseButton::Left,
+            self.start(Handle::Split(d.clone(), Vec::new())),
+        )
         .child(
             div()
                 .rounded_full()

@@ -63,18 +63,33 @@ extension PanelWorkspace {
     }
 }
 
+func snappedOffset(_ value: CGFloat, low: CGFloat, high: CGFloat, stops: [CGFloat]) -> CGFloat {
+    let offset = min(high, max(low, value))
+    var best = offset
+    var distance = CGFloat.infinity
+    for stop in stops {
+        let delta = abs(offset - stop)
+        if delta <= 5 && delta < distance && stop >= low && stop <= high {
+            best = stop
+            distance = delta
+        }
+    }
+    return best
+}
+
 struct PanelDivider: View {
     let horizontal: Bool
     let extent, offset, span, low, high: CGFloat
     let enabled: Bool
     let label: String
     let theme: PanelTheme
+    var guides: [CGFloat] = []
     let change: (CGFloat) -> Void
     @GestureState private var movement: CGFloat = 0
 
     private func value(_ amount: CGFloat) -> CGFloat {
-        let desired = abs(offset + amount - span * 0.5) < 6 ? span * 0.5 : offset + amount
-        return min(high, max(low, desired)) / span
+        let stops = guides + [span / 2, span / 3, 2 * span / 3]
+        return snappedOffset(offset + amount, low: low, high: high, stops: stops) / span
     }
 
     var body: some View {

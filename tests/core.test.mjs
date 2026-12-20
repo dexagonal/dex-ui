@@ -197,3 +197,26 @@ test('linked offsets follow the tightest minimum from first projection', () => {
   assert.equal(p.dividers[2].offset, 360)
   assert.equal(layout.windows[0].root.first.ratio, 0.3)
 })
+
+test('unlinked dividers align across different parent origins and respect minima', () => {
+  const root = split(
+    'y',
+    0.5,
+    split('x', 0.615, stack('a'), stack('b')),
+    split('x', 0.24, stack('c'), split('x', 0.65, stack('d'), stack('e'))),
+  )
+  const rules = { a: {}, b: {}, c: {}, d: {}, e: {} }
+  const doc = workspace(root)
+  const frame = { width: 1010, height: 800, gap: 10 }
+  const { dividers } = project(doc, 'main', frame, rules)
+  const target = dividers.find((d) => d.path === '0')
+  const d = dividers.find((d) => d.path === '11')
+  const delta = target.rect.x - d.rect.x
+  const ratio = share(d, delta + 3, dividers)
+  const next = apply(doc, { type: 'resize', window: 'main', path: d.path, ratio }, rules)
+  const after = project(next, 'main', frame, rules)
+  assert.equal(after.dividers.find((v) => v.path === '11').rect.x, target.rect.x)
+  assert.notEqual(share(d, delta - 6, dividers), ratio)
+  assert.equal(share(d, 1e4, dividers), d.high / d.span)
+  assert.equal(share(d, -1e4, dividers), d.low / d.span)
+})

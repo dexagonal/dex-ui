@@ -44,11 +44,25 @@ export interface Projection {
 }
 
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
-export function share(d: Divider, delta: number) {
+/** Compare parallel gutters in surface coordinates, even inside differently sized parents. */
+export function share(d: Divider, delta: number, peers: readonly Divider[] = []) {
   const n = clamp(d.offset + delta, d.low, d.high)
-  for (const f of [0.5, 1 / 3, 2 / 3])
-    if (Math.abs(n - d.span * f) <= 5) return clamp(d.span * f, d.low, d.high) / d.span
-  return n / d.span
+  let best = n
+  let distance = Infinity
+  function consider(position: number) {
+    const diff = Math.abs(n - position)
+    if (diff <= 5 && diff < distance && position >= d.low && position <= d.high) {
+      best = position
+      distance = diff
+    }
+  }
+  for (const other of peers) {
+    if (other.axis !== d.axis || (d.link && other.link === d.link)) continue
+    if (other.path.startsWith(d.path) || d.path.startsWith(other.path)) continue
+    consider(other.rect[d.axis] - d.rect[d.axis] + d.offset)
+  }
+  for (const f of [0.5, 1 / 3, 2 / 3]) consider(d.span * f)
+  return best / d.span
 }
 export function hit(r: Rect, x: number, y: number): Zone | null {
   const u = (x - r.x) / r.w,

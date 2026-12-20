@@ -297,11 +297,7 @@ impl Panels {
         let Ok(p) = self.projection(window) else {
             return false;
         };
-        let dividers = p
-            .dividers
-            .into_iter()
-            .filter(|d| d.enabled)
-            .collect::<Vec<_>>();
+        let dividers = p.dividers.iter().filter(|d| d.enabled).collect::<Vec<_>>();
         let Some(d) = dividers.get(index) else {
             self.menu = None;
             return false;
@@ -313,8 +309,8 @@ impl Panels {
             ));
         } else {
             let ratio = match key {
-                "left" | "up" => d.ratio(-16.),
-                "right" | "down" => d.ratio(16.),
+                "left" | "up" => d.aligned_ratio(-16., &d.guides(&p.dividers)),
+                "right" | "down" => d.aligned_ratio(16., &d.guides(&p.dividers)),
                 "enter" => 0.5,
                 _ => return false,
             };

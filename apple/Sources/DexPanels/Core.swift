@@ -21,6 +21,17 @@ struct Projection: Decodable, Equatable {
         let axis, path: String
         let low, high, span, offset: CGFloat
         let enabled: Bool
+        let link: String?
+        private var position: CGFloat { axis == "x" ? rect.x : rect.y }
+
+        func guides(in peers: [Divider]) -> [CGFloat] {
+            peers.compactMap { peer in
+                guard axis == peer.axis, !path.hasPrefix(peer.path), !peer.path.hasPrefix(path),
+                    link == nil || link != peer.link
+                else { return nil }
+                return peer.position - position + offset
+            }
+        }
     }
     let compact: Bool
     let groups: [Group]

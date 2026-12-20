@@ -118,7 +118,7 @@ impl PanelWindow {
                     return;
                 }
                 if event.click_count == 2
-                    && let Handle::Split(split) = &handle
+                    && let Handle::Split(split, _) = &handle
                 {
                     b.perform(
                         Command::Resize {

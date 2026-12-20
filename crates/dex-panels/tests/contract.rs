@@ -333,3 +333,51 @@ fn rejected_and_preview_only_actions_leave_both_history_stacks_untouched() {
     assert_eq!(store.dispatch(&Edit::Undo, 4), Err(Error::Target));
     assert_eq!(store.revision(), 4);
 }
+
+#[test]
+fn align_unlinked_splits_across_distinct_origins() {
+    let rules = ["a", "b", "c", "d", "e"]
+        .map(|id| (id.into(), Policy::default()))
+        .into();
+    let top = Node::split(Axis::X, 0.615, Node::stack("a"), Node::stack("b"));
+    let nested = Node::split(Axis::X, 0.65, Node::stack("d"), Node::stack("e"));
+    let bottom = Node::split(Axis::X, 0.24, Node::stack("c"), nested);
+    let doc = Layout::new(Node::split(Axis::Y, 0.5, top, bottom), "a");
+    let bounds = Viewport {
+        width: 1010.,
+        height: 800.,
+        gap: 10.,
+        compact: false,
+    };
+    let p = doc.project(MAIN, bounds, &rules).unwrap();
+    let target = p.dividers.iter().find(|d| d.path == "0").unwrap();
+    let d = p.dividers.iter().find(|d| d.path == "11").unwrap();
+    let delta = target.rect.x - d.rect.x;
+    let guides = d.guides(&p.dividers);
+    let ratio = d.aligned_ratio(delta + 3., &guides);
+    let after = doc
+        .apply(
+            &Command::Resize {
+                window: MAIN.into(),
+                path: d.path.clone(),
+                ratio,
+            },
+            &rules,
+        )
+        .unwrap()
+        .project(MAIN, bounds, &rules)
+        .unwrap();
+    assert_eq!(
+        after
+            .dividers
+            .iter()
+            .find(|d| d.path == "11")
+            .unwrap()
+            .rect
+            .x,
+        target.rect.x
+    );
+    assert_ne!(d.aligned_ratio(delta - 6., &guides), ratio);
+    assert_eq!(d.aligned_ratio(1e4, &guides), d.high / d.span);
+    assert_eq!(d.aligned_ratio(-1e4, &guides), d.low / d.span);
+}

@@ -125,7 +125,8 @@ private fun Dock(host: Host, projection: Projection) {
         }
         for (split in projection.dividers) key(split.path) {
             ResizeHandle(host, split.horizontal, split.offset, split.low, split.high,
-                split.span, split.enabled, Modifier.position(split.frame)) {
+                split.span, split.enabled, Modifier.position(split.frame),
+                guides = remember(split, projection) { split.guides(projection.dividers) }) {
                 host.store.resize(split.path, it.toDouble())
             }
         }

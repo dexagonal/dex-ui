@@ -120,7 +120,8 @@ public struct PanelWorkspace<Content: View>: View {
                 let x = d.axis == "x"
                 PanelDivider(
                     horizontal: x, extent: theme.gap, offset: d.offset, span: d.span,
-                    low: d.low, high: d.high, enabled: d.enabled, label: labels.adjust, theme: theme
+                    low: d.low, high: d.high, enabled: d.enabled, label: labels.adjust, theme: theme,
+                    guides: d.guides(in: layout.dividers)
                 ) {
                     store.resize(d.path, ratio: $0)
                 }

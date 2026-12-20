@@ -86,7 +86,7 @@ export function splitter(s: Surface, b: HTMLElement, d: Divider) {
   const command = (ratio: number): Command => ({ type: 'resize', window: s.id, path: d.path, ratio })
   b.addEventListener('pointerdown', (e) => {
     b.focus({ preventScroll: true })
-    change(s, e, (p) => command(share(d, p[d.axis])))
+    change(s, e, (p) => command(share(d, p[d.axis], s.projection.dividers)))
   })
   b.addEventListener('dblclick', () => s.host.run(command(0.5)))
   b.addEventListener('keydown', (e) => {
@@ -108,7 +108,7 @@ export function splitter(s: Surface, b: HTMLElement, d: Divider) {
             : dx !== undefined
               ? e.shiftKey
                 ? clamp(d.offset + dx, d.low, d.high) / d.span
-                : share(d, dx)
+                : share(d, dx, s.projection.dividers)
               : undefined
     if (ratio === undefined) return
     e.preventDefault()

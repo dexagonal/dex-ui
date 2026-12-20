@@ -36,6 +36,14 @@ internal class Splitter(data: JSONObject) {
     val high = data.number("high")
     val span = data.number("span")
     val offset = data.number("offset")
+    private val link = data.optString("link", "")
+    private val position get() = if (horizontal) frame.x else frame.y
+
+    fun guides(peers: List<Splitter>) = peers.mapNotNull { peer ->
+        if (peer.horizontal != horizontal || path.startsWith(peer.path) || peer.path.startsWith(path) ||
+            (link.isNotEmpty() && peer.link == link)) null
+        else peer.position - position + offset
+    }
 }
 
 internal class Projection(data: JSONObject) {

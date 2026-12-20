@@ -71,7 +71,7 @@ jobs:
       - name: Build the AAR, showcase and device tests
         working-directory: android
         run: |
-          ./gradlew --no-daemon :panels:assembleRelease :panels:lintDebug :showcase:lintDebug :showcase:assembleDebug :showcase:assembleDebugAndroidTest
+          ./gradlew --no-daemon :panels:assembleRelease :panels:testDebugUnitTest :panels:lintDebug :showcase:lintDebug :showcase:assembleDebug :showcase:assembleDebugAndroidTest
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 showcase/build/outputs/apk/debug/showcase-debug.apk
 
   apple:

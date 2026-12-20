@@ -111,4 +111,16 @@ final class PanelStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.restore(away))
         XCTAssertEqual(store.revision, 0)
     }
+
+    func testDividerAlignment() {
+        let stops: [CGFloat] = [303, 300, 198, 502]
+        func snap(_ value: CGFloat) -> CGFloat {
+            snappedOffset(value, low: 200, high: 500, stops: stops)
+        }
+        XCTAssertEqual(snap(302), 303)
+        XCTAssertEqual(snap(296), 300)
+        XCTAssertEqual(snap(294), 294)
+        XCTAssertEqual(snap(155), 200)
+        XCTAssertEqual(snap(530), 500)
+    }
 }

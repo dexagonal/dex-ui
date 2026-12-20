@@ -190,3 +190,23 @@ test('the empty title bar moves only its active tab, a float moves by title, but
   await option(p, 'Dock panel').click()
   await expect(float).toHaveAttribute('data-floating', 'false')
 })
+
+test('an independent row snaps to its neighbour without linking the two', async ({ lab: p }) => {
+  await btn(p, 'Grid').click()
+  const layout = await state(p)
+  const { first, second } = layout.windows[0].root
+  delete first.link
+  delete second.link
+  first.ratio = 0.43
+  second.ratio = 0.68
+  await p.evaluate((doc) => localStorage.setItem('dex.signal.v1.layout', JSON.stringify(doc)), layout)
+  await p.reload()
+  const a = p.locator('[data-path="0"]')
+  const b = p.locator('[data-path="1"]')
+  const x = (await a.boundingBox()).x
+  await shift(p, b, x - (await b.boundingBox()).x + 3, 0)
+  expect((await b.boundingBox()).x).toEqual(x)
+  await shift(p, b, 50, 0)
+  expect((await b.boundingBox()).x).toBeGreaterThan(x + 35)
+  expect((await a.boundingBox()).x).toEqual(x)
+})

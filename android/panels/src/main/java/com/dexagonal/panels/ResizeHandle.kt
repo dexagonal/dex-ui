@@ -14,19 +14,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 
+internal fun snappedOffset(value: Float, low: Float, high: Float, stops: List<Float>): Float {
+    val offset = value.coerceIn(low, high)
+    var distance = Float.POSITIVE_INFINITY
+    var best = offset
+    for (stop in stops) {
+        val delta = abs(offset - stop)
+        if (delta <= 5 && delta < distance && stop in low..high) {
+            distance = delta
+            best = stop
+        }
+    }
+    return best
+}
+
 @Composable
 internal fun ResizeHandle(host: Host, horizontal: Boolean, offset: Float, low: Float, high: Float,
-    span: Float, enabled: Boolean, modifier: Modifier, change: (Float) -> Unit) {
+    span: Float, enabled: Boolean, modifier: Modifier, guides: List<Float> = emptyList(),
+    change: (Float) -> Unit) {
     if (!enabled) { Spacer(modifier); return }
     var delta by remember { mutableFloatStateOf(0f) }
     val scale = LocalDensity.current.density
     val current by rememberUpdatedState(change)
-    fun snap(value: Float) = (if (abs(value - span/2) < 6) span/2 else value).coerceIn(low,high)
+    val stops = remember(guides, span) { guides + listOf(span / 2, span / 3, 2 * span / 3) }
+    fun snap(value: Float) = snappedOffset(value, low, high, stops)
     Box(modifier.zIndex(2f).semantics {
         contentDescription = host.labels.resize
         progressBarRangeInfo = ProgressBarRangeInfo(offset / span, 0f..1f)
         setProgress { current(snap(it * span) / span); true }
-    }.pointerInput(offset,span,low,high) {
+    }.pointerInput(offset, span, low, high, stops) {
         detectDragGestures(
             onDragEnd = { current(snap(offset+delta) / span); delta = 0f },
             onDragCancel = { delta = 0f }

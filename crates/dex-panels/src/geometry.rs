@@ -40,14 +40,42 @@ pub struct Divider {
 }
 
 impl Divider {
+    /// Fixed offsets in this splitter's local coordinates. Cache these for a gesture.
+    /// Ancestors, descendants and linked peers can move with the splitter.
+    pub fn guides(&self, peers: &[Divider]) -> Vec<f64> {
+        let origin = |d: &Divider| match d.axis {
+            Axis::X => d.rect.x,
+            Axis::Y => d.rect.y,
+        };
+        peers
+            .iter()
+            .filter(|d| {
+                d.axis == self.axis
+                    && (self.link.is_none() || self.link != d.link)
+                    && !d.path.starts_with(&self.path)
+                    && !self.path.starts_with(&d.path)
+            })
+            .map(|d| origin(d) - origin(self) + self.offset)
+            .collect()
+    }
+
     pub fn ratio(&self, delta: f64) -> f64 {
+        self.aligned_ratio(delta, &[])
+    }
+
+    pub fn aligned_ratio(&self, delta: f64, guides: &[f64]) -> f64 {
         let v = (self.offset + delta).clamp(self.low, self.high);
-        for f in [0.5, 1. / 3., 2. / 3.] {
-            if (v - self.span * f).abs() <= 5. {
-                return (self.span * f).clamp(self.low, self.high) / self.span;
+        let mut best = v;
+        let mut distance = f64::INFINITY;
+        let fractions = [0.5, 1. / 3., 2. / 3.].map(|f| f * self.span);
+        for position in guides.iter().chain(&fractions).copied() {
+            let diff = (v - position).abs();
+            if diff <= 5. && diff < distance && (self.low..=self.high).contains(&position) {
+                best = position;
+                distance = diff;
             }
         }
-        v / self.span
+        best / self.span
     }
 }
 
