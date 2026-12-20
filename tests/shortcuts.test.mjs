@@ -15,7 +15,18 @@ test('key conflicts and plain editing keys are refused', () => {
 })
 
 test('noncanonical bindings cannot bypass conflict detection or create unreachable keys', () => {
-  for (const key of ['Shift+Alt+KeyK', 'Control+Control+KeyA', 'Control+ShiftLeft', 'Alt+MetaRight']) {
+  for (const key of [
+    'Shift+Alt+KeyK',
+    'Control+Control+KeyA',
+    'Control+ShiftLeft',
+    'Alt+MetaRight',
+    'Alt+Shift',
+    'Control+Control',
+    'Alt+Meta',
+    'Meta+Escape',
+    'Control+Unidentified',
+    'Control+AltGraph',
+  ]) {
     assert.throws(() => keymap({ move: key }), TypeError)
   }
   assert.equal(keymap({ move: 'Control+Alt+Shift+Meta+KeyB' }).move, 'Control+Alt+Shift+Meta+KeyB')

@@ -147,7 +147,10 @@ impl Panels {
         let Ok(w) = self.layout().surface(window) else {
             return;
         };
-        let list = w.panels();
+        // Raising the selected float must not change its position in the cycle.
+        let mut list = w.panels();
+        let docked = list.len() - w.floats.len();
+        list[docked..].sort_unstable();
         if list.is_empty() {
             return;
         }
@@ -158,7 +161,8 @@ impl Panels {
                 id: list[(i + offset) % list.len()].into(),
             },
             cx,
-        )
+        );
+        self.activate_owner(cx)
     }
     fn cycle_panes(&mut self, id: &str, previous: bool, cx: &mut Context<Self>) {
         let mut panes = Vec::new();
@@ -220,6 +224,20 @@ impl Panels {
         }
     }
 
+    fn divider_for(&self, window: &str, panel: &str) -> Option<usize> {
+        let root = self.layout().surface(window).ok()?.root.as_ref()?;
+        let scene = self.projection(window).ok()?;
+        // Resize mode indexes enabled dividers in parent-first order.
+        scene
+            .dividers
+            .iter()
+            .filter(|d| d.enabled)
+            .enumerate()
+            .filter(|(_, d)| root.at(&d.path).is_some_and(|node| node.contains(panel)))
+            .map(|(index, _)| index)
+            .last()
+    }
+
     fn invoke(&mut self, window: &str, panel: &str, action: Action, cx: &mut Context<Self>) {
         self.menu = None;
         self.menu_index = 0;
@@ -267,11 +285,8 @@ impl Panels {
                     } else {
                         self.refusal(Error::ResizeDisabled, cx)
                     }
-                } else if self
-                    .projection(window)
-                    .is_ok_and(|p| p.dividers.iter().any(|d| d.enabled))
-                {
-                    self.menu = Some((window.into(), Menu::Resize(0)))
+                } else if let Some(index) = self.divider_for(window, panel) {
+                    self.menu = Some((window.into(), Menu::Resize(index)))
                 } else {
                     self.refusal(Error::ResizeDisabled, cx)
                 }

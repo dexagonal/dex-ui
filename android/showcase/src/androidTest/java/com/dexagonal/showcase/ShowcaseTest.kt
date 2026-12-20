@@ -76,9 +76,21 @@ class ShowcaseTest {
     }
 
     @Test fun permissionsAndKeys() {
+        press(Key.DirectionRight)
+        ui.onNodeWithTag("tab-spectrum").assertIsFocused()
+        press(Key.DirectionLeft)
+        ui.onNodeWithTag("tab-scope").assertIsFocused()
         if (!compact()) {
             press(Key.DirectionDown)
             ui.onNodeWithTag("actions-spectrum").assert(hasStateDescription("Focused pane"))
+            ui.onNodeWithTag("tab-spectrum").assertIsFocused()
+            press(Key.DirectionRight)
+            ui.onNodeWithTag("tab-controls").assertIsFocused()
+            press(Key.DirectionDown)
+            ui.onNodeWithTag("tab-library").assertIsFocused()
+            press(Key.DirectionUp)
+            ui.onNodeWithTag("tab-controls").assertIsFocused()
+            press(Key.DirectionLeft)
             ui.onNodeWithTag("tab-spectrum").assertIsFocused()
             press(Key.DirectionDown)
             ui.onNodeWithTag("tab-controls").assertIsFocused()

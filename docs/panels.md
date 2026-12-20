@@ -130,14 +130,16 @@ Register actions by semantic ID. The default modifier pair is **⌥⇧** on Appl
 | Up, Down | `previousPane`, `nextPane`. Move focus to the selected tab of the previous or next visible pane. |
 | Left, Right | `previous`, `next`. Visit every panel in the current window, including inactive tabs. |
 | M | Move. Tab cycles destinations, arrows choose an edge, Space stacks, Enter confirms, Escape cancels. |
-| R | Focus a separator. Arrows adjust it and Enter centres it. |
+| R | Resize the current float or focus the nearest enabled separator that affects this panel. Arrows adjust the size. Enter centres a separator. |
 | F, W, G | Float or dock, extract, gather |
 | Z, Y | Undo, redo layout |
 | P, K | Panel menu, shortcut settings |
 
 Use the platform’s shortcut labels in menus and editors. On Apple platforms, show **⌃** (Control), **⌥** (Option), **⇧** (Shift) and **⌘** (Command) in that order, without separators. On Windows, use **Control**, **Alt**, **Shift**, **Win** and **Space** with a plus sign between keys. Linux and Android use **Ctrl** and **Meta**. Changing the display format leaves the binding and accessible key names intact.
 
-Visit docked groups in split-tree order, then floats in stable panel ID order. Continue through other windows of the same workspace in document order and wrap. Raising a float must not change its position in that traversal. In a comparison, focus can change sides while both panes stay in place. Focus commands preserve panel ownership, permissions and layout undo history. In a single-pane view, use Left and Right with the modifiers to change views. Plain Left and Right on web tabs select adjacent tabs in the same strip.
+By default, visit docked groups in split-tree order, then floats in ASCII panel ID order. Raising a float preserves its position in both keyboard cycles. Up and Down continue through other windows of the same workspace in document order and wrap. Left and Right stay in the current window. In a comparison, focus can change sides while both panes stay in place. Focus commands preserve panel ownership, permissions and layout undo history. In a single-pane view, use Left and Right with the modifiers to change views. Plain Left and Right on web tabs select adjacent tabs in the same strip.
+
+On the web, the placement guide takes focus during a keyboard move. Returning to an editor cancels the move so Space and Enter work in the editor again.
 
 In the web and GPUI panel menus, highlight the current command. Up and Down wrap, Home and End reach the first and last command, and a letter finds the next matching label. Enter and Space activate. Escape dismisses the menu and returns focus. Tab and Shift + Tab walk commands. On the web they leave the menu at its ends. The menu shows the current bindings beside Previous pane and Next pane.
 

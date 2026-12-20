@@ -81,6 +81,7 @@ export const english = {
   insert: 'Drop here',
   reorder: 'Reorder',
   resizeGuide: 'Use the arrow keys to resize. Press Enter to equalize.',
+  resizeFloatGuide: 'Use the arrow keys to resize the floating panel.',
   moveGuide: 'Tab selects a destination. Arrows split, Space stacks, Enter moves and Esc cancels.',
   record: 'Press a shortcut',
   reset: 'Restore defaults',

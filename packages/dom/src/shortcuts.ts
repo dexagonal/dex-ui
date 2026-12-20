@@ -17,10 +17,12 @@ export type Action = keyof typeof defaults
 export type Keymap = Record<Action, string>
 export const actions = Object.keys(defaults) as Action[]
 
+// Escape belongs to cancellation. A modifier on its own cannot trigger an action.
+const reservedKey = /^(?:(?:Shift|Control|Alt|Meta)(?:Left|Right)?|AltGraph|Escape|Unidentified)$/
+
 export function binding(event: KeyboardEvent) {
   const { code, ctrlKey, altKey, metaKey, shiftKey } = event
-  if (!code || /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code) || (!ctrlKey && !altKey && !metaKey))
-    return ''
+  if (!code || reservedKey.test(code) || (!ctrlKey && !altKey && !metaKey)) return ''
   return [ctrlKey && 'Control', altKey && 'Alt', shiftKey && 'Shift', metaKey && 'Meta', code]
     .filter(Boolean)
     .join('+')
@@ -48,7 +50,7 @@ export function validateBinding(map: Keymap, action: Action, value: string) {
   if (
     !/^(?:Control\+)?(?:Alt\+)?(?:Shift\+)?(?:Meta\+)?[A-Za-z0-9]+$/.test(value) ||
     !/(?:Control|Alt|Meta)\+/.test(value) ||
-    /\+(?:Alt|Control|Shift|Meta)(Left|Right)$/.test(value)
+    reservedKey.test(value.slice(value.lastIndexOf('+') + 1))
   )
     return 'modifier'
   if (actions.some((a) => a !== action && map[a] === value)) return 'conflict'

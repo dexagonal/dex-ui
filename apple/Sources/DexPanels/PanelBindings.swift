@@ -103,9 +103,12 @@ extension PanelWorkspace {
         let panes = paneOrder
         guard panes.count > 1, let index = panes.firstIndex(of: id) ?? panes.firstIndex(of: store.focus)
         else { return }
-        let target = panes[(index + panes.count + (next ? 1 : -1)) % panes.count]
-        store.select(target)
-        keyboardPane = target
+        focusTab(panes[(index + panes.count + (next ? 1 : -1)) % panes.count])
+    }
+
+    private func focusTab(_ id: String) {
+        store.select(id)
+        keyboardPane = id
     }
 
     private func invoke(_ action: PanelAction) {
@@ -118,7 +121,7 @@ extension PanelWorkspace {
         case .previous, .next:
             let i = store.order.firstIndex(of: store.focus) ?? 0
             let delta = action == .next ? 1 : -1
-            store.select(store.order[(i + delta + store.order.count) % store.order.count])
+            focusTab(store.order[(i + delta + store.order.count) % store.order.count])
         case .earlier, .later:
             store.step(store.focus, by: action == .earlier ? -1 : 1)
         }

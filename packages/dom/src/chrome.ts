@@ -18,7 +18,7 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean) {
   b.tabIndex = active ? 0 : -1
   b.dataset.tab = id
   b.id = host.prefix + id + (bottom ? '-nav' : '-tab')
-  b.setAttribute('aria-controls', host.prefix + id)
+  b.setAttribute('aria-controls', host.bodies.get(id)!.id)
   const icon = view.icon?.(doc)
   if (icon) b.append(icon)
   b.append(el(doc, 'span', 'dx-title', view.title))

@@ -171,3 +171,139 @@ test('following focus through a comparison and a compact sheet leaves both panes
   await expect(tab(p, 'scope')).toBeFocused()
   await expect(panel(p, 'controls')).toBeVisible()
 })
+
+test('keyboard move owns the arrows even when started on a tab or menu button', async ({ lab: p }) => {
+  const moving = tab(p, 'spectrum')
+  await moving.press('Alt+Shift+KeyM')
+  await p.keyboard.press('ArrowLeft')
+  await expect(p.locator('.dx-target')).toHaveText('Split left')
+  await expect(tab(p, 'notes')).toHaveAttribute('aria-selected', 'false')
+  await p.keyboard.press('ArrowRight')
+  await expect(p.locator('.dx-target')).toHaveText('Split right')
+  await p.keyboard.press('Escape')
+  await expect(moving).toBeFocused()
+  await moving.press('Alt+Shift+KeyM')
+  await p.keyboard.press(open)
+  await expect(p.locator('.dx-guide')).toBeHidden()
+  await expect(p.locator('.dx-menu')).toHaveAttribute('data-owner', 'spectrum')
+  await p.keyboard.press('Escape')
+  await expect(moving).toBeFocused()
+  await trigger(p, 'scope').press('Alt+Shift+KeyM')
+  await p.keyboard.press('ArrowDown')
+  await expect(p.getByRole('menu')).toHaveCount(0)
+  await expect(p.locator('.dx-target')).toHaveText('Split below')
+  await p.keyboard.press('Enter')
+  await expect(tab(p, 'scope')).toBeFocused()
+  const root = (await state(p)).windows[0].root
+  expect(root.first.axis).toBe('y')
+  expect(root.first.second.active).toBe('scope')
+})
+
+test('all-panel shortcuts visit every float and tab once in both directions', async ({ lab: p }) => {
+  await tab(p, 'scope').press('Alt+Shift+KeyF')
+  await tab(p, 'controls').press('Alt+Shift+KeyF')
+  await tab(p, 'library').focus()
+  for (const id of ['spectrum', 'notes', 'controls', 'scope', 'library']) {
+    await p.keyboard.press('Alt+Shift+ArrowRight')
+    await expect(tab(p, id)).toBeFocused()
+  }
+  for (const id of ['scope', 'controls', 'notes', 'spectrum', 'library']) {
+    await p.keyboard.press('Alt+Shift+ArrowLeft')
+    await expect(tab(p, id)).toBeFocused()
+  }
+})
+
+test('remapping updates the open menu and editor in a detached window', async ({ lab: p }) => {
+  const other = await child(p, 'scope')
+  await tab(other, 'scope').press(open)
+  const hint = option(other, 'Next pane')
+  await expect(hint).toHaveAttribute('aria-keyshortcuts', next)
+  await p.bringToFront()
+  await btn(p, 'Keyboard shortcuts').click()
+  const change = p.locator('[data-key=nextPane]')
+  await change.click()
+  await p.keyboard.press('Alt+Shift+KeyJ')
+  await expect(hint).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+J')
+  await expect(hint.locator('kbd')).toHaveText(await change.textContent())
+  await change.click()
+  await p.keyboard.press('Backspace')
+  await expect(hint).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(hint.locator('kbd')).toHaveCount(0)
+  await btn(p, 'Restore defaults').click()
+  await expect(hint).toHaveAttribute('aria-keyshortcuts', next)
+  await other.bringToFront()
+  await other.keyboard.press('Escape')
+  await tab(other, 'scope').press('Alt+Shift+KeyK')
+  await p.bringToFront()
+  await change.click()
+  await p.keyboard.press('Alt+Shift+KeyJ')
+  await expect(other.locator('[data-key=nextPane]')).toHaveText(await change.textContent())
+  await other.close()
+})
+
+test('resize targets the current pane and never redirects a locked float to the dock', async ({
+  lab: p,
+}) => {
+  const resize = 'Alt+Shift+KeyR'
+  await tab(p, 'scope').press(resize)
+  await expect(p.locator('.dx-divider[data-path="10"]')).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  expect((await state(p)).windows[0].root.second.first.ratio).toBeGreaterThan(0.61)
+  await tab(p, 'scope').press('Alt+Shift+KeyF')
+  await tab(p, 'library').click()
+  await tab(p, 'scope').press(resize)
+  await expect(p.locator('.dx-corner[data-for=scope]')).toBeFocused()
+  await expect(p.locator('.dx-toast')).toHaveText('Use the arrow keys to resize the floating panel.')
+  await p.keyboard.press(open)
+  await expect(p.locator('.dx-menu')).toHaveAttribute('data-owner', 'scope')
+  await p.keyboard.press('Escape')
+  await tab(p, 'scope').click()
+  await btn(p, 'Panel permissions').click()
+  await p.getByRole('switch', { name: 'Resize', exact: true }).click()
+  await btn(p, 'Done').click()
+  await expect(p.locator('.dx-corner[data-for=scope]')).toHaveCount(0)
+  await tab(p, 'scope').press(resize)
+  await expect(tab(p, 'scope')).toBeFocused()
+  await expect(p.locator('.dx-toast')).toContainText('resizing disabled')
+})
+
+test('returning to an editor cancels a keyboard move before typing', async ({ lab: p }) => {
+  await tab(p, 'notes').click()
+  const draft = p.locator('textarea')
+  await draft.fill('Draft')
+  const original = await state(p)
+  await draft.press('Alt+Shift+KeyM')
+  await expect(p.locator('.dx-guide')).toBeVisible()
+  await draft.click()
+  await p.keyboard.press('End')
+  await p.keyboard.press('Space')
+  await p.keyboard.press('Enter')
+  await expect(draft).toHaveValue('Draft \n')
+  await expect(p.locator('.dx-guide')).toBeHidden()
+  expect(await state(p)).toEqual(original)
+})
+
+test('custom shortcuts stay scoped to the active workspace and ignore AltGraph typing', async ({
+  lab: p,
+}) => {
+  const scope = tab(p, 'scope')
+  await p.evaluate(() => document.body.append(document.createElement('dialog')))
+  await p.locator('body > dialog').evaluate((d) => d.show())
+  await scope.press(open)
+  await expect(p.getByRole('menu')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await p.locator('body > dialog').evaluate((d) => d.close())
+  await scope.press('Alt+Shift+KeyK')
+  const change = p.locator('[data-key=move]')
+  await change.click()
+  await change.dispatchEvent('keydown', {
+    key: '@',
+    code: 'KeyQ',
+    altKey: true,
+    ctrlKey: true,
+    modifierAltGraph: true,
+  })
+  await expect(change).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press('Escape')
+  await expect(change).toHaveAttribute('aria-pressed', 'false')
+})

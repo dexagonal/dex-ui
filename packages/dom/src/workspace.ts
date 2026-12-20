@@ -1,11 +1,11 @@
 import { PanelError, PanelStore, owner, tabs, type Command, type Layout } from '@dexagonal/panels'
 import { cleanup, el, uuid } from './elements.js'
 import { english, type Issue, type Labels, type Mode, type PanelOptions, type Theme } from './options.js'
-import { actions, ariaBinding, binding, keymap, type Keymap, type Action } from './shortcuts.js'
+import { actions, binding, keymap, type Keymap, type Action } from './shortcuts.js'
 import { Surface } from './surface.js'
 import { alignPopup, popupPosition, type Placement } from './desktop.js'
 import { MoveSession } from './move.js'
-import { openKeys, openMenu, openDestination } from './menu.js'
+import { openKeys, openMenu, openDestination, refreshShortcuts } from './menu.js'
 
 /** One coordinator per application workspace. Use run for operations that can open a host window. */
 export class PanelWorkspace {
@@ -36,10 +36,10 @@ export class PanelWorkspace {
     try {
       for (const id of Object.keys(store.catalog)) {
         const body = el(root.ownerDocument, 'section', 'dx-body')
-        body.id = this.prefix + id
+        body.id = this.prefix + id + '-panel'
         body.dataset.panel = id
         body.setAttribute('role', 'tabpanel')
-        body.setAttribute('aria-labelledby', body.id + '-tab')
+        body.setAttribute('aria-labelledby', this.prefix + id + '-tab')
         body.tabIndex = 0
         body.hidden = true
         this.bodies.set(id, body)
@@ -114,13 +114,7 @@ export class PanelWorkspace {
   }
   setKeymap(input: Partial<Keymap>) {
     this.shortcuts = keymap(input)
-    for (const surface of this.windows.values()) {
-      for (const trigger of surface.chrome.querySelectorAll('[data-action=menu]')) {
-        if (this.shortcuts.menu)
-          trigger.setAttribute('aria-keyshortcuts', ariaBinding(this.shortcuts.menu))
-        else trigger.removeAttribute('aria-keyshortcuts')
-      }
-    }
+    for (const surface of this.windows.values()) refreshShortcuts(surface, this.shortcuts)
     this.options.onKeymap?.(this.keys)
   }
   setMode(mode: Mode, window = 'main') {
@@ -195,7 +189,9 @@ export class PanelWorkspace {
       if (!surface || surface.win.closed) return []
       const { groups } = surface.projection
       const dock = groups.filter((g) => !g.floating)
-      const floats = groups.filter((g) => g.floating).sort((a, b) => a.active.localeCompare(b.active))
+      const floats = groups
+        .filter((g) => g.floating)
+        .sort((a, b) => (a.active < b.active ? -1 : a.active > b.active ? 1 : 0))
       return [...dock, ...floats]
     })
     if (!panes.length) return
@@ -260,13 +256,7 @@ export class PanelWorkspace {
     if (changed) this.focus()
   }
   key(s: Surface, e: KeyboardEvent) {
-    if (
-      e.defaultPrevented ||
-      e.isComposing ||
-      e.getModifierState('AltGraph') ||
-      s.doc.querySelector('dialog[open]')
-    )
-      return
+    if (e.defaultPrevented || e.isComposing || e.getModifierState('AltGraph')) return
     if (this.moves.key(e)) return
     if (e.key === 'Escape') {
       if (s.abortGesture) s.abortGesture()
@@ -284,7 +274,9 @@ export class PanelWorkspace {
     e.preventDefault()
     e.stopPropagation()
     if (e.repeat && !['next', 'previous', 'nextPane', 'previousPane'].includes(action)) return
-    const current = s.keyboardPanel()
+    const moving = s.doc.activeElement === s.guide ? s.root.dataset.moving : undefined
+    if (moving) this.focus(moving)
+    const current = moving ?? s.keyboardPanel()
     s.closeMenu(true)
     if (current) this.invoke(action, current)
     else if (action === 'previousPane' || action === 'nextPane') this.cyclePanes(action === 'nextPane')

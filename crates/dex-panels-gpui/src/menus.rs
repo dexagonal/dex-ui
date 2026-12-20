@@ -20,31 +20,37 @@ pub(super) fn register_bindings(cx: &mut gpui::App) {
     }
 }
 
+fn format_shortcut(binding: &str, translate: impl Fn(&str) -> String) -> String {
+    let mac = cfg!(target_os = "macos");
+    // GPUI spells the minus key as a second dash, e.g. ctrl--.
+    binding
+        .split_terminator('-')
+        .map(|part| match part {
+            "ctrl" if mac => "⌃".into(),
+            "alt" if mac => "⌥".into(),
+            "shift" if mac => "⇧".into(),
+            "cmd" if mac => "⌘".into(),
+            "ctrl" if cfg!(windows) => translate("Control"),
+            "cmd" if cfg!(windows) => translate("Win"),
+            "ctrl" => translate("Ctrl"),
+            "alt" => translate("Alt"),
+            "shift" => translate("Shift"),
+            "cmd" => translate("Meta"),
+            "space" | " " => translate("Space"),
+            "up" => "↑".into(),
+            "down" => "↓".into(),
+            "left" => "←".into(),
+            "right" => "→".into(),
+            "" => "-".into(),
+            key => key.to_uppercase(),
+        })
+        .collect::<Vec<_>>()
+        .join(if mac { "" } else { " + " })
+}
+
 impl Panels {
     fn shortcut_label(&self, action: Action) -> String {
-        let mac = cfg!(target_os = "macos");
-        self.keys()[action.id()]
-            .split('-')
-            .map(|part| match part {
-                "ctrl" if mac => "⌃".into(),
-                "alt" if mac => "⌥".into(),
-                "shift" if mac => "⇧".into(),
-                "cmd" if mac => "⌘".into(),
-                "ctrl" if cfg!(windows) => self.t("Control"),
-                "cmd" if cfg!(windows) => self.t("Win"),
-                "ctrl" => self.t("Ctrl"),
-                "alt" => self.t("Alt"),
-                "shift" => self.t("Shift"),
-                "cmd" => self.t("Meta"),
-                "space" | " " => self.t("Space"),
-                "up" => "↑".into(),
-                "down" => "↓".into(),
-                "left" => "←".into(),
-                "right" => "→".into(),
-                key => key.to_uppercase(),
-            })
-            .collect::<Vec<_>>()
-            .join(if mac { "" } else { " + " })
+        format_shortcut(&self.keys()[action.id()], |label| self.t(label))
     }
     pub(super) fn host_name(&self, id: &str) -> String {
         if id == MAIN {
@@ -530,5 +536,32 @@ impl PanelWindow {
                     .child(row.detail),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_labels_keep_minus_and_distinguish_unbound_keys() {
+        let label = |binding| format_shortcut(binding, str::to_owned);
+        assert_eq!(label(""), "");
+        assert_eq!(
+            label("alt--"),
+            if cfg!(target_os = "macos") {
+                "⌥-"
+            } else {
+                "Alt + -"
+            }
+        );
+        let space = if cfg!(target_os = "macos") {
+            "⌃⌥⇧⌘Space"
+        } else if cfg!(windows) {
+            "Control + Alt + Shift + Win + Space"
+        } else {
+            "Ctrl + Alt + Shift + Meta + Space"
+        };
+        assert_eq!(label("ctrl-alt-shift-cmd-space"), space);
     }
 }

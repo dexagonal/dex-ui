@@ -141,7 +141,18 @@ impl Probe {
             self.board.read(cx).projection("main").unwrap().dividers[0].offset,
             d.offset
         );
-        eprintln!("Verified native preset, slider, separator and keyboard undo.");
+        self.edit(Command::Focus { id: "scope".into() }, cx);
+        let before = self.rect("scope", cx);
+        self.key("main", "alt-shift-r", cx);
+        self.key("main", "down", cx);
+        self.key("main", "escape", cx);
+        let after = self.rect("scope", cx);
+        assert!(
+            after.h > before.h && after.w == before.w,
+            "resize the closest split"
+        );
+        self.key("main", "alt-shift-z", cx);
+        eprintln!("Verified native preset, slider, separator, targeted resize and keyboard undo.");
     }
     fn menu_input(&self, cx: &mut App) {
         self.edit(Command::Focus { id: "scope".into() }, cx);
@@ -202,6 +213,36 @@ impl Probe {
         assert_eq!(self.board.read(cx).keys()["nextPane"], "alt-shift-down");
         assert_eq!(self.board.read(cx).layout().focus, "scope");
         eprintln!("Verified native panel menu, permissions, focus order and shortcut recording.");
+    }
+    fn cycle_floats(&self, cx: &mut App) {
+        for id in ["scope", "controls"] {
+            self.edit(Command::Focus { id: id.into() }, cx);
+            self.key("main", "alt-shift-f", cx);
+        }
+        self.edit(
+            Command::Focus {
+                id: "library".into(),
+            },
+            cx,
+        );
+        for (key, order) in [
+            (
+                "alt-shift-right",
+                ["spectrum", "notes", "controls", "scope", "library"],
+            ),
+            (
+                "alt-shift-left",
+                ["scope", "controls", "notes", "spectrum", "library"],
+            ),
+        ] {
+            for id in order {
+                self.key("main", key, cx);
+                assert_eq!(self.board.read(cx).layout().focus, id);
+            }
+        }
+        self.key("main", "alt-shift-z", cx);
+        self.key("main", "alt-shift-z", cx);
+        eprintln!("Verified keyboard traversal through tabs and raised floats in both directions.");
     }
     fn local_move(&self, cx: &mut App) {
         let s = self.rect("scope", cx);
@@ -430,6 +471,7 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         cx.update(|cx|test.basic_input(cx));
         frame(cx).await;
         cx.update(|cx|test.menu_input(cx));
+        cx.update(|cx|test.cycle_floats(cx));
         frame(cx).await;
         cx.update(|cx|test.local_move(cx));
         frame(cx).await;

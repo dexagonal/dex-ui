@@ -76,20 +76,19 @@ data class PanelBindings(val values: Map<PanelAction, PanelChord> = mapOf(
     }
 }
 
-internal fun PanelStore.handleKey(
-    event: KeyEvent, settings: (() -> Unit)?, focusPane: (Boolean) -> Boolean
-): Boolean {
+internal fun Host.handleKey(event: KeyEvent, settings: (() -> Unit)?): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    val action = bindings.values.entries.firstOrNull { it.value.matches(event) }?.key ?: return false
-    val index = order.indexOf(focus)
+    val action = store.bindings.values.entries.firstOrNull { it.value.matches(event) }?.key ?: return false
+    val order = store.order
+    val index = order.indexOf(store.focus)
     when (action) {
-        PanelAction.Previous -> select(order[(index - 1).mod(order.size)])
-        PanelAction.Next -> select(order[(index + 1).mod(order.size)])
-        PanelAction.PreviousPane, PanelAction.NextPane -> return focusPane(action == PanelAction.NextPane)
-        PanelAction.Undo -> undo()
-        PanelAction.Redo -> redo()
-        PanelAction.Earlier -> reorder(focus, index - 1)
-        PanelAction.Later -> reorder(focus, index + 1)
+        PanelAction.Previous -> focusTab(order[(index - 1).mod(order.size)])
+        PanelAction.Next -> focusTab(order[(index + 1).mod(order.size)])
+        PanelAction.PreviousPane, PanelAction.NextPane -> return focusPane(store.focus, action == PanelAction.NextPane)
+        PanelAction.Undo -> store.undo()
+        PanelAction.Redo -> store.redo()
+        PanelAction.Earlier -> store.reorder(store.focus, index - 1)
+        PanelAction.Later -> store.reorder(store.focus, index + 1)
         PanelAction.Settings -> settings?.invoke() ?: return false
     }
     return true

@@ -66,7 +66,7 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
   const under = s.doc.elementFromPoint(clientX, clientY)
   const tab = under?.closest<HTMLElement>('[data-tab]')
   const target = tab?.dataset.tab
-  if (tab && target && target !== id && s.root.contains(tab)) {
+  if (tab && target && target !== id && s.chrome.contains(tab)) {
     const r = tab.getBoundingClientRect(),
       after = clientX - r.left > r.width * 0.5
     const line = {
@@ -88,7 +88,13 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
   if (s.projection.compact && s.ordered().includes(id)) return null
   const strip = under?.closest<HTMLElement>('.dx-header')?.closest<HTMLElement>('.dx-group')
   const active = strip?.dataset.group
-  if (strip && s.root.contains(strip) && strip.dataset.floating === 'false' && active && active !== id) {
+  if (
+    strip &&
+    s.chrome.contains(strip) &&
+    strip.dataset.floating === 'false' &&
+    active &&
+    active !== id
+  ) {
     return { s, target: active, zone: 'stack' }
   }
   const edge = x < 14 ? 'left' : w - x < 14 ? 'right' : y < 14 ? 'top' : h - y < 14 ? 'bottom' : null
@@ -366,6 +372,7 @@ export class MoveSession {
       this.host.issue('locked', s)
       return
     }
+    s.refreshSize()
     this.choices = destinations(this.host, id)
     const start = this.choices[0]
     if (!start) {
@@ -375,6 +382,8 @@ export class MoveSession {
     this.begin(s, id, true)
     this.index = 0
     this.preview(start.s, { ...start, zone: 'stack' })
+    // Move the keyboard away from the tab or button that normally owns the arrows.
+    s.focusControl(s.guide)
   }
   key(e: KeyboardEvent) {
     if (!this.drag) return false

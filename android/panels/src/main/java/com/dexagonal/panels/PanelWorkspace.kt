@@ -47,6 +47,7 @@ fun PanelWorkspace(
     var pairAnchor by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(store.focus, pair) { if (store.focus != pair) pairAnchor = store.focus }
     val tabs = remember(store) { store.order.associateWith { FocusRequester() } }
+    var requestedTab by remember(store) { mutableStateOf<String?>(null) }
     val requester = remember { FocusRequester() }
     val drag = remember(store) { PanelDrag(store) }
     val scale = LocalDensity.current.density
@@ -73,17 +74,24 @@ fun PanelWorkspace(
         }
         val panes = dock?.paneOrder ?: if (second != null) listOf(first, second) else listOf(store.focus)
         val host = Host(store, theme, labels, compare, wide, dock != null, drag, content, panes, tabs,
+            focusTab = { id -> store.select(id); requestedTab = id },
             show = { single = it; pair = null },
             compare = { active, other -> store.select(active); pairAnchor = active; pair = other },
             inspect = { sheet = it })
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             if (event.key == Key.Escape && drag.current != null) { drag.clear(); true }
-            else store.handleKey(event, settings) { next ->
-                if (panes.size > 1) inputMode.requestInputMode(InputMode.Keyboard)
-                host.focusPane(store.focus, next)
-            }
+            else host.handleKey(event, settings)
         }.focusRequester(requester).focusable()) {
             LaunchedEffect(requester) { requester.requestFocus() }
+            // In compact mode the new tab only exists after selection has recomposed.
+            LaunchedEffect(requestedTab) {
+                val id = requestedTab ?: return@LaunchedEffect
+                if (id == store.focus) {
+                    inputMode.requestInputMode(InputMode.Keyboard)
+                    tabs.getValue(id).requestFocus()
+                }
+                requestedTab = null
+            }
             if (dock != null) {
                 Dock(host, dock)
             } else {
@@ -112,6 +120,7 @@ internal class Host(
     val content: @Composable (String) -> Unit,
     val panes: List<String>,
     val tabs: Map<String, FocusRequester>,
+    val focusTab: (String) -> Unit,
     val show: (Boolean) -> Unit,
     val compare: (String, String) -> Unit,
     val inspect: (String) -> Unit
@@ -120,8 +129,7 @@ internal class Host(
         val index = panes.indexOf(from)
         if (panes.size < 2 || index < 0) return false
         val target = panes[(index + if (next) 1 else -1).mod(panes.size)]
-        store.select(target)
-        tabs.getValue(target).requestFocus()
+        focusTab(target)
         return true
     }
 }

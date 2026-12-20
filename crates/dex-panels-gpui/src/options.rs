@@ -155,6 +155,13 @@ pub fn valid_shortcuts(keys: &Keymap) -> bool {
         let Ok(parsed) = Keystroke::parse_with_os(k, gpui::OperatingSystem::Unknown) else {
             return false;
         };
+        // GPUI can parse a modifier as the last key. Dex handles Escape before dispatch.
+        if matches!(
+            parsed.key.as_str(),
+            "" | "control" | "shift" | "alt" | "platform" | "function" | "escape"
+        ) {
+            return false;
+        }
         let m = parsed.modifiers;
         (m.control || m.alt || m.platform) && chord(&parsed) == *k && used.insert(k)
     })
@@ -214,6 +221,24 @@ impl Options {
             translate: Rc::new(str::to_owned),
             on_change: Rc::new(|_| {}),
             initial_size: (1280., 804.),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_requires_a_key_that_can_reach_an_action() {
+        let mut keys = default_shortcuts();
+        for binding in ["alt-shift", "ctrl-alt", "cmd-escape", "alt-"] {
+            keys.insert("move".into(), binding.into());
+            assert!(!valid_shortcuts(&keys), "{binding}");
+        }
+        for binding in ["ctrl--", "ctrl-shift-space", ""] {
+            keys.insert("move".into(), binding.into());
+            assert!(valid_shortcuts(&keys), "{binding}");
         }
     }
 }

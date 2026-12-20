@@ -8,6 +8,7 @@ import {
   display,
   validateBinding,
   type Action,
+  type Keymap,
 } from './shortcuts.js'
 import { destinations } from './move.js'
 import type { Surface } from './surface.js'
@@ -34,7 +35,33 @@ export function dialog(s: Surface, title: string) {
   return node
 }
 
+function shortcutHint(row: HTMLElement, combo: string) {
+  const hint = row.querySelector('kbd')
+  if (!combo) {
+    row.removeAttribute('aria-keyshortcuts')
+    hint?.remove()
+    return
+  }
+  row.setAttribute('aria-keyshortcuts', ariaBinding(combo))
+  if (hint) hint.textContent = display(combo)
+  else row.append(el(row.ownerDocument, 'kbd', '', display(combo)))
+}
+
+export function refreshShortcuts(s: Surface, keys: Keymap) {
+  for (const trigger of s.chrome.querySelectorAll('[data-action=menu]')) {
+    if (keys.menu) trigger.setAttribute('aria-keyshortcuts', ariaBinding(keys.menu))
+    else trigger.removeAttribute('aria-keyshortcuts')
+  }
+  for (const row of s.menu?.querySelectorAll<HTMLElement>('[data-shortcut]') ?? [])
+    shortcutHint(row, keys[row.dataset.shortcut as Action])
+  for (const b of s.root.querySelectorAll<HTMLElement>(
+    ':scope > .dx-dialog .dx-key[aria-pressed=false]',
+  ))
+    b.textContent = display(keys[b.dataset.key as Action]) || s.labels.unbound
+}
+
 export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = false) {
+  s.refreshSize()
   const { doc, host, labels } = s
   const p = host.store.catalog[id]!,
     current = owner(host.store.layout, id)
@@ -48,9 +75,9 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     })
     b.setAttribute('role', 'menuitem')
     b.append(el(doc, 'span', '', text))
-    if (key && host.keys[key]) {
-      b.setAttribute('aria-keyshortcuts', ariaBinding(host.keys[key]))
-      b.append(el(doc, 'kbd', '', display(host.keys[key])))
+    if (key) {
+      b.dataset.shortcut = key
+      shortcutHint(b, host.keys[key])
     }
     menu.append(b)
     return b
@@ -99,8 +126,9 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     row(labels[action], () => host.invoke(action, id), action)
   if (host.options.onConfigure) row(labels.configure + '…', () => host.options.onConfigure?.(id))
   row(labels.keys, () => openKeys(s), 'keys')
-  s.popup(menu, id, trigger)
-  const anchor = s.tab(id)?.closest('.dx-header')?.querySelector('[data-action=menu]') ?? s.tab(id)
+  const anchor =
+    s.tab(id)?.closest('.dx-header')?.querySelector<HTMLElement>('[data-action=menu]') ?? s.tab(id)
+  s.popup(menu, id, trigger && !trigger.isConnected ? (anchor ?? undefined) : trigger)
   const r = anchor?.getBoundingClientRect() ?? s.root.getBoundingClientRect()
   const bounds = s.root.getBoundingClientRect()
   menu.style.left =
@@ -277,7 +305,7 @@ export function openKeys(s: Surface) {
     rows.querySelector<HTMLButtonElement>('[data-key="' + action + '"]')?.focus()
   }
   node.addEventListener('keydown', (e) => {
-    if (!capture || e.isComposing) return
+    if (!capture || e.isComposing || e.getModifierState('AltGraph')) return
     e.preventDefault()
     e.stopPropagation()
     if (e.key === 'Escape') {

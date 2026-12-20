@@ -1,7 +1,8 @@
 import {
   project,
   surface,
-  tabs,
+  groups,
+  walk,
   type Layout,
   type Projection,
   type Group,
@@ -54,6 +55,8 @@ export class Surface {
     this.overlay = el(this.doc, 'div', 'dx-target')
     this.guide = el(this.doc, 'div', 'dx-guide')
     this.guide.setAttribute('role', 'status')
+    this.guide.tabIndex = -1
+    this.guide.addEventListener('blur', () => host.moves.cancel())
     this.ghost = el(this.doc, 'div', 'dx-ghost')
     // A rendered, transparent pixel suppresses the OS drag duplicate while the
     // regular DOM label tracks the current window, including on WebKit.
@@ -65,17 +68,16 @@ export class Surface {
     this.hideMove()
     root.append(this.chrome, this.toast, this.overlay, this.ghost, this.guide)
     const focus = (event: Event) => {
-      const panel = (event.target as Element)?.closest<HTMLElement>('.dx-body')?.dataset.panel
-      if (panel && panel !== this.sheet && host.bodies.get(panel)?.parentElement === root)
-        host.select(panel)
+      // Each workspace owns its direct panel containers, even when a panel embeds another workspace.
+      let child = event.target as HTMLElement | null
+      while (child && child.parentElement !== root) child = child.parentElement
+      const panel = child?.dataset.panel
+      if (panel && panel !== this.sheet && host.bodies.get(panel) === child) host.select(panel)
     }
     let resizeFrame = 0
     const resize = () => {
       resizeFrame = 0
-      if (this.lastWidth === root.clientWidth && this.lastHeight === root.clientHeight) return
-      this.abortGesture?.()
-      if (this.lastWidth >= 0) host.moves.cancel()
-      this.render()
+      this.refreshSize()
     }
     const observer = new ResizeObserver(() => {
       if (!resizeFrame) resizeFrame = this.win.requestAnimationFrame(resize)
@@ -104,26 +106,32 @@ export class Surface {
         this.doc,
         'pointerdown',
         (e) => {
-          if (
-            !this.menu?.contains(e.target as Node) &&
-            !(e.target as Element).closest?.('[data-action=menu]')
-          )
-            this.closeMenu()
+          if (!this.menu || this.menu.contains(e.target as Node)) return
+          const trigger = (e.target as Element).closest?.('[data-action=menu]')
+          if (!this.chrome.contains(trigger)) this.closeMenu()
         },
         true,
       ),
       cleanup(this.doc, 'keydown', (e) => {
+        const active = this.doc.activeElement
         if (
-          id === 'main' &&
-          !root.contains(this.doc.activeElement) &&
-          this.doc.activeElement !== this.doc.body &&
-          !host.moves.moving
+          active !== this.doc.body &&
+          active?.closest('.dx-surface, dialog[open]') !== root &&
+          !(host.moves.moving && (e as KeyboardEvent).key === 'Escape')
         )
           return
         host.key(this, e as KeyboardEvent)
       }),
       host.moves.listen(this),
     )
+  }
+  // A new popup can receive input after its stylesheet loads but before its
+  // scheduled resize. Flush that resize first so it won't dismiss the new UI.
+  refreshSize() {
+    if (this.lastWidth === this.root.clientWidth && this.lastHeight === this.root.clientHeight) return
+    this.abortGesture?.()
+    if (this.lastWidth >= 0) this.host.moves.cancel()
+    this.render()
   }
   get labels() {
     return this.host.labels
@@ -139,7 +147,9 @@ export class Surface {
     return { width, height, gap, compact }
   }
   ordered() {
-    const local = tabs(this.state)
+    // Focusing a float changes its z-order, never its place in keyboard traversal.
+    const { root, floats } = this.state
+    const local = [...groups(root).flatMap((g) => g.tabs), ...floats.map((f) => f.id).sort()]
     return [
       ...this.order.filter((t) => local.includes(t)),
       ...local.filter((t) => !this.order.includes(t)),
@@ -155,12 +165,10 @@ export class Surface {
         : (this.projection.groups[0]?.active ?? ids[0])
   }
   keyboardPanel() {
-    const focused = this.doc.activeElement
-    const id =
-      this.menu?.dataset.owner ??
-      focused?.closest<HTMLElement>('[data-tab]')?.dataset.tab ??
-      focused?.closest<HTMLElement>('.dx-group')?.dataset.group ??
-      focused?.closest<HTMLElement>('.dx-body')?.dataset.panel
+    const data = this.doc.activeElement?.closest<HTMLElement>(
+      '.dx-surface, .dx-body, .dx-tab, .dx-nav-tab, .dx-group, .dx-corner',
+    )?.dataset
+    const id = this.menu?.dataset.owner ?? data?.panel ?? data?.tab ?? data?.group ?? data?.for
     return id && this.ordered().includes(id) ? id : this.active()
   }
   reorder(id: string, target: string, after = false) {
@@ -238,12 +246,21 @@ export class Surface {
     this.root.querySelectorAll('.dx-source').forEach((t) => t.classList.remove('dx-source'))
   }
   focusResize(id: string) {
+    this.refreshSize()
     const corner = this.chrome.querySelector<HTMLButtonElement>('.dx-corner[data-for="' + id + '"]')
-    const divider = this.chrome.querySelector<HTMLElement>('.dx-divider[tabindex="0"]')
-    const target = corner ?? divider
+    // Ancestors come before their children. Start with the innermost enabled split.
+    let path: string | undefined
+    walk(this.state.root, (node, location) => {
+      if (node.kind === 'stack' && node.tabs.includes(id)) path = location
+    })
+    const target =
+      corner ??
+      [...this.chrome.querySelectorAll<HTMLElement>('.dx-divider[tabindex="0"]')]
+        .reverse()
+        .find((d) => path?.startsWith(d.dataset.path!))
     if (target) {
       target.focus()
-      this.announce(this.labels.resizeGuide)
+      this.announce(corner ? this.labels.resizeFloatGuide : this.labels.resizeGuide)
     } else this.host.issue('resizeDisabled', this)
   }
   layout(layout: Layout): Projection {
