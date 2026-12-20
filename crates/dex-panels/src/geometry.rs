@@ -116,6 +116,23 @@ impl Rect {
 }
 
 impl Node {
+    fn align(&mut self, group: &str, value: f64) {
+        if let Node::Split {
+            ratio,
+            link,
+            first,
+            second,
+            ..
+        } = self
+        {
+            if link.as_deref() == Some(group) {
+                *ratio = value;
+            }
+            first.align(group, value);
+            second.align(group, value);
+        }
+    }
+
     fn minimum(&self, axis: Axis, c: &Catalog, gap: f64) -> f64 {
         match self {
             Self::Stack { tabs, .. } => tabs
@@ -231,7 +248,21 @@ impl Layout {
         if let Some(n) = &w.root {
             n.arrange(&mut out, r, "", v.gap, c);
         }
-        out.synchronize();
+        // Linked tracks can have different minima. Clamp the shared preference
+        // before projecting the affected grid without changing the saved ratio.
+        let bounds = out.synchronize();
+        if let Some(n) = &w.root
+            && !bounds.is_empty()
+        {
+            let mut adjusted = n.clone();
+            for (key, value) in bounds {
+                adjusted.align(&key, value);
+            }
+            out.groups.clear();
+            out.dividers.clear();
+            adjusted.arrange(&mut out, r, "", v.gap, c);
+            out.synchronize();
+        }
         for f in &w.floats {
             out.groups.push(Group {
                 rect: r.fit_float(f.frame, &c[&f.id]),
@@ -245,7 +276,8 @@ impl Layout {
 }
 
 impl Projection {
-    fn synchronize(&mut self) {
+    fn synchronize(&mut self) -> Vec<(String, f64)> {
+        let mut clamps = Vec::new();
         let linked: Vec<_> = self
             .dividers
             .iter()
@@ -261,7 +293,12 @@ impl Projection {
             if d.low > d.high {
                 d.enabled = false;
                 d.high = d.low;
+            } else if (d.offset < d.low || d.offset > d.high)
+                && let Some(link) = &d.link
+            {
+                clamps.push((link.clone(), d.offset.clamp(d.low, d.high) / d.span));
             }
         }
+        clamps
     }
 }

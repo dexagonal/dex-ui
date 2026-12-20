@@ -85,7 +85,7 @@ impl Layout {
             for id in other.panels() {
                 c[id].check(false, true)?;
             }
-            self.windows[0].absorb(other);
+            self.windows[0].absorb(other, &self.focus);
         }
         Ok(())
     }
@@ -130,7 +130,11 @@ impl Layout {
                     .dock(id, target.as_deref(), *zone)?;
             }
             Command::Float { id, frame, drag } => {
-                let window = self.owner(id)?.id.clone();
+                let owner = self.owner(id)?;
+                if owner.floats.iter().any(|f| f.id == *id) {
+                    return Err(Error::Target);
+                }
+                let window = owner.id.clone();
                 self.take(id, &window, *drag, c)?;
                 if !c[id].float {
                     return Err(Error::FloatDisabled);
@@ -177,7 +181,7 @@ impl Layout {
                     return Err(Error::Target);
                 }
                 let other = self.windows.remove(i);
-                self.windows[0].absorb(other);
+                self.windows[0].absorb(other, &self.focus);
             }
             Command::Gather => self.gather(c)?,
             Command::Restore { layout } => self.restore(layout, c)?,

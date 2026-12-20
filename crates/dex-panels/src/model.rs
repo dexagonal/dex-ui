@@ -50,23 +50,27 @@ impl Default for Policy {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Layout {
     pub version: u8,
     pub focus: String,
     pub windows: Vec<Surface>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Surface {
     pub id: String,
     pub root: Option<Node>,
     pub floats: Vec<Floating>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Floating {
     pub id: String,
     pub frame: Rect,
 }
 #[derive(Clone, Debug, PartialEq, Copy, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -82,7 +86,7 @@ pub enum Axis {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Node {
     Stack {
         tabs: Vec<String>,

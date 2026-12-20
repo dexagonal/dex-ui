@@ -136,6 +136,26 @@ impl Node {
         Ok(())
     }
 
+    // A window can disappear even when either tree is at the depth limit.
+    // Collapse only overflowing branches and retain the selected panel.
+    fn trim_depth(&mut self, depth: usize, focus: &str) {
+        let Self::Split { first, second, .. } = self else {
+            return;
+        };
+        if depth < 32 {
+            first.trim_depth(depth + 1, focus);
+            second.trim_depth(depth + 1, focus);
+            return;
+        }
+        let mut ids = vec![];
+        self.collect(&mut ids);
+        let active = if ids.contains(&focus) { focus } else { ids[0] }.to_owned();
+        *self = Self::Stack {
+            tabs: ids.into_iter().map(str::to_owned).collect(),
+            active,
+        };
+    }
+
     fn unlink(&mut self) {
         if let Self::Split {
             first,
@@ -174,7 +194,7 @@ impl Surface {
         }
     }
 
-    pub(crate) fn absorb(&mut self, mut other: Surface) {
+    pub(crate) fn absorb(&mut self, mut other: Surface, focus: &str) {
         if let Some(mut tree) = other.root.take() {
             // Linked tracks are local to the lost window. Do not bind them to an unrelated grid.
             tree.unlink();
@@ -182,6 +202,9 @@ impl Surface {
                 Some(main) => Node::split(Axis::X, 0.5, main, tree),
                 None => tree,
             });
+        }
+        if let Some(tree) = self.root.as_mut() {
+            tree.trim_depth(0, focus);
         }
         self.floats.extend(other.floats);
     }

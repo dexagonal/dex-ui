@@ -238,3 +238,71 @@ fn long_move_sequence_preserves_membership() {
         s.validate(&c).unwrap();
     }
 }
+
+#[test]
+fn closing_at_depth_limit_preserves_every_panel() {
+    let ids = (0..64).map(|i| format!("p{i}")).collect::<Vec<_>>();
+    let catalog = ids
+        .iter()
+        .map(|id| (id.clone(), Policy::default()))
+        .collect();
+    let mut layout = Layout::new(Node::stack("p0"), "p1");
+    for id in &ids[1..] {
+        layout.windows.push(Surface {
+            id: id.to_owned(),
+            root: Some(Node::stack(id)),
+            floats: vec![],
+        });
+    }
+    let recovered = layout.apply(&Command::Gather, &catalog).unwrap();
+    assert_eq!(recovered.windows[0].panels(), ids);
+    assert_eq!(recovered.focus, "p1");
+}
+
+#[test]
+fn cannot_refloat_to_resize_a_fixed_panel() {
+    let (layout, mut c) = start();
+    let mut frame = Rect {
+        x: 0.,
+        y: 0.,
+        w: 0.6,
+        h: 0.5,
+    };
+    let float = |frame| Command::Float {
+        id: "a".into(),
+        frame,
+        drag: false,
+    };
+    let moved = layout.apply(&float(frame), &c).unwrap();
+    c.get_mut("a").unwrap().resize = false;
+    frame.w = 0.25;
+    assert_eq!(moved.apply(&float(frame), &c), Err(Error::Target));
+}
+
+#[test]
+fn linked_rows_align_on_first_projection_despite_different_minima() {
+    let (_, mut c) = start();
+    let row = |a: &str, b: &str| Node::Split {
+        first: Box::new(Node::stack(a)),
+        second: Box::new(Node::stack(b)),
+        axis: Axis::X,
+        ratio: 0.3,
+        link: Some("grid".into()),
+    };
+    c.get_mut("c").unwrap().min_width = 360.;
+    let layout = Layout::new(Node::split(Axis::Y, 0.5, row("a", "b"), row("c", "d")), "a");
+    let result = layout
+        .project(
+            MAIN,
+            Viewport {
+                width: 997.,
+                height: 661.,
+                gap: 9.,
+                compact: false,
+            },
+            &c,
+        )
+        .unwrap();
+    assert_eq!(result.dividers[1].offset, 360.);
+    assert_eq!(result.dividers[1].offset, result.dividers[2].offset);
+}
