@@ -1,11 +1,11 @@
 import { test, expect, tab, panel, group, btn, menu, option, state, child } from './fixtures.mjs'
 
-async function cross(a, id, b, to, x, y) {
+async function cross(a, id, b, to, x, y, fromTitle = false) {
   const session = await a.context().newCDPSession(a),
     remote = await b.context().newCDPSession(b)
   await session.send('Input.setInterceptDrags', { enabled: true })
   await a.bringToFront()
-  const source = await tab(a, id).boundingBox(),
+  const source = await (fromTitle ? group(a, id).locator('.dx-title-space') : tab(a, id)).boundingBox(),
     target = await panel(b, to).boundingBox()
   const payload = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Browser did not start dragging')), 2600)
@@ -23,6 +23,12 @@ async function cross(a, id, b, to, x, y) {
       buttons: type === 'mouseReleased' ? 0 : 1,
       clickCount: 1,
     })
+  if (fromTitle) {
+    source.x += source.width * 0.53
+    expect(
+      await a.evaluate(({ x, y }) => document.elementFromPoint(x + 10, y + 12).className, source),
+    ).toBe('dx-title-space')
+  }
   await mouse('mouseMoved', 10, 12)
   await mouse('mousePressed', 10, 12)
   await mouse('mouseMoved', 27, 28)
@@ -32,7 +38,11 @@ async function cross(a, id, b, to, x, y) {
   expect(data.items[0].mimeType).toBe('application/x-dex-panel')
   expect(data.items[0].data).not.toContain('unsent note')
   for (const type of ['dragEnter', 'dragOver', 'drop']) {
-    if (type === 'drop') await expect(b.locator('.dx-target')).toBeVisible()
+    if (type === 'drop') {
+      await expect(b.locator('.dx-target')).toBeVisible()
+      await expect(b.locator('.dx-ghost:visible')).toHaveCount(1)
+      await expect(a.locator('.dx-ghost:visible')).toHaveCount(0)
+    }
     await remote.send('Input.dispatchDragEvent', {
       type,
       x: target.x + x * target.width,
@@ -84,7 +94,7 @@ test('native drag from main to a second window, between two pop-outs, then back'
   await cross(p, 'notes', a, 'scope', 0.43, 0.88)
   await expect(a.locator('.dx-group')).toHaveCount(2)
   await expect(a.locator('textarea')).toHaveValue('unsent note')
-  await cross(a, 'notes', b, 'controls', 0.5, 0.5)
+  await cross(a, 'notes', b, 'controls', 0.5, 0.5, true)
   await expect(group(b, 'notes').locator('.dx-tab')).toHaveCount(2)
   await cross(b, 'notes', p, 'library', 0.5, 0.5)
   await expect(p.locator('textarea')).toHaveValue('unsent note')
@@ -115,4 +125,24 @@ test('history creates a window only when allowed, and a refresh reclaims every p
   await p.reload()
   await expect(p.locator('.dx-tab')).toHaveCount(5)
   await expect.poll(() => childWindow.isClosed()).toBe(true)
+})
+
+test('caching the main page reclaims the original live editor before its popup closes', async ({
+  lab: p,
+}) => {
+  await tab(p, 'notes').click()
+  await p.locator('textarea').fill('keep this mounted')
+  await p.evaluate(() => {
+    window.savedEditor = document.querySelector('textarea')
+  })
+  const popup = await child(p, 'notes')
+  await popup.locator('textarea').fill('changed in satellite')
+  await p.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await expect.poll(() => popup.isClosed()).toBe(true)
+  await expect(p.locator('textarea')).toHaveValue('changed in satellite')
+  expect(await p.evaluate(() => window.savedEditor === document.querySelector('textarea'))).toBe(true)
+  expect((await state(p)).windows).toHaveLength(1)
 })

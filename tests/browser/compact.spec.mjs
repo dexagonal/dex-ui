@@ -59,3 +59,32 @@ test('touch reorders the phone switcher independently from the wide document', a
   await p.setViewportSize({ width: 1024, height: 740 })
   await expect(p.locator('.dx-tab').nth(1)).toHaveText('Scope')
 })
+
+test('dropping on a compact panel or pressing Float preserves the dock', async ({
+  lab: p,
+  browserName,
+}) => {
+  await item(p, 'library').tap()
+  await item(p, 'scope').tap()
+  const original = await state(p)
+  await p.keyboard.press('Alt+Shift+KeyF')
+  await expect(p.locator('.dx-toast')).toContainText('unavailable')
+  expect(await state(p)).toEqual(original)
+  if (browserName !== 'chromium') return
+  const session = await p.context().newCDPSession(p)
+  const bar = await p.locator('.dx-title-space').boundingBox()
+  const x = bar.x + bar.width * 0.56
+  const send = (type, y) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
+    })
+  await send('touchStart', bar.y + bar.height / 2)
+  await send('touchMove', bar.y + bar.height + 20)
+  await send('touchMove', bar.y + 250)
+  await expect(p.locator('.dx-ghost:visible')).toHaveText('Scope')
+  await expect(p.locator('.dx-target')).toHaveAttribute('data-invalid', 'true')
+  await send('touchEnd', bar.y + 250)
+  await expect(p.locator('.dx-ghost')).toBeHidden()
+  expect(await state(p)).toEqual(original)
+})

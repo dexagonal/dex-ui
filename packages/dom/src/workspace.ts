@@ -48,7 +48,15 @@ export class PanelWorkspace {
       this.attach(root, 'main', this.labels.main)
       this.cleanups.push(
         store.subscribe(() => this.sync()),
-        cleanup(this.main.win, 'pagehide', () => this.closeChildren()),
+        cleanup(this.main.win, 'pagehide', (event) => {
+          this.moves.cancel()
+          // A cached page keeps its JS heap. Reattach the actual containers before losing their hosts.
+          if ((event as PageTransitionEvent).persisted) {
+            for (const w of this.store.layout.windows.slice(1))
+              this.store.dispatch({ type: 'recover', window: w.id })
+          }
+          this.closeChildren()
+        }),
       )
       this.sync()
     } catch (error) {
@@ -178,6 +186,10 @@ export class PanelWorkspace {
         changed = this.run({ type: 'gather' })
         break
       case 'floating':
+        if (s.projection.compact) {
+          this.issue('unavailable', s)
+          return
+        }
         changed = this.run(
           w.floats.some((f) => f.id === id)
             ? { type: 'place', id, window: w.id, zone: 'stack' }

@@ -140,6 +140,7 @@ export class Surface {
         : (this.projection.groups[0]?.active ?? ids[0])
   }
   reorder(id: string, target: string, after = false) {
+    if (this.host.store.catalog[id]?.move === false || !this.ordered().includes(id)) return
     const list = this.ordered().filter((t) => t !== id)
     const i = list.indexOf(target)
     if (i < 0) return
@@ -326,6 +327,7 @@ export class Surface {
     this.closeMenu()
     for (const fn of this.dispose.splice(0)) fn()
     this.win.clearTimeout(this.timeout)
+    for (const node of this.root.querySelectorAll(':scope > dialog.dx-dialog')) node.remove()
     this.chrome.remove()
     this.overlay.remove()
     this.toast.remove()

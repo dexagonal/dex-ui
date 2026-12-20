@@ -23,9 +23,7 @@ test('a signal edits the live graph, presets, note and saved theme', async ({ la
 
 test('drag offers live feedback, inserts tabs, docks at an edge and supports undo', async ({
   lab: p,
-  browserName,
 }) => {
-  test.skip(browserName !== 'chromium', 'native drag event paths vary by engine')
   await p.evaluate(() => {
     const setImage = DataTransfer.prototype.setDragImage
     DataTransfer.prototype.setDragImage = function (image, x, y) {
@@ -165,9 +163,7 @@ test('when the browser blocks a popup the source and focus survive', async ({ la
 
 test('the empty title bar moves only its active tab, a float moves by title, buttons stay clickable', async ({
   lab: p,
-  browserName,
 }) => {
-  test.skip(browserName !== 'chromium', 'Native drag path')
   await tab(p, 'notes').click()
   const header = group(p, 'notes').locator('.dx-header')
   const box = await header.boundingBox()

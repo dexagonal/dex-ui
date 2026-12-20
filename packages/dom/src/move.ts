@@ -45,7 +45,10 @@ export function destinations(host: PanelWorkspace, id: string) {
     if (source.id !== s.id && host.store.catalog[id]?.transfer === false) continue
     for (const g of s.projection.groups) {
       if (g.floating) continue
-      const target = g.tabs.find((t) => t !== id && !s.state.floats.some((f) => f.id === t))
+      const target =
+        g.active !== id && !s.state.floats.some((f) => f.id === g.active)
+          ? g.active
+          : g.tabs.find((t) => t !== id && !s.state.floats.some((f) => f.id === t))
       if (target) result.push({ s, target })
     }
     if (s.id !== source.id || tabs(s.state).length > 1 || s.state.floats.some((f) => f.id === id))
@@ -79,6 +82,9 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
       mobile: s.projection.compact && s.ordered().includes(id),
     }
   }
+  // On a phone, dragging within the current surface only changes the local switcher.
+  // Never split the hidden dock tree as a side effect of dropping on the active body.
+  if (s.projection.compact && s.ordered().includes(id)) return null
   const strip = under?.closest<HTMLElement>('.dx-header')?.closest<HTMLElement>('.dx-group')
   const active = strip?.dataset.group
   if (strip && s.root.contains(strip) && strip.dataset.floating === 'false' && active && active !== id) {

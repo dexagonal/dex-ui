@@ -13,3 +13,10 @@ test('key conflicts and plain editing keys are refused', () => {
   assert.equal(validateBinding(defaults, 'move', 'Shift+KeyW'), 'modifier')
   assert.throws(() => keymap({ next: defaults.previous }), TypeError)
 })
+
+test('noncanonical bindings cannot bypass conflict detection or create unreachable keys', () => {
+  for (const key of ['Shift+Alt+KeyK', 'Ctrl+Ctrl+KeyA', 'Ctrl+ShiftLeft', 'Alt+MetaRight']) {
+    assert.throws(() => keymap({ move: key }), TypeError)
+  }
+  assert.equal(keymap({ move: 'Ctrl+Alt+Shift+Meta+KeyB' }).move, 'Ctrl+Alt+Shift+Meta+KeyB')
+})

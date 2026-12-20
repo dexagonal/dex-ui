@@ -32,7 +32,11 @@ export function display(combo: string) {
 }
 export function validateBinding(map: Keymap, action: Action, value: string) {
   if (!value) return
-  if (!/^(?:(?:Ctrl|Alt|Meta|Shift)\+)+[A-Za-z0-9]+$/.test(value) || !/(?:Ctrl|Alt|Meta)\+/.test(value))
+  if (
+    !/^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Meta\+)?[A-Za-z0-9]+$/.test(value) ||
+    !/(?:Ctrl|Alt|Meta)\+/.test(value) ||
+    /\+(?:Alt|Control|Shift|Meta)(Left|Right)$/.test(value)
+  )
     return 'modifier'
   if (actions.some((a) => a !== action && map[a] === value)) return 'conflict'
 }
