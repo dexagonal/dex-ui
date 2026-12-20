@@ -3,6 +3,8 @@ name = "dex-panels-mobile"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+description = "Shared native layout engine bindings for SwiftUI and Jetpack Compose"
 repository.workspace = true
 
 [dependencies]

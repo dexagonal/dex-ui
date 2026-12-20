@@ -3,6 +3,8 @@ name = "dex-panels-gpui"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+description = "Native GPUI windows, tabs and floating panels for Dex Panels"
 repository.workspace = true
 
 [dependencies]

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -20,5 +20,12 @@
   ],
   "dependencies": {
     "@dexagonal/panels": "0.1.0"
-  }
+  },
+  "description": "Browser docking, pop-out windows, touch gestures and keyboard controls for Dex Panels.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dexagonal/dex-ui.git",
+    "directory": "packages/dom"
+  },
+  "homepage": "https://ui.dexagonal.com/docs/"
 }

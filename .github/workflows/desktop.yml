@@ -5,6 +5,7 @@ on:
   pull_request:
     paths: &desktop
       - .github/workflows/desktop.yml
+      - LICENSE
       - Cargo.toml
       - Cargo.lock
       - crates/**
@@ -61,6 +62,7 @@ jobs:
         run: |
           cargo build --locked --release -p dex-showcase
           mkdir -p dist/app dist/frames
+          cp LICENSE dist/app/
           if [[ "$RUNNER_OS" == Windows ]]; then
             cp target/release/dex-showcase.exe dist/app/
           else

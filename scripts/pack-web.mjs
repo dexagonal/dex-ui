@@ -26,11 +26,16 @@ const archives = JSON.parse(
   ]),
 )
 assert.equal(archives.length, 3)
+const license = await readFile('LICENSE', 'utf8')
 const packages = {}
 for (const archive of archives) {
+  assert(archive.files.some((f) => f.path === 'LICENSE'))
   assert(archive.files.some((f) => f.path === 'dist/index.d.ts'))
   for (const { path: file } of archive.files) {
-    assert(/^(?:dist\/[a-z-]+\.(?:d\.ts|js)|package\.json|src\/style\.css|README\.md)$/.test(file), file)
+    assert(
+      /^(?:dist\/[a-z-]+\.(?:d\.ts|js)|LICENSE|package\.json|src\/style\.css|README\.md)$/.test(file),
+      file,
+    )
   }
   console.log(archive.filename, archive.size, 'bytes')
   packages[archive.name] = 'file:' + path.join(output, archive.filename)
@@ -50,6 +55,11 @@ try {
     }),
   )
   npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline'], consumer)
+  for (const { name } of archives) {
+    const directory = path.join(consumer, 'node_modules', name)
+    assert.equal(await readFile(path.join(directory, 'LICENSE'), 'utf8'), license)
+    assert.equal(JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')).license, 'MIT')
+  }
   const entry = path.join(consumer, 'main.tsx')
   await writeFile(
     entry,

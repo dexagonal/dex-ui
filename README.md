@@ -1,5 +1,7 @@
 # Dex UI
 
+[Playground](https://ui.dexagonal.com/playground/) · [Documentation](https://ui.dexagonal.com/docs/) · [MIT license](LICENSE)
+
 **Dex Panels** lets people arrange live views in tabs, split panes, floating panels and separate windows. Apps supply the content and decide which actions each panel allows. Phones show a switcher without overwriting the desktop layout.
 
 [Specification](docs/panels.md) · [Implementation plan](docs/plan.md) · [Integration guide](docs/integration.md) · [Test results and limits](docs/verification.md)
@@ -8,9 +10,11 @@
 
 ## Try Signal Lab
 
-Use Node.js 22.12 or later and npm from the repository root.
+Clone the repository and run the web example with Node.js 22.12 or later and npm.
 
 ```sh
+git clone https://github.com/dexagonal/dex-ui.git
+cd dex-ui
 npm ci
 npm run dev
 ```
@@ -107,4 +111,6 @@ The [verification guide](docs/verification.md) covers native UI tests, packaging
 
 ## Distribution
 
-Version 0.1.0 is a private development build. The packages are unpublished and have no public licence. The [integration guide](docs/integration.md) covers local distribution. Future public release requires a licence decision and a dependency, accessibility and platform review.
+Dex UI is available under the [MIT license](LICENSE). The 0.1.0 libraries build from source. Use `npm run pack:web` for the TypeScript, DOM and React tarballs. The [integration guide](docs/integration.md) covers Rust path dependencies, the Swift package, the Android AAR and their prerequisites. Registry publishing is disabled.
+
+See [Contributing](CONTRIBUTING.md) to run checks for a change and [Third-party notices](THIRD_PARTY_NOTICES.md) for the Gradle wrapper and runtime dependencies.

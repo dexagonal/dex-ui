@@ -2,6 +2,7 @@ import { build } from 'esbuild'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+const notice = await readFile('LICENSE', 'utf8')
 const folder = process.argv[2] ?? 'dist'
 await mkdir(folder, { recursive: true })
 for (const [file, source, entry] of [
@@ -27,6 +28,7 @@ for (const [file, source, entry] of [
   const js = code('.js').replaceAll(/<\/script/gi, '<\\/script')
   const html = await readFile(path.join(directory, 'index.html'), 'utf8')
   const result = html
+    .replace('</head>', () => '<!--\n' + notice + '-->\n</head>')
     .replace('</head>', () => '<style>' + css + '</style></head>')
     .replace(/<script type="module"[^>]+><\/script>/, () => '<script>' + js + '</script>')
   await writeFile(path.join(folder, file + '.html'), result)

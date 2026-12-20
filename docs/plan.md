@@ -1,6 +1,6 @@
 # Dex Panels implementation plan
 
-**Delivery unit** A private monorepo containing reusable libraries and independently runnable examples. The [specification](panels.md) defines intended behavior. The [verification report](verification.md) records the subset exercised on each platform. The [integration guide](integration.md) explains how to consume the libraries.
+**Delivery unit** An MIT-licensed monorepo containing reusable libraries and independently runnable examples. The [specification](panels.md) defines intended behavior. The [verification report](verification.md) records the subset exercised on each platform. The [integration guide](integration.md) explains how to consume the libraries.
 
 ## 1. Freeze a portable contract
 
@@ -46,11 +46,11 @@ Exit when the sample launches, modifies a signal, rearranges panels, creates a n
 
 ## 5. Verify the collection as a consumer
 
-- Build packages in isolation. Inspect archive contents for paths, project data, secrets, cache files and development dependencies. Keep private publishing flags and avoid public registry operations.
+- Build packages in isolation. Inspect archive contents for paths, project data, secrets, cache files and development dependencies. Keep registry publishing separate from building local packages.
 - Add CI jobs and local commands for the contract, web, native library, desktop and both mobile builds. Record exact versions of tools used for reproducibility. Test packaging as well as local workspace resolution.
 - Measure 32-panel resize/geometry cost, compressed production size, retained views across moves and the cost of interactive rendering separately. Compare against budgets in the spec. Verify high-DPI visual output, pointer feedback and light and dark themes. Report missing hardware coverage honestly.
 - Document installation, first workspace, configuration, troubleshooting, keyboard commands and limitations per platform. Preserve runnable builds and evidence outside version control.
-- Require explicit decisions before a public launch on licensing, branding, package ownership, accessibility and platform support. Do not create public packages, deployments, signing identities or production integrations during this implementation.
+- Include the MIT license in each library package. Verify registry ownership, dependency notices and platform support before a registry release.
 
 ## Failure cases to rehearse
 
@@ -69,6 +69,6 @@ Exit when the sample launches, modifies a signal, rearranges panels, creates a n
 | App loses a window with a pinned panel | Emergency recovery restores access without creating duplicates. |
 | Expensive plot during drag | Keep the plot alive and move a lightweight preview. |
 
-## Later integration
+## Integrating an existing app
 
-Pilot Dex Panels in one opt-in pinned-task area. Import existing presets without mutating their storage keys. Exercise two active streams, delayed sends, unsaved input, platform webviews and calls before expanding to the whole workspace. Cobalt owns all product-specific code and rollout decisions. This plan ships only standalone code.
+Map each view to a stable ID. Try the workspace in one screen first. Verify unsaved edits, live streams, slow updates and switching between compact and wide layouts. Keep account data, persistence and rollout decisions in the host app.

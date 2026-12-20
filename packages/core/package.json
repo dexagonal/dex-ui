@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -14,5 +14,12 @@
     "dist"
   ],
   "sideEffects": false,
-  "dependencies": {}
+  "dependencies": {},
+  "description": "A headless layout engine for dockable panels, tabs and floating windows.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dexagonal/dex-ui.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://ui.dexagonal.com/docs/"
 }
