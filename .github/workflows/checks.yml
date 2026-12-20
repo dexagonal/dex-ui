@@ -1,0 +1,92 @@
+name: Dex Panels checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/images/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panels-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build && npm test && npm run size && npm run bench
+      - run: npm run pack:web && npm run standalone
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npm run e2e:all
+      - run: node scripts/browser-bench.mjs
+
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: cargo fmt --all --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo package -p dex-panels --locked
+      - run: cargo run --release --locked -p dex-panels --example bench
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: rustup toolchain install stable --profile minimal --target aarch64-linux-android,x86_64-linux-android && rustup default stable
+      - name: Build the two JNI libraries and check page alignment
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724" scripts/android-core.sh
+      - name: Build the AAR, showcase and device tests
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon :panels:assembleRelease :panels:lintDebug :showcase:lintDebug :showcase:assembleDebug :showcase:assembleDebugAndroidTest
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 showcase/build/outputs/apk/debug/showcase-debug.apk
+
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim && rustup default stable
+      - run: scripts/package-swift.sh
+      - name: Check Swift package and iPhone interactions
+        run: |
+          device="$(xcrun simctl list -j devices available | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone ") and "Duo" not in d["name"]))' )"
+          dest="platform=iOS Simulator,id=$device"
+          (cd apple && xcodebuild -quiet -scheme DexPanels -destination "$dest" -parallel-testing-enabled NO test)
+          xcodebuild -quiet -project examples/ios/SignalLab.xcodeproj -scheme SignalLab -destination "$dest" -parallel-testing-enabled NO test
+      - name: Check GPUI and the desktop showcase
+        run: cargo check --locked -p dex-showcase --features smoke
