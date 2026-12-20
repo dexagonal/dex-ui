@@ -586,3 +586,12 @@ body.dx-popout:has([data-dex-theme='dark']) {
     border: 4px solid Highlight;
   }
 }
+
+.dx-drag-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}

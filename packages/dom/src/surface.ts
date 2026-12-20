@@ -18,6 +18,7 @@ export class Surface {
   readonly chrome: HTMLElement
   readonly toast: HTMLElement
   readonly overlay: HTMLElement
+  readonly dragImage: HTMLCanvasElement
   readonly ghost: HTMLElement
   readonly guide: HTMLElement
   projection: Projection = { compact: false, groups: [], dividers: [] }
@@ -51,6 +52,13 @@ export class Surface {
     this.overlay = el(this.doc, 'div', 'dx-target')
     this.guide = el(this.doc, 'div', 'dx-guide')
     this.ghost = el(this.doc, 'div', 'dx-ghost')
+    // A rendered, transparent pixel suppresses the OS drag duplicate while the
+    // regular DOM label tracks the current window, including on WebKit.
+    this.dragImage = el(this.doc, 'canvas', 'dx-drag-image')
+    this.dragImage.width = this.dragImage.height = 1
+    this.dragImage.setAttribute('aria-hidden', 'true')
+    this.dragImage.getContext('2d')?.clearRect(0, 0, 1, 1)
+    root.append(this.dragImage)
     this.hideMove()
     root.append(this.chrome, this.toast, this.overlay, this.ghost, this.guide)
     const focus = (event: Event) => {
@@ -322,6 +330,7 @@ export class Surface {
     this.overlay.remove()
     this.toast.remove()
     this.ghost.remove()
+    this.dragImage.remove()
     this.guide.remove()
     this.root.classList.remove('dx-surface')
     for (const k of ['mode', 'compact', 'dexTheme']) delete this.root.dataset[k]

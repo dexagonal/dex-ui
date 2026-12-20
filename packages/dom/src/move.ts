@@ -116,8 +116,9 @@ export class MoveSession {
       const token = this.begin(s, id, false)
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData(mime, token)
+      e.dataTransfer.setDragImage(s.dragImage, 0, 0)
+      this.hover = s
       this.ghost(s, e.clientX, e.clientY)
-      e.dataTransfer.setDragImage(s.ghost, 8, 12)
     })
     b.addEventListener('dragend', () => this.cancel())
     if (grip || bottom || b.classList.contains('dx-tab')) {

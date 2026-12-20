@@ -26,7 +26,19 @@ test('drag offers live feedback, inserts tabs, docks at an edge and supports und
   browserName,
 }) => {
   test.skip(browserName !== 'chromium', 'native drag event paths vary by engine')
+  await p.evaluate(() => {
+    const setImage = DataTransfer.prototype.setDragImage
+    DataTransfer.prototype.setDragImage = function (image, x, y) {
+      window.dragImage =
+        image instanceof HTMLCanvasElement
+          ? [image.width, image.height, image.getContext('2d').getImageData(0, 0, 1, 1).data[3]]
+          : 'duplicate'
+      return setImage.call(this, image, x, y)
+    }
+  })
   await drag(p, tab(p, 'scope'), panel(p, 'library'))
+  expect(await p.evaluate(() => window.dragImage)).toEqual([1, 1, 0])
+  await expect(p.locator('.dx-ghost:visible')).toHaveCount(1)
   await expect(p.locator('.dx-ghost')).toHaveText('Scope')
   await expect(p.locator('.dx-target')).toHaveText('Stack as tab')
   await expect(tab(p, 'scope')).toHaveClass(/dx-source/)
