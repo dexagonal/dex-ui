@@ -1,0 +1,329 @@
+import {
+  project,
+  surface,
+  tabs,
+  type Layout,
+  type Projection,
+  type Group,
+  type Viewport,
+} from '@dexagonal/panels'
+import type { PanelWorkspace } from './workspace.js'
+import type { Mode } from './options.js'
+import { button, cleanup, el, rect } from './elements.js'
+import { addGroup, addDivider, addSwitcher } from './chrome.js'
+
+export class Surface {
+  readonly doc: Document
+  readonly win: Window
+  readonly chrome: HTMLElement
+  readonly toast: HTMLElement
+  readonly overlay: HTMLElement
+  readonly ghost: HTMLElement
+  readonly guide: HTMLElement
+  projection: Projection = { compact: false, groups: [], dividers: [] }
+  mode: Mode = 'auto'
+  sheet?: string
+  companion?: string
+  menu?: HTMLElement
+  abortGesture?: () => void
+  private beforeFocus: Mode = 'auto'
+  private order: string[]
+  private previous?: string
+  private dispose: (() => void)[] = []
+  private timeout?: number
+  private focusBack?: string
+  private lastWidth = -1
+  private lastHeight = -1
+
+  constructor(
+    readonly host: PanelWorkspace,
+    readonly root: HTMLElement,
+    readonly id: string,
+    readonly name: string,
+  ) {
+    this.order = [...new Set(host.options.order ?? [])]
+    this.doc = root.ownerDocument
+    this.win = this.doc.defaultView!
+    root.classList.add('dx-surface')
+    this.chrome = el(this.doc, 'div', 'dx-chrome')
+    this.toast = el(this.doc, 'div', 'dx-toast')
+    this.toast.setAttribute('role', 'status')
+    this.overlay = el(this.doc, 'div', 'dx-target')
+    this.guide = el(this.doc, 'div', 'dx-guide')
+    this.ghost = el(this.doc, 'div', 'dx-ghost')
+    this.hideMove()
+    root.append(this.chrome, this.toast, this.overlay, this.ghost, this.guide)
+    const focus = (event: Event) => {
+      const panel = (event.target as Element)?.closest<HTMLElement>('.dx-body')?.dataset.panel
+      if (panel && panel !== this.sheet && host.bodies.get(panel)?.parentElement === root)
+        host.select(panel)
+    }
+    let resizeFrame = 0
+    const resize = () => {
+      resizeFrame = 0
+      if (this.lastWidth === root.clientWidth && this.lastHeight === root.clientHeight) return
+      this.abortGesture?.()
+      if (this.lastWidth >= 0) host.moves.cancel()
+      this.render()
+    }
+    const observer = new ResizeObserver(() => {
+      if (!resizeFrame) resizeFrame = this.win.requestAnimationFrame(resize)
+    })
+    observer.observe(root)
+    this.dispose.push(
+      () => {
+        observer.disconnect()
+        this.win.cancelAnimationFrame(resizeFrame)
+      },
+      cleanup(root, 'pointerdown', focus, true),
+      cleanup(root, 'focusin', focus),
+      cleanup(
+        this.doc,
+        'pointerdown',
+        (e) => {
+          if (
+            !this.menu?.contains(e.target as Node) &&
+            !(e.target as Element).closest?.('[data-action=menu]')
+          )
+            this.closeMenu()
+        },
+        true,
+      ),
+      cleanup(this.doc, 'keydown', (e) => {
+        if (
+          id === 'main' &&
+          !root.contains(this.doc.activeElement) &&
+          this.doc.activeElement !== this.doc.body &&
+          !host.moves.moving
+        )
+          return
+        host.key(this, e as KeyboardEvent)
+      }),
+      host.moves.listen(this),
+    )
+  }
+  get labels() {
+    return this.host.labels
+  }
+  get state() {
+    return surface(this.host.store.layout, this.id)
+  }
+  get viewport(): Viewport {
+    const { clientWidth: width, clientHeight: height } = this.root
+    const gap = this.host.options.gap ?? 10
+    const compact =
+      this.mode !== 'auto' || width < (this.host.options.compactWidth ?? 600) || height < 230
+    return { width, height, gap, compact }
+  }
+  ordered() {
+    const local = tabs(this.state)
+    return [
+      ...this.order.filter((t) => local.includes(t)),
+      ...local.filter((t) => !this.order.includes(t)),
+    ]
+  }
+  active() {
+    const focus = this.host.store.layout.focus
+    const ids = this.ordered()
+    return ids.includes(focus)
+      ? focus
+      : this.previous && ids.includes(this.previous)
+        ? this.previous
+        : (this.projection.groups[0]?.active ?? ids[0])
+  }
+  reorder(id: string, target: string, after = false) {
+    const list = this.ordered().filter((t) => t !== id)
+    const i = list.indexOf(target)
+    if (i < 0) return
+    list.splice(i + Number(after), 0, id)
+    this.order = list
+    this.host.options.onOrder?.(list, this.id)
+    this.render()
+  }
+  setMode(mode: Mode) {
+    if (mode === 'focus' && this.mode !== 'focus') this.beforeFocus = this.mode
+    this.mode = mode
+    this.sheet = undefined
+    this.render()
+    this.host.options.onMode?.(mode, this.id)
+  }
+  toggleFocus(id = this.active()) {
+    if (id) this.host.select(id)
+    this.setMode(this.mode === 'focus' ? this.beforeFocus : 'focus')
+    if (id) this.host.focus(id)
+  }
+  showSheet(id?: string) {
+    this.sheet = id
+    this.render()
+    if (id) this.host.bodies.get(id)?.focus({ preventScroll: true })
+  }
+  tab(id: string) {
+    return this.doc.getElementById(this.host.prefix + id + '-tab')
+  }
+  announce(message: string) {
+    this.win.clearTimeout(this.timeout)
+    this.toast.textContent = message
+    this.timeout = this.win.setTimeout(() => {
+      this.toast.textContent = ''
+    }, 2600)
+  }
+  popup(node: HTMLElement, id: string) {
+    this.closeMenu()
+    this.focusBack = id
+    this.menu = node
+    this.root.append(node)
+  }
+  closeMenu(restore = false) {
+    if (!this.menu) return
+    this.menu.remove()
+    this.menu = undefined
+    if (restore && this.focusBack) this.tab(this.focusBack)?.focus()
+  }
+  hideMove() {
+    this.overlay.hidden = true
+    this.ghost.hidden = true
+    this.guide.hidden = true
+    this.root.removeAttribute('data-moving')
+    this.root.querySelectorAll('.dx-source').forEach((t) => t.classList.remove('dx-source'))
+  }
+  focusResize(id: string) {
+    const corner = this.chrome.querySelector<HTMLButtonElement>('.dx-corner[data-for="' + id + '"]')
+    const divider = this.chrome.querySelector<HTMLElement>('.dx-divider[tabindex="0"]')
+    const target = corner ?? divider
+    if (target) {
+      target.focus()
+      this.announce(this.labels.resizeGuide)
+    } else this.host.issue('resizeDisabled', this)
+  }
+  layout(layout: Layout): Projection {
+    const { width: w, height: h, gap } = this.viewport
+    const p = project(layout, this.id, this.viewport, this.host.store.catalog)
+    const first = p.groups[0]
+    if (!p.compact || !first) return p
+    const focused = first.tabs.includes(layout.focus)
+      ? layout.focus
+      : this.previous && first.tabs.includes(this.previous)
+        ? this.previous
+        : first.active
+    first.active = focused
+    if (this.mode === 'focus') return p
+    const bodyHeight = Math.max(0, h - (h < 360 ? 48 : 64))
+    first.rect.h = bodyHeight
+    const other =
+      this.companion && this.companion !== focused && first.tabs.includes(this.companion)
+        ? this.companion
+        : first.tabs.find((t) => t !== focused)
+    const min = (id: string) => this.host.store.catalog[id]?.minWidth ?? 168
+    const minH = (id: string) => this.host.store.catalog[id]?.minHeight ?? 120
+    if (
+      this.mode === 'compare' &&
+      other &&
+      w >= min(focused) + min(other) + gap &&
+      bodyHeight >= Math.max(minH(focused), minH(other))
+    ) {
+      const column = Math.max(min(focused), Math.min(w - gap - min(other), Math.round((w - gap) / 2)))
+      first.rect.w = column
+      p.groups.push({
+        rect: { x: column + gap, y: 0, w: w - gap - column, h: bodyHeight },
+        tabs: [other],
+        active: other,
+        floating: false,
+      })
+    } else if (this.sheet && this.sheet !== focused && first.tabs.includes(this.sheet)) {
+      const top = Math.max(0, Math.floor(bodyHeight * 0.24))
+      p.groups.push({
+        rect: { x: 0, y: top, w, h: bodyHeight - top },
+        tabs: [this.sheet],
+        active: this.sheet,
+        floating: true,
+      })
+    }
+    return p
+  }
+  render() {
+    this.closeMenu()
+    this.abortGesture?.()
+    this.lastWidth = this.root.clientWidth
+    this.lastHeight = this.root.clientHeight
+    const old = this.doc.activeElement
+    const oldId = old?.id
+    const list = this.ordered()
+    const focus = this.host.store.layout.focus
+    if (list.includes(focus) && this.sheet !== focus) this.previous = focus
+    if (!list.includes(this.sheet ?? '')) this.sheet = undefined
+    const p = this.layout(this.host.store.layout)
+    this.projection = p
+    if (!p.compact || p.groups[1]?.active !== this.sheet) this.sheet = undefined
+    this.root.dataset.compact = String(p.compact)
+    this.root.dataset.mode = this.mode
+    this.chrome.replaceChildren()
+    if (!p.groups.length) {
+      this.chrome.append(el(this.doc, 'p', 'dx-empty', this.labels.empty))
+      if (this.host.store.layout.windows.length > 1) {
+        const gather = button(this.doc, this.labels.gather, 'dx-collect', () =>
+          this.host.invoke('gather'),
+        )
+        gather.textContent = this.labels.gather
+        this.chrome.append(gather)
+      }
+    }
+    const visible = new Set(p.groups.map((g) => g.active))
+    for (const id of list) {
+      const b = this.host.bodies.get(id)!
+      if (b.hidden === visible.has(id) || b.dataset.window !== this.id) {
+        b.hidden = !visible.has(id)
+        b.dataset.window = this.id
+        this.host.options.onVisibility?.(id, !b.hidden, this.id)
+      }
+      if (!visible.has(id)) b.setAttribute('aria-label', this.host.view(id).title)
+      else b.removeAttribute('aria-label')
+    }
+    for (const [i, g] of p.groups.entries()) addGroup(this, g, i)
+    for (const divider of p.dividers) addDivider(this, divider)
+    if (p.compact && this.mode !== 'focus' && list.length) addSwitcher(this, list)
+    this.position(p)
+    if (oldId && !old?.isConnected) this.doc.getElementById(oldId)?.focus({ preventScroll: true })
+    for (const selected of this.chrome.querySelectorAll<HTMLElement>('[aria-selected=true]')) {
+      if (
+        selected.parentElement &&
+        selected.parentElement.scrollWidth > selected.parentElement.clientWidth
+      )
+        selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }
+  position(p: Projection) {
+    const chrome = this.chrome.querySelectorAll<HTMLElement>('.dx-group')
+    const dividers = this.chrome.querySelectorAll<HTMLElement>('.dx-divider')
+    p.groups.forEach((g, i) => this.place(g, chrome[i]!, i))
+    p.dividers.forEach((d, i) => rect(dividers[i]!, d.rect))
+  }
+  private place(g: Group, group: HTMLElement, i: number) {
+    const body = this.host.bodies.get(g.active)!
+    const z = g.floating ? 100 + 3 * i : 0
+    group.style.zIndex = String(z)
+    body.style.zIndex = String(z + 1)
+    rect(group, g.rect)
+    const header = group.firstElementChild as HTMLElement
+    const bar = Math.min(header.offsetHeight, g.rect.h)
+    const { x, y, w, h } = g.rect
+    rect(body, { x: x + 1, y: y + bar + 1, w: Math.max(0, w - 2), h: Math.max(0, h - bar - 2) })
+    const corner = this.chrome.querySelector<HTMLElement>('.dx-corner[data-for="' + g.active + '"]')
+    if (corner) {
+      corner.style.zIndex = String(z + 2)
+      rect(corner, { x: x + w - 24, y: y + h - 24, w: 24, h: 24 })
+    }
+  }
+  destroy() {
+    this.abortGesture?.()
+    this.closeMenu()
+    for (const fn of this.dispose.splice(0)) fn()
+    this.win.clearTimeout(this.timeout)
+    this.chrome.remove()
+    this.overlay.remove()
+    this.toast.remove()
+    this.ghost.remove()
+    this.guide.remove()
+    this.root.classList.remove('dx-surface')
+    for (const k of ['mode', 'compact', 'dexTheme']) delete this.root.dataset[k]
+  }
+}

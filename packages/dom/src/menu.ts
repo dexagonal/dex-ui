@@ -1,0 +1,263 @@
+import { owner, type Zone } from '@dexagonal/panels'
+import { button, el, symbol } from './elements.js'
+import { actions, binding, defaults, display, validateBinding, type Action } from './shortcuts.js'
+import { destinations } from './move.js'
+import type { Surface } from './surface.js'
+
+export function dialog(s: Surface, title: string) {
+  const { doc, labels } = s
+  s.closeMenu()
+  const node = el(doc, 'dialog', 'dx-dialog')
+  node.setAttribute('aria-label', title)
+  const top = el(doc, 'header', 'dx-dialog-top')
+  top.append(
+    el(doc, 'strong', '', title),
+    symbol(doc, 'dismiss', labels.dismiss, () => node.close()),
+  )
+  node.append(top)
+  s.root.append(node)
+  node.addEventListener('close', () => node.remove(), { once: true })
+  node.addEventListener('click', (e) => {
+    if (e.target !== node) return
+    const r = node.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      node.close()
+  })
+  return node
+}
+
+export function openMenu(s: Surface, id: string) {
+  const { doc, host, labels } = s
+  const p = host.store.catalog[id]!,
+    current = owner(host.store.layout, id)
+  const menu = el(doc, 'div', 'dx-menu')
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', labels.menu)
+  const row = (text: string, fn: () => void, key?: Action) => {
+    const b = button(doc, text, 'dx-row', () => {
+      s.closeMenu()
+      fn()
+    })
+    b.setAttribute('role', 'menuitem')
+    b.append(el(doc, 'span', '', text))
+    if (key && host.keys[key]) b.append(el(doc, 'kbd', '', display(host.keys[key])))
+    menu.append(b)
+    return b
+  }
+  const title = host.view(id).title
+  menu.append(el(doc, 'strong', 'dx-menu-title', title))
+  if (p.move !== false) {
+    row(labels.move + '…', () => openDestination(s, id), 'move')
+    if (!s.projection.compact && (p.float !== false || current.floats.some((f) => f.id === id)))
+      row(
+        current.floats.some((f) => f.id === id) ? labels.dock : labels.float,
+        () => host.invoke('floating', id),
+        'floating',
+      )
+    if (host.supportsWindows && p.transfer !== false) {
+      row(labels.extract, () => host.invoke('extract', id), 'extract')
+      for (const w of host.windows.values()) {
+        if (w.id === s.id) continue
+        row(labels.transfer + ' · ' + w.name, () => {
+          if (host.run({ type: 'place', id, window: w.id, zone: 'stack' })) host.focus()
+        })
+      }
+    }
+    if (s.projection.compact) {
+      const ids = s.ordered(),
+        at = ids.indexOf(id)
+      if (at > 0)
+        row(labels.before + ' ' + host.view(ids[at - 1]!).title, () => s.reorder(id, ids[at - 1]!))
+      if (at + 1 < ids.length)
+        row(labels.after + ' ' + host.view(ids[at + 1]!).title, () => s.reorder(id, ids[at + 1]!, true))
+    }
+  }
+  if (host.windows.size > 1) row(labels.gather, () => host.invoke('gather', id), 'gather')
+  menu.append(el(doc, 'hr', ''))
+  row(s.mode === 'focus' ? labels.restore : labels.maximize, () => s.toggleFocus(id))
+  if (s.mode !== 'auto') row(labels.auto, () => s.setMode('auto'))
+  if (!s.projection.compact || s.mode === 'compare')
+    row(labels.single, () => {
+      host.select(id)
+      s.setMode('single')
+    })
+  if (s.ordered().length > 1 && s.root.clientWidth >= 336)
+    row(labels.compare + '…', () => chooseCompanion(s, id, true))
+  if (host.options.onConfigure) row(labels.configure + '…', () => host.options.onConfigure?.(id))
+  row(labels.keys, () => openKeys(s), 'keys')
+  s.popup(menu, id)
+  const anchor = s.tab(id)?.closest('.dx-header')?.querySelector('[data-action=menu]') ?? s.tab(id)
+  const r = anchor?.getBoundingClientRect() ?? s.root.getBoundingClientRect()
+  const bounds = s.root.getBoundingClientRect()
+  menu.style.left =
+    Math.max(
+      2,
+      Math.min(bounds.width - menu.offsetWidth - 2, r.right - bounds.left - menu.offsetWidth),
+    ) + 'px'
+  menu.style.top =
+    Math.max(2, Math.min(bounds.height - menu.offsetHeight - 2, r.bottom - bounds.top + 4)) + 'px'
+  const items = [...menu.querySelectorAll('button')]
+  items[0]?.focus({ preventScroll: true })
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      s.closeMenu(true)
+      return
+    }
+    const index = items.indexOf(doc.activeElement as HTMLButtonElement)
+    const next = (
+      { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: items.length - 1 } as Record<
+        string,
+        number
+      >
+    )[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    items[(next + items.length) % items.length]?.focus()
+  })
+}
+
+export function chooseCompanion(s: Surface, id: string, compare = false) {
+  const { doc, host, labels } = s
+  const node = dialog(s, compare ? labels.compare : labels.sheet)
+  for (const other of s.ordered()) {
+    if (other === id) continue
+    const title = host.view(other).title
+    const b = button(doc, title, 'dx-row', () => {
+      node.close()
+      host.select(id)
+      if (compare) {
+        s.companion = other
+        s.setMode('compare')
+      } else s.showSheet(other)
+    })
+    b.textContent = title
+    if (compare)
+      b.disabled =
+        (host.store.catalog[id]?.minWidth ?? 168) +
+          (host.store.catalog[other]?.minWidth ?? 168) +
+          s.viewport.gap >
+        s.viewport.width
+    node.append(b)
+  }
+  node.showModal()
+}
+
+export function openDestination(s: Surface, id: string) {
+  const { doc, host, labels } = s
+  const node = dialog(s, labels.move + ' · ' + host.view(id).title)
+  const list = destinations(host, id)
+  const revision = host.store.revision
+  const select = el(doc, 'select', 'dx-select')
+  select.setAttribute('aria-label', labels.targetLabel)
+  for (const [i, t] of list.entries()) {
+    const opt = el(
+      doc,
+      'option',
+      '',
+      t.s.name + ' · ' + (t.target ? host.view(t.target).title : labels.whole),
+    )
+    opt.value = String(i)
+    select.append(opt)
+  }
+  const choices = el(doc, 'div', 'dx-zones')
+  const zones: Zone[] = ['top', 'left', 'stack', 'right', 'bottom', 'before', 'after']
+  const redraw = () => {
+    choices.replaceChildren()
+    const dest = list[select.selectedIndex]
+    if (!dest) return
+    for (const zone of zones) {
+      if (!dest.target && (zone === 'before' || zone === 'after')) continue
+      const b = button(doc, labels[zone], 'dx-row', () => {
+        node.close()
+        if (host.run({ type: 'place', id, window: dest.s.id, target: dest.target, zone }, revision))
+          host.focus()
+      })
+      b.textContent = labels[zone]
+      b.dataset.zone = zone
+      choices.append(b)
+    }
+  }
+  select.addEventListener('change', redraw)
+  if (list.length) node.append(el(doc, 'span', 'dx-hint', labels.targetLabel), select, choices)
+  else node.append(el(doc, 'span', 'dx-hint', labels.unavailable))
+  redraw()
+  if (host.supportsWindows && host.store.catalog[id]?.transfer !== false) {
+    const b = button(doc, labels.extract, 'dx-row dx-highlight', () => {
+      node.close()
+      host.invoke('extract', id)
+    })
+    b.textContent = labels.extract
+    node.append(b)
+  }
+  node.showModal()
+}
+
+export function openKeys(s: Surface) {
+  const { host, doc, labels } = s
+  const node = dialog(s, labels.keys)
+  let capture: Action | undefined
+  const hint = el(doc, 'p', 'dx-hint', labels.bindingHint)
+  const feedback = el(doc, 'div', 'dx-warning')
+  feedback.setAttribute('role', 'status')
+  const rows = el(doc, 'div', 'dx-bindings')
+  const redraw = () => {
+    rows.replaceChildren()
+    for (const action of actions) {
+      const row = el(doc, 'div', 'dx-binding')
+      const text = labels[action]
+      const b = button(doc, text, 'dx-key', () => {
+        capture = capture === action ? undefined : action
+        feedback.textContent = ''
+        redraw()
+        rows.querySelector<HTMLButtonElement>('[data-key="' + action + '"]')?.focus()
+      })
+      b.textContent = capture === action ? labels.record : display(host.keys[action]) || labels.unbound
+      b.dataset.key = action
+      b.setAttribute('aria-pressed', String(capture === action))
+      const clear = symbol(doc, 'dismiss', labels.clear + ' · ' + text, () => set(action, ''))
+      row.append(el(doc, 'span', '', text), b, clear)
+      rows.append(row)
+    }
+  }
+  const set = (action: Action, value: string) => {
+    const error = validateBinding(host.keys, action, value)
+    if (error) {
+      feedback.textContent = labels[error]
+      return
+    }
+    host.setKeymap({ ...host.keys, [action]: value })
+    capture = undefined
+    feedback.textContent = ''
+    redraw()
+    rows.querySelector<HTMLButtonElement>('[data-key="' + action + '"]')?.focus()
+  }
+  node.addEventListener('keydown', (e) => {
+    if (!capture || e.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key === 'Escape') {
+      capture = undefined
+      feedback.textContent = ''
+      redraw()
+      return
+    }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      set(capture, '')
+      return
+    }
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return
+    const value = binding(e)
+    if (!value) feedback.textContent = labels.modifier
+    else set(capture, value)
+  })
+  const reset = button(doc, labels.reset, 'dx-row dx-highlight', () => {
+    host.setKeymap(defaults)
+    capture = undefined
+    feedback.textContent = ''
+    redraw()
+  })
+  reset.textContent = labels.reset
+  node.append(hint, rows, feedback, reset)
+  redraw()
+  node.showModal()
+}

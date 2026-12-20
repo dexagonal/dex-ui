@@ -1,0 +1,61 @@
+import { test, expect, panel, btn, menu, option, state } from './fixtures.mjs'
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+const item = (p, id) => p.locator('.dx-nav-tab[data-tab="' + id + '"]')
+
+test('a phone uses one panel with a companion sheet, editable input and non-destructive reflow', async ({
+  lab: p,
+}) => {
+  await expect(p.locator('.dx-group')).toHaveCount(1)
+  await expect(p.locator('.dx-nav-tab')).toHaveCount(5)
+  await item(p, 'library').tap()
+  await p.getByText('Deep current').tap()
+  await item(p, 'scope').tap()
+  await expect(p.locator('h1')).toHaveText('Deep current')
+  await btn(p, 'Open a second panel').tap()
+  await btn(p, 'Controls').tap()
+  await expect(panel(p, 'controls')).toBeVisible()
+  await expect(panel(p, 'scope')).toBeVisible()
+  await p.locator('[aria-label=Frequency]').press('ArrowRight')
+  await expect(p.locator('.lab-pitch')).toHaveText('145 Hz')
+  await p.locator('.dx-header [data-action=dismiss]').tap()
+  await item(p, 'notes').tap()
+  await p.locator('textarea').fill('keep this edit')
+  const original = await state(p)
+  await p.setViewportSize({ width: 1060, height: 768 })
+  await expect(p.locator('.dx-group')).toHaveCount(4)
+  await expect(p.locator('textarea')).toHaveValue('keep this edit')
+  expect(await state(p)).toEqual(original)
+  await menu(p, 'notes')
+  await option(p, 'Compare panels…').tap()
+  await btn(p, 'Scope').tap()
+  await expect(p.locator('.dx-group')).toHaveCount(2)
+  await p.setViewportSize({ width: 346, height: 668 })
+  await expect(p.locator('.dx-group')).toHaveCount(1)
+  await expect(p.locator('textarea')).toHaveValue('keep this edit')
+})
+
+test('touch reorders the phone switcher independently from the wide document', async ({
+  lab: p,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'CDP touch gesture')
+  const session = await p.context().newCDPSession(p)
+  const a = await item(p, 'scope').boundingBox(),
+    b = await item(p, 'notes').boundingBox()
+  const send = (type, x) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y: a.y + a.height / 2, id: 1 }],
+    })
+  const start = a.x + a.width / 2,
+    end = b.x + b.width * 0.75
+  await send('touchStart', start)
+  for (let i = 1; i <= 9; i++) await send('touchMove', start + ((end - start) * i) / 9)
+  await expect(p.locator('.dx-target')).toHaveAttribute('data-line', 'true')
+  await send('touchEnd', end)
+  await expect(p.locator('.dx-nav-tab').nth(3)).toHaveText('Scope')
+  await p.reload()
+  await expect(p.locator('.dx-nav-tab').nth(3)).toHaveText('Scope')
+  await p.setViewportSize({ width: 1024, height: 740 })
+  await expect(p.locator('.dx-tab').nth(1)).toHaveText('Scope')
+})

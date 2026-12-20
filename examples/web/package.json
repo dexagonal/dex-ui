@@ -1,0 +1,17 @@
+{
+  "name": "@dexagonal/showcase",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build --base ./"
+  },
+  "dependencies": {
+    "@dexagonal/panels": "0.1.0",
+    "@dexagonal/panels-dom": "0.1.0",
+    "@dexagonal/panels-react": "0.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -1,0 +1,118 @@
+import { test, expect, tab, panel, group, btn, menu, option, state, child } from './fixtures.mjs'
+
+async function cross(a, id, b, to, x, y) {
+  const session = await a.context().newCDPSession(a),
+    remote = await b.context().newCDPSession(b)
+  await session.send('Input.setInterceptDrags', { enabled: true })
+  await a.bringToFront()
+  const source = await tab(a, id).boundingBox(),
+    target = await panel(b, to).boundingBox()
+  const payload = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('Browser did not start dragging')), 2600)
+    session.once('Input.dragIntercepted', (e) => {
+      clearTimeout(timer)
+      resolve(e.data)
+    })
+  })
+  const mouse = (type, x, y) =>
+    session.send('Input.dispatchMouseEvent', {
+      type,
+      x: source.x + x,
+      y: source.y + y,
+      button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: 1,
+    })
+  await mouse('mouseMoved', 10, 12)
+  await mouse('mousePressed', 10, 12)
+  await mouse('mouseMoved', 27, 28)
+  await mouse('mouseMoved', 42, 51)
+  const data = await payload
+  expect(data.items).toHaveLength(1)
+  expect(data.items[0].mimeType).toBe('application/x-dex-panel')
+  expect(data.items[0].data).not.toContain('unsent note')
+  for (const type of ['dragEnter', 'dragOver', 'drop']) {
+    if (type === 'drop') await expect(b.locator('.dx-target')).toBeVisible()
+    await remote.send('Input.dispatchDragEvent', {
+      type,
+      x: target.x + x * target.width,
+      y: target.y + y * target.height,
+      data,
+    })
+  }
+  if (!a.isClosed()) await a.mouse.up().catch(() => {})
+  if (!a.isClosed()) await session.detach()
+  if (!b.isClosed()) await remote.detach()
+}
+test('real pop-outs share state, combine, move by menu and recover a draft when closed', async ({
+  lab: p,
+}) => {
+  await tab(p, 'notes').click()
+  await p.locator('textarea').fill('unsent note')
+  const a = await child(p, 'notes')
+  await expect(a.locator('textarea')).toHaveValue('unsent note')
+  await a.locator('textarea').fill('unsent note, edited in pop-out')
+  const b = await child(p, 'scope')
+  await p.getByText('Glass bell').click()
+  await expect(b.locator('h1')).toHaveText('Glass bell')
+  await menu(a, 'notes')
+  // Firefox can finish closing the emptied source before click() acknowledges the event.
+  await option(a, 'Move to window · Window 3')
+    .click()
+    .catch((error) => {
+      if (!a.isClosed()) throw error
+    })
+  await expect.poll(() => a.isClosed()).toBe(true)
+  await expect(b.locator('textarea')).toHaveValue('unsent note, edited in pop-out')
+  await expect(group(b, 'notes').locator('.dx-tab')).toHaveCount(2)
+  await btn(p, 'Switch theme').click()
+  await expect(b.locator('.dx-surface')).toHaveAttribute('data-dex-theme', 'dark')
+  await b.close()
+  await expect(p.locator('.dx-tab')).toHaveCount(5)
+  await expect(p.locator('textarea')).toHaveValue('unsent note, edited in pop-out')
+  expect((await state(p)).windows).toHaveLength(1)
+})
+test('native drag from main to a second window, between two pop-outs, then back', async ({
+  lab: p,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'CDP exposes the native drag payload in Chromium')
+  await tab(p, 'notes').click()
+  await p.locator('textarea').fill('unsent note')
+  const a = await child(p, 'scope'),
+    b = await child(p, 'controls')
+  await cross(p, 'notes', a, 'scope', 0.43, 0.88)
+  await expect(a.locator('.dx-group')).toHaveCount(2)
+  await expect(a.locator('textarea')).toHaveValue('unsent note')
+  await cross(a, 'notes', b, 'controls', 0.5, 0.5)
+  await expect(group(b, 'notes').locator('.dx-tab')).toHaveCount(2)
+  await cross(b, 'notes', p, 'library', 0.5, 0.5)
+  await expect(p.locator('textarea')).toHaveValue('unsent note')
+  await btn(p, 'Gather windows').click()
+  await expect.poll(() => a.isClosed() && b.isClosed()).toBe(true)
+  await expect(p.locator('.dx-tab')).toHaveCount(5)
+})
+test('history creates a window only when allowed, and a refresh reclaims every panel', async ({
+  lab: p,
+}) => {
+  const w = await child(p, 'scope')
+  await btn(p, 'Undo layout').click()
+  await expect.poll(() => w.isClosed()).toBe(true)
+  await p.evaluate(() => {
+    window.realOpen = window.open
+    window.open = () => null
+  })
+  await btn(p, 'Redo layout').click()
+  await expect(p.locator('.dx-toast')).toContainText('blocked')
+  await expect(panel(p, 'scope')).toBeVisible()
+  await p.evaluate(() => {
+    window.open = window.realOpen
+  })
+  const popup = p.waitForEvent('popup')
+  await btn(p, 'Redo layout').click()
+  const childWindow = await popup
+  await expect(panel(childWindow, 'scope')).toBeVisible()
+  await p.reload()
+  await expect(p.locator('.dx-tab')).toHaveCount(5)
+  await expect.poll(() => childWindow.isClosed()).toBe(true)
+})

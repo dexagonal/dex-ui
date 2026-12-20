@@ -1,0 +1,97 @@
+import { apply } from './command.js'
+import { check, type Catalog, type Command, type Layout } from './model.js'
+import { validate } from './validate.js'
+
+function freeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const entry of Object.values(value)) freeze(entry)
+  }
+  return value
+}
+export interface Change {
+  layout: Layout
+  revision: number
+  reason: Command['type'] | 'undo' | 'redo' | 'policy'
+}
+export type Listener = (event: Change) => void
+
+/** The UI uses a single writer. Pass the drag-start revision to reject a stale placement. */
+export class PanelStore {
+  private undoStack: Layout[] = []
+  private redoStack: Layout[] = []
+  private listeners = new Set<Listener>()
+  private state: Layout
+  private rules: Catalog
+  private serial = 0
+
+  constructor(
+    initial: Layout,
+    policies: Catalog,
+    private readonly capacity = 32,
+  ) {
+    validate(initial, policies)
+    this.state = freeze(structuredClone(initial))
+    this.rules = freeze(structuredClone(policies))
+  }
+  get layout() {
+    return this.state
+  }
+  get catalog() {
+    return this.rules
+  }
+  get revision() {
+    return this.serial
+  }
+  get canUndo() {
+    return this.undoStack.length > 0
+  }
+  get canRedo() {
+    return this.redoStack.length > 0
+  }
+  subscribe(fn: Listener) {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+  preview(cmd: Command, expected = this.revision) {
+    check(expected === this.serial, 'stale')
+    return apply(this.state, cmd, this.rules)
+  }
+  dispatch(cmd: Command, expected = this.revision) {
+    const next = this.preview(cmd, expected)
+    if (cmd.type === 'recover') {
+      this.undoStack = []
+      this.redoStack = []
+    } else if (cmd.type !== 'focus') {
+      this.undoStack.push(this.state)
+      if (this.undoStack.length > this.capacity) this.undoStack.shift()
+      this.redoStack = []
+    }
+    this.notify(next, cmd.type)
+  }
+  configure(policy: Catalog) {
+    validate(this.state, policy)
+    this.rules = freeze(structuredClone(policy))
+    this.undoStack = []
+    this.redoStack = []
+    this.notify(this.state, 'policy')
+  }
+  peek(direction: 'undo' | 'redo') {
+    return (direction === 'undo' ? this.undoStack : this.redoStack).at(-1)
+  }
+  history(direction: 'undo' | 'redo') {
+    const [from, to] =
+      direction === 'undo' ? [this.undoStack, this.redoStack] : [this.redoStack, this.undoStack]
+    const next = from.pop()
+    if (!next) return
+    to.push(this.state)
+    this.notify(next, direction)
+  }
+  private notify(layout: Layout, reason: Change['reason']) {
+    this.state = freeze(layout)
+    const change = { layout, revision: ++this.serial, reason }
+    for (const fn of this.listeners) fn(change)
+  }
+}

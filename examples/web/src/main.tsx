@@ -1,0 +1,167 @@
+import { createRoot } from 'react-dom/client'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import type { PanelStore } from '@dexagonal/panels'
+import { type PanelWorkspace } from '@dexagonal/panels-dom'
+import { Panels, type ReactOptions } from '@dexagonal/panels-react'
+import { Brand, Icon, views, type IconName } from './icons.js'
+import { Permissions, type Configure } from './permissions.js'
+import { useSignal } from './panels.js'
+import { createStore, templates, identify, names, bindings, order, type Template } from './workspace.js'
+import { text } from './strings.js'
+import { load, save } from './storage.js'
+import '@dexagonal/panels-dom/style.css'
+import './style.css'
+
+interface HeaderProps {
+  store: PanelStore
+  host: RefObject<PanelWorkspace | null>
+  settings: RefObject<Configure | null>
+  dark: boolean
+  toggle: () => void
+}
+function Header({ store, host, settings, dark, toggle }: HeaderProps) {
+  const [show, setShow] = useState(false)
+  const tools = useRef<HTMLDivElement>(null)
+  const current = identify(store.layout)
+  const apply = (name: Template) => {
+    if (host.current?.run({ type: 'restore', layout: templates[name] })) {
+      host.current.setMode('auto')
+      host.current.focus()
+    }
+  }
+  useEffect(() => {
+    if (!show) return
+    const close = (e: Event) => {
+      if (!tools.current?.contains(e.target as Node)) setShow(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShow(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [show])
+  const action = (icon: IconName, label: string, fn: () => void, disabled = false) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        setShow(false)
+        fn()
+      }}
+      disabled={disabled}
+    >
+      <Icon name={icon} />
+      <span>{label}</span>
+    </button>
+  )
+  return (
+    <header className="lab-top">
+      <Brand />
+      <div className="lab-templates" role="group" aria-label={text.layout}>
+        {names.map((name) => (
+          <button
+            type="button"
+            key={name}
+            onClick={() => apply(name)}
+            aria-pressed={name === current}
+            title={text[name]}
+            aria-label={text[name]}
+          >
+            <Icon name={name} size={16} />
+            <span>{text[name]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="lab-tools" ref={tools}>
+        <button
+          type="button"
+          className="lab-more"
+          aria-label={text.more}
+          aria-expanded={show}
+          onClick={() => setShow(!show)}
+        >
+          <Icon name="more" size={22} />
+        </button>
+        <div className="lab-actions" data-open={show}>
+          {action('undo', text.undo, () => host.current?.history('undo'), !store.canUndo)}
+          {action('redo', text.redo, () => host.current?.history('redo'), !store.canRedo)}
+          {action('reset', text.resetLayout, () => apply('studio'))}
+          {store.layout.windows.length > 1 &&
+            action('gather', text.gather, () => host.current?.invoke('gather'))}
+          <i />
+          {action('security', text.policies, () => settings.current?.open(store.layout.focus))}
+          {action('keyboard', text.keys, () => host.current?.showShortcuts())}
+          {action(dark ? 'sun' : 'moon', text.switchTheme, toggle)}
+        </div>
+      </div>
+    </header>
+  )
+}
+
+const store = createStore()
+function App() {
+  const host = useRef<PanelWorkspace>(null)
+  const settings = useRef<Configure>(null)
+  const [dark, setDark] = useState(
+    () => load('dark', window.matchMedia('(prefers-color-scheme: dark)').matches) === true,
+  )
+  const options = useMemo<ReactOptions>(
+    () => ({
+      panels: views,
+      title: text.title + ' · ' + text.lab,
+      order: order(),
+      keymap: bindings(),
+      onKeymap: (keys) => save('keys', keys),
+      onOrder: (ids, window) => {
+        if (window === 'main') save('order', ids)
+      },
+      onConfigure: (id) => settings.current?.open(id),
+      gap: 12,
+    }),
+    [],
+  )
+  useSyncExternalStore(
+    useMemo(() => store.subscribe.bind(store), []),
+    () => store.revision,
+  )
+  useEffect(() => {
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+    host.current?.setTheme(dark ? 'dark' : 'light')
+    save('dark', dark)
+  }, [dark])
+  const render = useSignal()
+  const count = store.layout.windows.length
+  return (
+    <>
+      <Header {...{ store, host, settings, dark, toggle: () => setDark((v) => !v) }} />
+      <main>
+        <Panels ref={host} store={store} options={options}>
+          {render}
+        </Panels>
+      </main>
+      <footer className="lab-bottom">
+        <span>
+          <Icon name="move" size={15} />
+          {text.changes}
+        </span>
+        <span>
+          <Icon name="windows" size={15} />
+          {Object.keys(views).length +
+            ' ' +
+            text.panels +
+            ' · ' +
+            count +
+            ' ' +
+            (count === 1 ? text.window : text.windows)}
+        </span>
+      </footer>
+      <Permissions ref={settings} store={store} />
+    </>
+  )
+}
+createRoot(document.getElementById('lab')!).render(<App />)

@@ -1,0 +1,145 @@
+import type { Divider, Group } from '@dexagonal/panels'
+import { button, el, symbol } from './elements.js'
+import { splitter, floatControl } from './gesture.js'
+import type { Surface } from './surface.js'
+import { openMenu, chooseCompanion } from './menu.js'
+
+function tab(s: Surface, id: string, active: boolean, bottom: boolean) {
+  const { doc, host } = s,
+    view = host.view(id)
+  const b = button(doc, view.title, bottom ? 'dx-nav-tab' : 'dx-tab', () => {
+    if (s.sheet) s.showSheet()
+    if (bottom && s.mode === 'compare' && s.companion === id) s.companion = s.active()
+    host.select(id, true)
+  })
+  b.setAttribute('role', 'tab')
+  b.setAttribute('aria-selected', String(active))
+  b.tabIndex = active ? 0 : -1
+  b.dataset.tab = id
+  b.id = host.prefix + id + (bottom ? '-nav' : '-tab')
+  b.setAttribute('aria-controls', host.prefix + id)
+  const icon = view.icon?.(doc)
+  if (icon) b.append(icon)
+  b.append(el(doc, 'span', 'dx-title', view.title))
+  b.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    openMenu(s, id)
+  })
+  b.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault()
+      openMenu(s, id)
+      return
+    }
+    const list = [...b.parentElement!.querySelectorAll<HTMLButtonElement>('[role=tab]')]
+    const at = list.indexOf(b)
+    const index = (
+      { Home: 0, End: list.length - 1, ArrowRight: at + 1, ArrowLeft: at - 1 } as Record<string, number>
+    )[e.key]
+    if (index === undefined) return
+    e.preventDefault()
+    const next = list[(index + list.length) % list.length]!
+    next.click()
+    doc.getElementById(next.id)?.focus()
+  })
+  const policy = host.store.catalog[id]!
+  if (policy.move !== false && policy.drag !== false) host.moves.enable(b, s, id, bottom)
+  return b
+}
+
+export function addGroup(s: Surface, g: Group, index: number) {
+  const { doc, host, labels } = s,
+    id = g.active
+  const policy = host.store.catalog[id]!
+  const group = el(doc, 'div', 'dx-group')
+  group.dataset.group = id
+  group.dataset.floating = String(g.floating)
+  group.dataset.active = String(host.store.layout.focus === id)
+  const header = el(doc, 'div', 'dx-header')
+  const list = el(doc, 'div', 'dx-tabs')
+  list.setAttribute('role', 'tablist')
+  list.setAttribute('aria-label', host.view(id).title)
+  const sheet = g.floating && s.projection.compact
+  const grip = symbol(doc, 'grip', labels.drag, () => host.showMove(id))
+  grip.classList.add('dx-grip')
+  grip.id = host.prefix + id + '-grip'
+  if (policy.move !== false && policy.drag !== false && !sheet) {
+    if (g.floating) floatControl(s, grip, id, g.rect, false)
+    else host.moves.enable(grip, s, id, false, true)
+    header.append(grip)
+  }
+  for (const t of s.projection.compact ? [id] : g.tabs) list.append(tab(s, t, t === id, false))
+  header.append(list)
+  if (sheet) header.append(symbol(doc, 'dismiss', labels.dismiss, () => s.showSheet()))
+  else {
+    const tools = el(doc, 'div', 'dx-tools')
+    if (
+      s.projection.compact &&
+      s.mode !== 'focus' &&
+      s.projection.groups.length === 1 &&
+      s.ordered().length > 1
+    )
+      tools.append(symbol(doc, 'sheet', labels.sheet, () => chooseCompanion(s, id)))
+    if (
+      !s.projection.compact &&
+      policy.move !== false &&
+      policy.transfer !== false &&
+      host.supportsWindows
+    )
+      tools.append(symbol(doc, 'extract', labels.extract, () => host.invoke('extract', id)))
+    const restore = s.mode === 'focus'
+    if (!s.projection.compact || restore)
+      tools.append(
+        symbol(doc, restore ? 'restore' : 'maximize', restore ? labels.restore : labels.maximize, () =>
+          s.toggleFocus(id),
+        ),
+      )
+    const menu = symbol(doc, 'menu', labels.menu + ' · ' + host.view(id).title, () =>
+      s.menu ? s.closeMenu() : openMenu(s, id),
+    )
+    menu.setAttribute('aria-haspopup', 'menu')
+    tools.append(menu)
+    header.append(tools)
+  }
+  group.append(header)
+  if (g.floating && !sheet && policy.resize !== false) {
+    const b = button(doc, labels.size + ' ' + host.view(id).title, 'dx-corner', () => {})
+    b.id = host.prefix + id + '-corner'
+    b.dataset.for = id
+    floatControl(s, b, id, g.rect, true)
+    s.chrome.append(b)
+  }
+  if (sheet && index > 0) {
+    const dim = button(doc, labels.dismiss, 'dx-scrim', () => s.showSheet())
+    s.chrome.append(dim)
+  }
+  s.chrome.append(group)
+}
+
+export function addDivider(s: Surface, d: Divider) {
+  const b = el(s.doc, 'div', 'dx-divider')
+  b.dataset.axis = d.axis
+  b.dataset.path = d.path
+  b.tabIndex = d.enabled ? 0 : -1
+  b.id = s.host.prefix + s.id + '-separator-' + d.path
+  const percent = (n: number) => String(Math.round((n / d.span) * 100))
+  b.setAttribute('role', 'separator')
+  b.setAttribute('aria-orientation', d.axis === 'x' ? 'vertical' : 'horizontal')
+  b.setAttribute('aria-label', s.labels.resize)
+  b.setAttribute('aria-valuemin', percent(d.low))
+  b.setAttribute('aria-valuemax', percent(d.high))
+  b.setAttribute('aria-valuenow', percent(d.offset))
+  b.setAttribute('aria-disabled', String(!d.enabled))
+  b.title = d.enabled ? s.labels.resizeGuide : s.labels.resizeDisabled
+  if (d.enabled) splitter(s, b, d)
+  s.chrome.append(b)
+}
+
+export function addSwitcher(s: Surface, ids: string[]) {
+  const nav = el(s.doc, 'div', 'dx-switcher')
+  nav.setAttribute('role', 'tablist')
+  nav.setAttribute('aria-label', s.name)
+  for (const id of ids) nav.append(tab(s, id, id === s.active(), true))
+  s.chrome.append(nav)
+}

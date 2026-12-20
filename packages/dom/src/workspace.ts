@@ -1,0 +1,306 @@
+import { PanelError, PanelStore, owner, tabs, type Command, type Layout } from '@dexagonal/panels'
+import { cleanup, el, uuid } from './elements.js'
+import { english, type Issue, type Labels, type Mode, type PanelOptions, type Theme } from './options.js'
+import { actions, binding, keymap, type Keymap, type Action } from './shortcuts.js'
+import { Surface } from './surface.js'
+import { MoveSession } from './move.js'
+import { openKeys, openMenu, openDestination } from './menu.js'
+
+/** One coordinator per application workspace. Use run for operations that can open a host window. */
+export class PanelWorkspace {
+  readonly windows = new Map<string, Surface>()
+  readonly bodies = new Map<string, HTMLElement>()
+  readonly labels: Labels
+  readonly moves = new MoveSession(this)
+  readonly prefix = 'dx-' + uuid() + '-'
+  private cleanups: (() => void)[] = []
+  private shortcuts: Keymap
+  private theme: Theme
+  private closing = false
+  private serial = 0
+  private interval?: number
+
+  constructor(
+    readonly root: HTMLElement,
+    readonly store: PanelStore,
+    readonly options: PanelOptions,
+  ) {
+    this.labels = { ...english, ...options.labels }
+    this.shortcuts = keymap(options.keymap)
+    this.theme = options.theme ?? 'auto'
+    if ((options.gap ?? 10) < 1 || !Number.isFinite(options.gap ?? 10)) throw new RangeError('gap')
+    for (const id of Object.keys(store.catalog))
+      if (!Object.hasOwn(options.panels, id)) throw new PanelError('missing')
+    for (const w of store.layout.windows.slice(1)) store.dispatch({ type: 'recover', window: w.id })
+    try {
+      for (const id of Object.keys(store.catalog)) {
+        const body = el(root.ownerDocument, 'section', 'dx-body')
+        body.id = this.prefix + id
+        body.dataset.panel = id
+        body.setAttribute('role', 'tabpanel')
+        body.setAttribute('aria-labelledby', body.id + '-tab')
+        body.tabIndex = 0
+        body.hidden = true
+        this.bodies.set(id, body)
+        const release = this.view(id).mount(body)
+        if (release) this.cleanups.push(release)
+      }
+      this.attach(root, 'main', this.labels.main)
+      this.cleanups.push(
+        store.subscribe(() => this.sync()),
+        cleanup(this.main.win, 'pagehide', () => this.closeChildren()),
+      )
+      this.sync()
+    } catch (error) {
+      this.destroy()
+      throw error
+    }
+  }
+  get main() {
+    return this.windows.get('main')!
+  }
+  get keys() {
+    return { ...this.shortcuts }
+  }
+  get supportsWindows() {
+    return this.options.allowWindows !== false
+  }
+  view(id: string) {
+    return this.options.panels[id]!
+  }
+  getSurface(id: string) {
+    return this.windows.get(owner(this.store.layout, id).id)!
+  }
+  setTheme(next: Theme) {
+    this.theme = next
+    for (const w of this.windows.values()) w.root.dataset.dexTheme = next
+  }
+  setKeymap(input: Partial<Keymap>) {
+    this.shortcuts = keymap(input)
+    this.options.onKeymap?.(this.keys)
+  }
+  setMode(mode: Mode, window = 'main') {
+    this.windows.get(window)?.setMode(mode)
+  }
+  showShortcuts(window = 'main') {
+    openKeys(this.windows.get(window) ?? this.main)
+  }
+  showMenu(id = this.store.layout.focus) {
+    openMenu(this.getSurface(id), id)
+  }
+  showMove(id = this.store.layout.focus) {
+    openDestination(this.getSurface(id), id)
+  }
+  issue(code: Issue, window?: Surface) {
+    this.options.onIssue?.(code)
+    ;(window ?? this.main)?.announce(this.labels[code])
+  }
+  run(command: Command, revision = this.store.revision) {
+    const next = () => this.store.preview(command, revision)
+    return this.transaction(next, () => this.store.dispatch(command, revision))
+  }
+  history(direction: 'undo' | 'redo') {
+    return this.transaction(
+      () => this.store.peek(direction),
+      () => this.store.history(direction),
+    )
+  }
+  private transaction(preview: () => Layout | undefined, commit: () => void) {
+    const opened: Surface[] = []
+    try {
+      const next = preview()
+      if (!next) return false
+      for (const w of next.windows) {
+        if (this.windows.has(w.id)) continue
+        const popup = this.popup(w.id)
+        if (!popup) {
+          for (const item of opened) this.remove(item)
+          this.issue(
+            this.supportsWindows ? 'blocked' : 'unavailable',
+            this.getSurface(this.store.layout.focus),
+          )
+          return false
+        }
+        opened.push(popup)
+      }
+      commit()
+      return true
+    } catch (error) {
+      for (const item of opened)
+        if (!this.store.layout.windows.some((w) => w.id === item.id)) this.remove(item)
+      if (!(error instanceof PanelError)) throw error
+      this.issue(error.code, this.getSurface(this.store.layout.focus))
+      return false
+    }
+  }
+  select(id: string, focus = false) {
+    if (this.store.layout.focus !== id) this.store.dispatch({ type: 'focus', id })
+    if (focus) this.focus(id)
+  }
+  focus(id = this.store.layout.focus) {
+    const s = this.getSurface(id)
+    if (!s) return
+    if (!s.doc.hasFocus()) s.win.focus()
+    s.tab(id)?.focus({ preventScroll: true })
+    s.tab(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  invoke(action: Action, id = this.store.layout.focus) {
+    const s = this.getSurface(id)
+    const list = s.ordered()
+    const w = owner(this.store.layout, id)
+    const at = list.indexOf(id)
+    let changed = false
+    switch (action) {
+      case 'previous':
+      case 'next':
+        this.select(list[(at + list.length + (action === 'next' ? 1 : -1)) % list.length]!, true)
+        return
+      case 'menu':
+        this.showMenu(id)
+        return
+      case 'keys':
+        this.showShortcuts(w.id)
+        return
+      case 'move':
+        this.moves.keyboard(id)
+        return
+      case 'resize':
+        s.focusResize(id)
+        return
+      case 'undo':
+      case 'redo':
+        changed = this.history(action)
+        break
+      case 'extract':
+        changed = this.run({ type: 'extract', id, window: 'window-' + uuid() })
+        break
+      case 'gather':
+        changed = this.run({ type: 'gather' })
+        break
+      case 'floating':
+        changed = this.run(
+          w.floats.some((f) => f.id === id)
+            ? { type: 'place', id, window: w.id, zone: 'stack' }
+            : { type: 'float', id, frame: { x: 0.16, y: 0.13, w: 0.56, h: 0.58 } },
+        )
+        break
+    }
+    if (changed) this.focus()
+  }
+  key(s: Surface, e: KeyboardEvent) {
+    if (
+      e.defaultPrevented ||
+      e.isComposing ||
+      e.getModifierState('AltGraph') ||
+      s.doc.querySelector('dialog[open]')
+    )
+      return
+    if (this.moves.key(e)) return
+    if (e.key === 'Escape') {
+      if (s.abortGesture) s.abortGesture()
+      else if (s.menu) s.closeMenu(true)
+      else if (s.sheet) s.showSheet()
+      else if (s.mode === 'focus') s.toggleFocus()
+      else return
+      e.preventDefault()
+      return
+    }
+    const combo = binding(e)
+    if (!combo || e.repeat) return
+    const action = actions.find((a) => this.shortcuts[a] === combo)
+    if (!action) return
+    e.preventDefault()
+    e.stopPropagation()
+    s.closeMenu()
+    const current = s.active()
+    if (current) this.invoke(action, current)
+    else if (action === 'gather' || action === 'keys' || action === 'undo' || action === 'redo')
+      this.invoke(action)
+  }
+  destroy() {
+    this.closing = true
+    this.moves.cancel()
+    for (const fn of this.cleanups.splice(0).reverse()) fn()
+    this.closeChildren()
+    this.main?.destroy()
+    this.windows.clear()
+    for (const body of this.bodies.values()) body.remove()
+    this.bodies.clear()
+  }
+  private attach(root: HTMLElement, id: string, name: string) {
+    root.dataset.dexTheme = this.theme
+    for (const [k, v] of Object.entries(this.options.tokens ?? {}))
+      if (k.startsWith('--dx-')) root.style.setProperty(k, v)
+    const s = new Surface(this, root, id, name)
+    this.windows.set(id, s)
+    return s
+  }
+  private popup(id: string) {
+    if (!this.supportsWindows) return
+    const w = this.main.win.open('', '_blank', 'popup,width=900,height=680,resizable=yes')
+    if (!w || w.closed) return
+    try {
+      const doc = w.document,
+        name = this.labels.window + ' ' + (++this.serial + 1)
+      doc.title = [this.options.title ?? this.main.doc.title, name].join(' · ')
+      doc.documentElement.lang = this.main.doc.documentElement.lang
+      doc.documentElement.dir = this.main.doc.documentElement.dir
+      for (const style of this.main.doc.querySelectorAll('style,link[rel=stylesheet]')) {
+        doc.head.append(doc.importNode(style, true))
+      }
+      const root = el(doc, 'div', 'dx-satellite')
+      doc.body.className = 'dx-popout'
+      doc.body.append(root)
+      const s = this.attach(root, id, name)
+      this.options.onWindow?.(doc, id)
+      w.addEventListener('pagehide', () => this.lost(s), { once: true })
+      if (!this.interval)
+        this.interval = this.main.win.setInterval(() => {
+          for (const surface of this.windows.values()) if (surface.win.closed) this.lost(surface)
+        }, 600)
+      return s
+    } catch (error) {
+      this.windows.delete(id)
+      w.close()
+      throw error
+    }
+  }
+  private lost(s: Surface) {
+    if (this.closing || this.windows.get(s.id) !== s) return
+    this.moves.cancel()
+    if (this.store.layout.windows.some((w) => w.id === s.id)) {
+      this.store.dispatch({ type: 'recover', window: s.id })
+      this.focus()
+    } else this.remove(s)
+  }
+  private remove(s: Surface) {
+    this.windows.delete(s.id)
+    s.destroy()
+    if (!s.win.closed) s.win.close()
+    if (this.windows.size <= 1 && this.interval) {
+      this.main.win.clearInterval(this.interval)
+      this.interval = undefined
+    }
+  }
+  private closeChildren() {
+    for (const s of this.windows.values()) if (s.id !== 'main') this.remove(s)
+  }
+  private sync() {
+    const { layout } = this.store
+    const orphan = layout.windows.find((w) => !this.windows.has(w.id))
+    if (orphan) {
+      this.store.dispatch({ type: 'recover', window: orphan.id })
+      return
+    }
+    this.moves.cancel()
+    for (const w of layout.windows) {
+      const s = this.windows.get(w.id)!
+      for (const id of tabs(w)) {
+        const body = this.bodies.get(id)!
+        if (body.parentElement !== s.root) s.root.append(body)
+      }
+      s.render()
+    }
+    for (const s of this.windows.values()) if (!layout.windows.some((w) => w.id === s.id)) this.remove(s)
+  }
+}

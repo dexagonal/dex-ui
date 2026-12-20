@@ -1,0 +1,45 @@
+export const defaults = {
+  previous: 'Alt+Shift+ArrowLeft',
+  next: 'Alt+Shift+ArrowRight',
+  move: 'Alt+Shift+KeyM',
+  resize: 'Alt+Shift+KeyR',
+  floating: 'Alt+Shift+KeyF',
+  extract: 'Alt+Shift+KeyW',
+  gather: 'Alt+Shift+KeyG',
+  undo: 'Alt+Shift+KeyZ',
+  redo: 'Alt+Shift+KeyY',
+  menu: 'Alt+Shift+KeyP',
+  keys: 'Alt+Shift+KeyK',
+} as const
+export type Action = keyof typeof defaults
+export type Keymap = Record<Action, string>
+export const actions = Object.keys(defaults) as Action[]
+
+export function binding(event: KeyboardEvent) {
+  const { code, ctrlKey, altKey, metaKey, shiftKey } = event
+  if (!code || /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code) || (!ctrlKey && !altKey && !metaKey))
+    return ''
+  return [ctrlKey && 'Ctrl', altKey && 'Alt', shiftKey && 'Shift', metaKey && 'Meta', code]
+    .filter(Boolean)
+    .join('+')
+}
+export function display(combo: string) {
+  return combo
+    .replace(/(Key|Digit)(?=[A-Z0-9]$)/, '')
+    .replace('ArrowLeft', '←')
+    .replace('ArrowRight', '→')
+    .replaceAll('+', ' + ')
+}
+export function validateBinding(map: Keymap, action: Action, value: string) {
+  if (!value) return
+  if (!/^(?:(?:Ctrl|Alt|Meta|Shift)\+)+[A-Za-z0-9]+$/.test(value) || !/(?:Ctrl|Alt|Meta)\+/.test(value))
+    return 'modifier'
+  if (actions.some((a) => a !== action && map[a] === value)) return 'conflict'
+}
+export function keymap(input?: Partial<Keymap>): Keymap {
+  const keys = { ...defaults, ...input }
+  for (const a of actions) {
+    if (typeof keys[a] !== 'string' || validateBinding(keys, a, keys[a])) throw new TypeError(a)
+  }
+  return Object.fromEntries(actions.map((action) => [action, keys[action]])) as Keymap
+}

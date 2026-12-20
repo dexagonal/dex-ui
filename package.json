@@ -1,0 +1,36 @@
+{
+  "name": "dex-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "examples/web"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run libraries && npm run build -w examples/web",
+    "libraries": "tsc -b packages/core packages/dom packages/react",
+    "dev": "npm run libraries && npm run dev -w examples/web",
+    "test": "npm run libraries && node --test tests/*.test.mjs",
+    "size": "node scripts/size.mjs",
+    "bench": "node scripts/bench.mjs",
+    "format": "prettier --write 'packages/*/src/**/*.{ts,css,tsx}' 'examples/web/src/**/*.{ts,css,tsx}' 'examples/vanilla/*.js' 'tests/**/*.mjs' 'scripts/*.mjs' playwright.config.mjs",
+    "e2e": "playwright test --project=chromium",
+    "e2e:all": "playwright test",
+    "standalone": "npm run libraries && node scripts/standalone.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.4"
+  }
+}
