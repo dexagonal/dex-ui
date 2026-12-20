@@ -91,6 +91,12 @@ jobs:
           device="$(xcrun simctl list -j devices available | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone ") and "Duo" not in d["name"]))' )"
           dest="platform=iOS Simulator,id=$device"
           (cd apple && xcodebuild -quiet -scheme DexPanels -destination "$dest" -parallel-testing-enabled NO test)
-          xcodebuild -quiet -project examples/ios/SignalLab.xcodeproj -scheme SignalLab -destination "$dest" -parallel-testing-enabled NO test
+          xcodebuild -project examples/ios/SignalLab.xcodeproj -scheme SignalLab -destination "$dest" \
+            -parallel-testing-enabled NO test > "$RUNNER_TEMP/SignalLab.log" 2>&1 || {
+              grep -E 'error:|failed|Failing tests' "$RUNNER_TEMP/SignalLab.log" || true
+              tail -n 150 "$RUNNER_TEMP/SignalLab.log"
+              exit 1
+            }
+          grep -E 'Test Case .+ passed|Executed [0-9]+ tests' "$RUNNER_TEMP/SignalLab.log" || true
       - name: Check GPUI and the desktop showcase
         run: cargo check --locked -p dex-showcase --features smoke
