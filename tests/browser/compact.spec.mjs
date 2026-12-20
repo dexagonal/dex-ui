@@ -2,9 +2,7 @@ import { test, expect, panel, btn, menu, option, state } from './fixtures.mjs'
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 const item = (p, id) => p.locator('.dx-nav-tab[data-tab="' + id + '"]')
 
-test('a phone uses one panel with a companion sheet, editable input and non-destructive reflow', async ({
-  lab: p,
-}) => {
+test('a phone keeps the active panel visible while editing a companion sheet', async ({ lab: p }) => {
   await expect(p.locator('.dx-group')).toHaveCount(1)
   await expect(p.locator('.dx-nav-tab')).toHaveCount(5)
   await item(p, 'library').tap()
@@ -18,6 +16,15 @@ test('a phone uses one panel with a companion sheet, editable input and non-dest
   await p.locator('[aria-label=Frequency]').press('ArrowRight')
   await expect(p.locator('.lab-pitch')).toHaveText('145 Hz')
   await p.locator('.dx-header [data-action=dismiss]').tap()
+  await expect(panel(p, 'controls')).toBeHidden()
+  await expect(panel(p, 'scope')).toBeVisible()
+  await item(p, 'notes').tap()
+  await expect(p.locator('textarea')).toBeVisible()
+})
+
+test('a phone draft and dock survive tablet comparison and the return to compact mode', async ({
+  lab: p,
+}) => {
   await item(p, 'notes').tap()
   await p.locator('textarea').fill('keep this edit')
   const original = await state(p)
@@ -29,9 +36,12 @@ test('a phone uses one panel with a companion sheet, editable input and non-dest
   await option(p, 'Compare panels…').tap()
   await btn(p, 'Scope').tap()
   await expect(p.locator('.dx-group')).toHaveCount(2)
+  await expect(panel(p, 'notes')).toBeVisible()
+  await expect(panel(p, 'scope')).toBeVisible()
   await p.setViewportSize({ width: 346, height: 668 })
   await expect(p.locator('.dx-group')).toHaveCount(1)
   await expect(p.locator('textarea')).toHaveValue('keep this edit')
+  expect(await state(p)).toEqual(original)
 })
 
 test('touch reorders the phone switcher independently from the wide document', async ({
