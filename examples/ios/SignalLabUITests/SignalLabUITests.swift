@@ -9,6 +9,12 @@ final class SignalLabUITests: XCTestCase {
         return app
     }
 
+    private func connectKeyboard(_ app: XCUIApplication) {
+        // Simulator can consume the first synthesized key when attaching a hardware keyboard.
+        // Shift alone changes no panel state. Each actual command is sent exactly once.
+        app.typeKey(.shift, modifierFlags: [])
+    }
+
     func testDragFromBlankTitleAndUndo() {
         let app = start()
         let menu = app.buttons["actions-scope"]
@@ -49,11 +55,14 @@ final class SignalLabUITests: XCTestCase {
         let app = start()
         let label = app.buttons["tab-scope"]
         XCTAssertTrue(label.waitForExistence(timeout: 8))
+        connectKeyboard(app)
         let thumb = app.buttons["switch-scope"]
         if thumb.exists {
             let before = thumb.frame.midX
             label.press(forDuration: 0.65, thenDragTo: app.buttons["switch-controls"])
             XCTAssertGreaterThan(thumb.frame.midX, before)
+            // Wait for the drag to finish and expose its undo action before typing.
+            XCTAssertTrue(app.buttons["undo-layout"].waitForExistence(timeout: 3))
             app.typeKey("z", modifierFlags: [.alternate, .shift])
             XCTAssertEqual(thumb.frame.midX, before, accuracy: 2)
             return
@@ -84,6 +93,7 @@ final class SignalLabUITests: XCTestCase {
     func testHardwareShortcut() {
         let app = start()
         XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 8))
+        connectKeyboard(app)
         app.typeKey("k", modifierFlags: [.alternate, .shift])
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3))
     }
@@ -126,7 +136,10 @@ final class SignalLabUITests: XCTestCase {
             text.tap()
             text.typeText("Signal sample")
             app.buttons["switch-scope"].tap()
+            XCTAssertTrue(app.staticTexts["signal-name"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
             app.buttons["switch-notes"].tap()
+            XCTAssertTrue(text.waitForExistence(timeout: 3))
             XCTAssertTrue((text.value as? String)?.contains("Signal sample") == true)
         }
     }
