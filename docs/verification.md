@@ -6,18 +6,19 @@ The checks below ran against the standalone libraries and examples. Signal Lab u
 
 ## Results
 
-[The GitHub run for `027a082`](https://github.com/dexagonal/dex-ui/actions/runs/50568554426) passed all four jobs. It covers the web, Rust core, Apple and Android builds. The local desktop run also exercised real macOS windows. The native mobile hosts and the portable document format are unchanged by tear-off dragging.
+[The GitHub run for `4d66bc3`](https://github.com/dexagonal/dex-ui/actions/runs/50625162400) covers the web, Rust core, Apple and Android builds. The local desktop tests also exercised real macOS windows.
 
 | Surface | Evidence |
 | --- | --- |
 | Rust | 17 tests across the workspace, including 11 core contract tests. Formatting, Clippy with warnings denied and the packaged headless crate passed. |
-| TypeScript | 16 tests passed. Both engines consume identical command traces, compare errors and layouts, and check projected pixel rectangles. Invalid documents, stale revisions, partial removals, history and per-operation locks have dedicated cases. |
-| Browser | Playwright passed 60 checks across Chromium, WebKit and Firefox. Nine browser combinations were skipped. The touch and native drag instrumentation uses Chromium's DevTools protocol. Firefox automation cannot deliver a mouse release beyond its viewport, so a separate test supplies the final pointer event and checks cancellation, stale state and blocked extraction on all three engines. |
+| TypeScript | 17 tests passed. Both engines consume identical command traces, compare errors and layouts, and check projected pixel rectangles. Invalid documents, stale revisions, partial removals, history and per-operation locks have dedicated cases. |
+| Browser | Playwright passed 81 checks across Chromium, WebKit and Firefox. Nine browser combinations were skipped. The touch and native drag instrumentation uses Chromium's DevTools protocol. Firefox automation cannot deliver a mouse release beyond its viewport, so a separate test supplies the final pointer event and checks cancellation, stale state and blocked extraction on all three engines. |
+| Keyboard | All three browsers exercised menu navigation, focus restoration, remapping, floating and docked panes, comparison views and pop-ups. A new binding displayed as **Control + Shift + Space** in both the editor and menu at widths of 320, 390, 768 and 1320 CSS pixels. |
 | Multi-window web | Chromium and WebKit opened real pop-ups after a title or tab drag, including a tab in an existing pop-up and a floating title. The tests cover docking after returning, Escape, resize, a blocked pop-up, preferences, undo and recovery. The headless cross-window test supplies separate screen origins for real windows. Fifty open, edit and close cycles kept the original Preview node. |
-| Chrome on macOS | With visible browser windows and native screen coordinates, Scratchpad opened Preview at (1260, 225) and Editor at (1230, 690). Both grabbed points matched the release coordinates. The same live editor moved from main to a second window, to a third window, back to the second, and home. Both offline apps displayed a single drag label and preserved the original editor through extraction and recovery. |
-| Desktop | GPUI dispatched input in native macOS windows. The grabbed point on Controls matched the release at (166, 415). The run covered keyboard extraction, disabled tear-off, Escape, a floating title, undo, two detached windows and draft recovery. Geometry tests cover displays left of and above the main display. The arm64 app passed signature verification after extraction. |
-| SwiftUI | Seven Swift package tests passed. Five XCUITests passed on each of iOS 18.5 iPhone SE, iOS 26.4 iPhone 17 Pro, and iOS 27 iPhone and iPad simulators. Tests include title drags, keyboard undo, hardware settings shortcut, permissions, a linked signal, Notes and tablet floating operations. Phone and tablet branches exercise different cases. |
-| Compose | One local snapping test and six instrumentation tests passed. The instrumentation suite ran on an API 35 arm64 emulator at phone and tablet sizes and against the AAR in a separate Gradle app. Both ABIs in the APK and AAR passed 16 KiB ELF checks. The APK passed zip alignment and signature checks. |
+| Chrome on macOS | Both offline demos transferred foreground focus to a pop-up and back with the pane shortcuts. With visible browser windows and native screen coordinates, Scratchpad opened Preview at (1260, 225) and Editor at (1230, 690). Both grabbed points matched the release coordinates. The same live editor moved from main to a second window, to a third window, back to the second, and home. Both offline apps displayed a single drag label and preserved the original editor through extraction and recovery. |
+| Desktop | GPUI dispatched input in native macOS windows. Keyboard tests covered menu selection, permissions, recording **Control + Shift + Space**, skipping hidden tabs and moving focus between windows. The grabbed point on Controls matched the release at (166, 415). The run covered keyboard extraction, disabled tear-off, Escape, a floating title, undo, two detached windows and draft recovery. Geometry tests cover displays left of and above the main display. The arm64 app passed signature verification after extraction. |
+| SwiftUI | Eight Swift package tests passed. Five XCUITests passed on each of iOS 18.5 iPhone SE, iOS 26.4 iPhone 17 Pro, and iOS 27 iPhone and iPad simulators. Tests include title drags, keyboard undo, settings and pane shortcuts, side-by-side comparison, permissions, a linked signal, Notes and tablet floating operations. A separate iPad check assigned **Control + Shift + Space** to Next pane in Settings, read the full label and used it to focus Spectrum. |
+| Compose | One local snapping test and six instrumentation tests passed. The tablet checks exercised menu arrows, Escape, Enter, tab focus and comparison order. The instrumentation suite ran on an API 35 arm64 emulator at phone and tablet sizes and against the AAR in a separate Gradle app. Both ABIs in the APK and AAR passed 16 KiB ELF checks. The APK passed zip alignment and signature checks. A separate check assigned **Control + Shift + Space** at both sizes, then used it to focus Spectrum on the tablet. |
 | Packaging | The web tarballs installed into a temporary TypeScript and React consumer. A clean project imported the zipped Swift package and passed all five iPhone UI tests. The showcase also built against a standalone AAR. The TypeScript, Rust, GPUI, Swift and Kotlin examples in the [guide](integration.md) were compiled. |
 
 ## Measurements
@@ -28,18 +29,18 @@ Local host with Apple M4 Max and 64 GB of memory, macOS 26.6.2. These are indivi
 | --- | ---: | ---: | ---: |
 | TypeScript projection and hit test, 32 panels | 22.9 µs | 66.7 µs | 234.0 µs |
 | Rust release projection and hit test, 32 panels | 17.3 µs | 18.1 µs | 26.2 µs |
-| Chromium input dispatch to next animation callback | 16.6 ms | 17.5 ms | 17.6 ms |
+| Chromium input dispatch to next animation callback | 16.7 ms | 17.5 ms | 17.6 ms |
 
 Each engine handled 10,000 varying-width projections of a balanced split tree with hit testing. Both were below the 2 ms p95 geometry budget. The browser test drove a live Frequency slider at 1440 × 900 in headless Chromium 161.0.8219.4 and recorded 120 intervals after warm-up. It measures the delay until a JavaScript frame callback. It excludes device input latency and display presentation. These numbers establish neither a sustained frame rate nor a speed advantage over another mobile framework.
 
 | Web build | Minified bytes | Gzip bytes |
 | --- | ---: | ---: |
 | Headless TypeScript | 10,512 | 4,361 |
-| DOM including engine | 45,347 | 16,109 |
-| React binding including DOM and engine | 46,002 | 16,416 |
-| Separate stylesheet | 10,258 | 2,938 |
+| DOM including engine | 48,458 | 16,969 |
+| React binding including DOM and engine | 49,113 | 17,287 |
+| Separate stylesheet | 10,390 | 2,953 |
 
-Use the row for the chosen adapter plus the stylesheet. The React path totals 19,354 bytes compressed, about 18.9 KiB against the 30 KiB budget. Production bundles exclude the app, React and React DOM. The [measurement script](../scripts/size.mjs) fails if the complete binding exceeds the budget.
+Use the row for the chosen adapter plus the stylesheet. The React path totals 20,240 bytes compressed, about 19.8 KiB against the 30 KiB budget. Production bundles exclude the app, React and React DOM. The [measurement script](../scripts/size.mjs) fails if the complete binding exceeds the budget.
 
 ## Reproduce the checks
 
