@@ -41,6 +41,8 @@ impl std::ops::Add for Position {
 pub struct Metrics {
     /// Top-left of the window's content area in logical screen coordinates.
     pub origin: Position,
+    /// Difference between the system frame and the content height.
+    pub title_height: f64,
     pub width: f64,
     pub height: f64,
 }
@@ -48,18 +50,16 @@ impl Metrics {
     pub fn from_window(window: &Window, _cx: &App) -> Self {
         let bounds = window.bounds();
         let size = window.viewport_size();
-        let mut origin = Position::from(bounds.origin);
-        // GPUI's AppKit backend reports a position local to the current display.
-        #[cfg(target_os = "macos")]
-        if let Some(display) = window.display(_cx) {
-            let bounds =
-                core_graphics::display::CGDisplay::new(u64::from(display.id()) as u32).bounds();
-            origin.x += bounds.origin.x;
-            origin.y += bounds.origin.y;
-        }
-        origin.y += f32::from(bounds.size.height - size.height).max(0.) as f64;
+        let title_height = f32::from(bounds.size.height - size.height).max(0.) as f64;
+        let offset = window
+            .display(_cx)
+            .map(|d| display_offset(d.id()))
+            .unwrap_or_default();
+        let mut origin = Position::from(bounds.origin) + offset;
+        origin.y += title_height;
         Self {
             origin,
+            title_height,
             width: f32::from(size.width).into(),
             height: f32::from(size.height).into(),
         }
@@ -77,11 +77,32 @@ impl Metrics {
             compact: zoom || width < 480. || height < 170.,
         }
     }
+    pub(super) fn contains_frame(self, screen: Position) -> bool {
+        let p = screen - self.origin;
+        p.x >= 0. && p.y >= -self.title_height && p.x < self.width && p.y < self.height
+    }
     pub fn contains(self, screen: Position) -> bool {
         let p = screen - self.origin;
         p.x >= 0. && p.y >= 0. && p.x < self.width && p.y < self.height
     }
 }
+// The AppKit backend expresses both window and display bounds relative
+// to the display. Pointer routing uses a single global coordinate space.
+#[cfg(target_os = "macos")]
+pub(super) fn display_offset(id: gpui::DisplayId) -> Position {
+    let origin = core_graphics::display::CGDisplay::new(u64::from(id) as u32)
+        .bounds()
+        .origin;
+    Position {
+        x: origin.x,
+        y: origin.y,
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub(super) fn display_offset(_: gpui::DisplayId) -> Position {
+    Position::default()
+}
+
 pub fn body(r: Rect) -> Rect {
     Rect {
         x: r.x + PAD + 1.,

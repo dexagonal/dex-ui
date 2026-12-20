@@ -107,12 +107,15 @@ const store = createStore()
 function App() {
   const host = useRef<PanelWorkspace>(null)
   const settings = useRef<Configure>(null)
+  const [tearOff, setTearOff] = useState(() => load<Record<string, boolean>>('tearOff', {}) ?? {})
+  const tearOffRules = useRef(tearOff)
   const [dark, setDark] = useState(
     () => load('dark', window.matchMedia('(prefers-color-scheme: dark)').matches) === true,
   )
   const options = useMemo<ReactOptions>(
     () => ({
       panels: views,
+      allowTearOff: (id) => tearOffRules.current[id] !== false,
       title: text.title + ' · ' + text.lab,
       order: order(),
       keymap: bindings(),
@@ -160,7 +163,17 @@ function App() {
             (count === 1 ? text.window : text.windows)}
         </span>
       </footer>
-      <Permissions ref={settings} store={store} />
+      <Permissions
+        ref={settings}
+        store={store}
+        tearOff={tearOff}
+        onTearOff={(id, value) => {
+          const rules = { ...tearOff, [id]: value }
+          tearOffRules.current = rules
+          setTearOff(rules)
+          save('tearOff', rules)
+        }}
+      />
     </>
   )
 }

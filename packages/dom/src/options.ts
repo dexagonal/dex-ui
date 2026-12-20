@@ -27,6 +27,8 @@ export interface PanelOptions {
   onVisibility?: (id: string, visible: boolean, windowId: string) => void
   order?: string[]
   allowWindows?: boolean
+  /** Allow dragging a panel outside all desktop windows to open a new one. Defaults to true. */
+  allowTearOff?: boolean | ((id: string) => boolean)
   gap?: number
   compactWidth?: number
 }
@@ -38,6 +40,7 @@ export const english = {
   resize: 'Resize panels',
   floating: 'Float or dock',
   extract: 'Open in new window',
+  tearOff: 'Release to open a new window',
   gather: 'Gather windows',
   undo: 'Undo layout',
   redo: 'Redo layout',

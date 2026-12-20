@@ -4,6 +4,7 @@ mod geometry;
 mod input;
 mod menus;
 mod options;
+mod placement;
 mod pointer;
 mod view;
 mod windows;
@@ -13,6 +14,7 @@ pub use geometry::{Metrics, Position};
 use gpui::{AnyWindowHandle, Context, Subscription};
 use input::Menu;
 pub use options::*;
+use placement::Placement;
 use pointer::Gesture;
 use std::collections::BTreeMap;
 pub use view::PanelWindow;
@@ -40,6 +42,34 @@ impl Panels {
     }
     pub fn catalog(&self) -> &Catalog {
         self.store.catalog()
+    }
+    pub fn tear_off_disabled(&self) -> &std::collections::BTreeSet<String> {
+        &self.options.tear_off_disabled
+    }
+    pub fn can_tear_off(&self, id: &str) -> bool {
+        self.options.allow_windows
+            && self.options.allow_tear_off
+            && !self.tear_off_disabled().contains(id)
+            && self
+                .catalog()
+                .get(id)
+                .is_some_and(|p| p.movable && p.drag && p.transfer)
+    }
+    pub fn set_tear_off(&mut self, id: &str, allowed: bool, cx: &mut Context<Self>) -> Result<()> {
+        if !self.catalog().contains_key(id) {
+            return Err(Error::UnknownPanel);
+        }
+        if self.busy {
+            return Err(Error::Stale);
+        }
+        if allowed {
+            self.options.tear_off_disabled.remove(id);
+        } else {
+            self.options.tear_off_disabled.insert(id.to_owned());
+        }
+        self.gesture = None;
+        self.changed(cx);
+        Ok(())
     }
     pub fn keys(&self) -> &Keymap {
         &self.options.keys
@@ -157,10 +187,30 @@ impl Panels {
 
     /// Synchronously validate an edit. If it creates windows, wait for their hosts before committing.
     pub fn dispatch(&mut self, edit: impl Into<Edit>, cx: &mut Context<Self>) -> Result<()> {
+        self.dispatch_at(edit.into(), None, cx)
+    }
+    fn extract(&mut self, id: String, placement: Option<Placement>, cx: &mut Context<Self>) {
+        if placement.is_some() && !self.can_tear_off(&id) {
+            return;
+        }
+        self.next += 1;
+        let cmd = Command::Extract {
+            id,
+            window: format!("window-{}", self.next),
+        };
+        if let Err(e) = self.dispatch_at(cmd.into(), placement, cx) {
+            self.refusal(e, cx)
+        }
+    }
+    fn dispatch_at(
+        &mut self,
+        edit: Edit,
+        placement: Option<Placement>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         if self.busy {
             return Err(Error::Stale);
         }
-        let edit = edit.into();
         let rev = self.store.revision();
         let next = self.store.preview(&edit, rev)?;
         let missing: Vec<_> = next
@@ -179,7 +229,7 @@ impl Panels {
             self.commit(&edit, rev, cx)
         } else {
             self.pending = Some(next);
-            self.open_hosts(missing, Some((edit, rev)), cx);
+            self.open_hosts(missing, Some((edit, rev)), placement, cx);
             Ok(())
         }
     }

@@ -79,14 +79,15 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | --- | --- |
 | Empty part of a docked title bar or its grip | Pick up the active panel. Other tabs stay in the stack. |
 | Individual tab | Pick up that tab, including an inactive one. On native touch surfaces, hold it before moving. |
-| Empty part of a floating title bar | Move the floating frame. Use its tab to dock the panel again. |
+| Empty part of a floating title bar | Move the frame within its window. Use its tab to dock locally. |
+| Desktop tab, grip or free title area released outside the window | Dock into an existing workspace window under the pointer. Otherwise open a new window when allowed. |
 | Menu, extraction button, focus button or resize corner | Run only the control's own action. |
 | Phone title bar to switcher item | Change local order. Preserve the underlying split tree. |
 | Content area | Leave scrolling, editing and text selection to the application. |
 
 Apply the same move and drag permissions to the grip, free title area and tabs. A disabled handle must leave buttons and tab activation available. The operating system's own window title bar still moves the window.
 
-Drag feedback starts after a short movement threshold. Keep exactly one panel label beside the pointer, mark the source and draw a preview over the destination. On web, use a transparent drag image when drawing a custom label. Clear the previous window's label when crossing into another workspace surface. Distinguish an invalid target with text as well as color. Cancel on Escape, loss of pointer capture, a stale revision or OS interruption. Keep destructive decisions out of pointer movement. The accessible alternative is a destination menu or keyboard command.
+Drag feedback starts after a short movement threshold. Keep exactly one panel label beside the pointer, mark the source and draw a preview over the destination. On web, suppress the native drag image when drawing a custom label. Clear the previous window's label when crossing into another workspace surface. Distinguish an invalid target with text as well as color. Cancel on Escape, loss of pointer capture, a stale revision or OS interruption. Keep destructive decisions out of pointer movement. The accessible alternative is a destination menu or keyboard command.
 
 ### Permissions
 
@@ -137,7 +138,11 @@ Expose semantic tabs, labelled buttons, selected state and adjustable separators
 
 ## Window transactions
 
-One coordinator owns the document. Open a host before removing a panel. For browsers, create the app-owned window synchronously from a user gesture. If blocked, keep the panel intact and explain the fallback. Mount only trusted app chrome in a satellite. A drag across windows transfers an opaque move token, never serialized application content. Reject unsolicited drops. Commands from a secondary window pass through the same writer. Use an explicit destination picker when the OS cannot expose continuous drag coordinates.
+One coordinator owns the document. Open a host before removing a panel. For browsers, create the app-owned window synchronously from a user gesture. If blocked, keep the panel intact and explain the fallback. Mount only trusted app chrome in a satellite. Keep pointer-capture state inside the coordinator. For native browser drag events, send only a temporary move token. Reject unsolicited drops. Commands from a secondary window pass through the same writer. Use an explicit destination picker when the OS cannot expose continuous drag coordinates.
+
+On desktop, track a title drag beyond the viewport in signed screen coordinates. Reserve the entire window frame, including toolbars, so a failed docking attempt inside a window cannot open another one. Outside all visible workspace windows, show the new-window hint. Re-evaluate the release point even if there was no final move event. Cancel on Escape, capture loss or a stale layout. Create the host only on release. Place the grabbed point under the pointer where the window system permits it. The OS may keep the frame within the display's usable area.
+
+The host can disable this gesture globally or for individual panels. Movement, drag and transfer permissions all apply. Disabling only automatic extraction leaves explicit extraction and existing-window transfers available. Never infer a desktop release from a cancelled native browser drag. Touch gestures, resize handles and keyboard placement retain their original semantics. Keep screen coordinates out of portable documents and history.
 
 When moving into an existing window, resolve its current dock and policy, preview the exact change, commit once and restore focus. Close empty windows after commit. Guard close callbacks against double recovery. On restart restore access to detached panels before requesting permission for new windows. Automatic monitor selection, unattended restoration and multi-process session management are separate host capabilities.
 

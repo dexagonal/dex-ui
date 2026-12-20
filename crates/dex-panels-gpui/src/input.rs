@@ -36,6 +36,7 @@ pub(super) enum Rule {
     Resize,
     Float,
     Transfer,
+    TearOff,
 }
 
 impl Panels {
@@ -53,6 +54,12 @@ impl Panels {
             Rule::Resize => &mut p.resize,
             Rule::Float => &mut p.float,
             Rule::Transfer => &mut p.transfer,
+            Rule::TearOff => {
+                if let Err(e) = self.set_tear_off(&id, self.tear_off_disabled().contains(&id), cx) {
+                    self.refusal(e, cx)
+                }
+                return;
+            }
         };
         *f = !*f;
         if let Err(e) = self.configure(policies, cx) {
@@ -192,16 +199,7 @@ impl Panels {
                 self.cycle(window, panel, action == Action::Previous, cx)
             }
             Action::Menu => open(Menu::Panel(id)),
-            Action::Extract => {
-                self.next += 1;
-                self.perform(
-                    Command::Extract {
-                        id,
-                        window: format!("window-{}", self.next),
-                    },
-                    cx,
-                )
-            }
+            Action::Extract => self.extract(id, None, cx),
             Action::Float => self.float_or_dock(window, id, cx),
             Action::Move => {
                 if !self.catalog()[&id].movable {

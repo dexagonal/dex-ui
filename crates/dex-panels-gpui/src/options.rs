@@ -1,7 +1,7 @@
 use crate::Panels;
 use dex_panels::{Layout, Rect};
 use gpui::{AnyElement, App, Keystroke, Window};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// Logical colours are 24-bit RGB. Sizes use device-independent pixels.
@@ -172,6 +172,10 @@ pub struct Options {
     pub use_dark: bool,
     pub keys: Keymap,
     pub allow_windows: bool,
+    /// Allow a pointer release outside all hosts to open a new window.
+    pub allow_tear_off: bool,
+    /// Per-panel opt-outs. Manual extraction and transfers stay independent.
+    pub tear_off_disabled: BTreeSet<String>,
     /// Only expose the rules editor to users who own these policies.
     pub edit_policies: bool,
     pub translate: Translate,
@@ -194,6 +198,8 @@ impl Options {
             use_dark: false,
             keys: default_shortcuts(),
             allow_windows: true,
+            allow_tear_off: true,
+            tear_off_disabled: BTreeSet::new(),
             edit_policies: false,
             translate: Rc::new(str::to_owned),
             on_change: Rc::new(|_| {}),

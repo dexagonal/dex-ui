@@ -7,10 +7,10 @@ const copy = {
   count: 'Word count',
   preview: 'Preview',
   words: 'words',
-  prompt: 'Start typing here. Move Preview into a new window to watch your edits.',
+  prompt: 'Start typing here. Drag a tab or title bar outside this window to open it separately.',
 }
 const tree = split('x', 0.52, stack('edit'), split('y', 0.65, stack('preview'), stack('count')))
-const store = new PanelStore(workspace(tree), { edit: { transfer: false }, preview: {}, count: {} })
+const store = new PanelStore(workspace(tree), { edit: {}, preview: {}, count: {} })
 const input = document.createElement('textarea')
 input.placeholder = copy.prompt
 input.setAttribute('aria-label', copy.edit)

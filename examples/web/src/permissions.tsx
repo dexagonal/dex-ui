@@ -7,8 +7,13 @@ import { text } from './strings.js'
 export interface Configure {
   open: (id: string) => void
 }
-export const Permissions = forwardRef<Configure, { store: PanelStore }>(function Permissions(
-  { store },
+interface Props {
+  store: PanelStore
+  tearOff: Record<string, boolean>
+  onTearOff: (id: string, value: boolean) => void
+}
+export const Permissions = forwardRef<Configure, Props>(function Permissions(
+  { store, tearOff, onTearOff },
   ref,
 ) {
   const [id, choose] = useState<PanelID>('scope')
@@ -56,9 +61,25 @@ export const Permissions = forwardRef<Configure, { store: PanelStore }>(function
           />
         </label>
       ))}
+      <label>
+        {text.tearOff}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={tearOff[id] !== false}
+          disabled={rules.move === false || rules.drag === false || rules.transfer === false}
+          onChange={(e) => onTearOff(id, e.target.checked)}
+        />
+      </label>
       {rules.move === false && <p>{text.lockHint}</p>}
       <div className="lab-dialog-actions">
-        <button type="button" onClick={() => store.configure({ ...store.catalog, [id]: base[id]! })}>
+        <button
+          type="button"
+          onClick={() => {
+            store.configure({ ...store.catalog, [id]: base[id]! })
+            onTearOff(id, true)
+          }}
+        >
           {text.restore}
         </button>
         <button type="button" className="lab-primary" onClick={() => panel.current?.close()}>

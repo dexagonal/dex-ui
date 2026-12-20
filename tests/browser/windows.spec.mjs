@@ -88,6 +88,10 @@ test('native drag from main to a second window, between two pop-outs, then back'
 }) => {
   test.skip(browserName !== 'chromium', 'CDP exposes the native drag payload in Chromium')
   await tab(p, 'notes').click()
+  await btn(p, 'Panel permissions').click()
+  await p.getByRole('switch', { name: 'Drag outside to open a window' }).uncheck()
+  await btn(p, 'Done').click()
+  await tab(p, 'notes').click()
   await p.locator('textarea').fill('unsent note')
   const a = await child(p, 'scope'),
     b = await child(p, 'controls')

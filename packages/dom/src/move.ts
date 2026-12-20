@@ -9,7 +9,8 @@ import {
   type Layout,
 } from '@dexagonal/panels'
 import { rect, uuid } from './elements.js'
-import { track } from './gesture.js'
+import { track, type Pointer } from './gesture.js'
+import { desktopDrag, type Placement } from './desktop.js'
 import type { Surface } from './surface.js'
 import type { PanelWorkspace } from './workspace.js'
 
@@ -105,6 +106,7 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
 export class MoveSession {
   private drag?: Drag
   private candidate?: Candidate
+  private placement?: Placement
   private index = 0
   private paint?: { win: Window; id: number }
   private hover?: Surface
@@ -121,9 +123,14 @@ export class MoveSession {
     for (const s of this.host.windows.values()) s.root.dataset.moving = id
     return token
   }
-  enable(b: HTMLElement, s: Surface, id: string, bottom = false, grip = false) {
+  enable(b: HTMLElement, s: Surface, id: string, bottom = false) {
+    const capture = () => !bottom && s.win === s.win.top && this.host.canTearOff(id)
     b.draggable = true
     b.addEventListener('dragstart', (e) => {
+      if (capture()) {
+        e.preventDefault()
+        return
+      }
       if (!e.dataTransfer) return
       const token = this.begin(s, id, false)
       e.dataTransfer.effectAllowed = 'move'
@@ -133,31 +140,63 @@ export class MoveSession {
       this.ghost(s, e.clientX, e.clientY)
     })
     b.addEventListener('dragend', () => this.cancel())
-    if (grip || bottom || b.classList.contains('dx-tab') || b.classList.contains('dx-title-space')) {
-      b.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse' || !e.isPrimary || e.button !== 0) return
-        if (bottom && s.ordered().length > 5) return
-        let moving = false
-        track(
-          s,
-          e,
-          (p) => {
-            if (!moving && Math.hypot(p.x, p.y) < 6) return
-            if (!moving) {
-              this.begin(s, id, false)
-              moving = true
-            }
-            this.previewAt(s, p.clientX, p.clientY)
-          },
-          () => {
-            if (moving) this.commit()
-            else if (grip) this.host.showMove(id)
-            else this.host.select(id, true)
-          },
-          () => this.cancel(),
-        )
-      })
+    b.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && !capture()) return
+      if (bottom && s.ordered().length > 5) return
+      this.pointer(b, s, id, e)
+    })
+  }
+  pointer(
+    b: HTMLElement,
+    s: Surface,
+    id: string,
+    e: PointerEvent,
+    reposition?: (p: Pointer) => Command,
+  ) {
+    if (!e.isPrimary || e.button !== 0) return
+    const route = e.pointerType === 'mouse' ? desktopDrag(s, b, e) : undefined
+    let moving = false
+    let frame: Command | undefined
+    const resetFrame = () => {
+      if (frame) s.position(s.projection)
+      frame = undefined
     }
+    track(
+      s,
+      e,
+      (p) => {
+        if (!moving && Math.hypot(p.x, p.y) < 6) return
+        if (!moving) {
+          this.begin(s, id, false)
+          moving = true
+        }
+        if (!this.drag) return
+        const drop = route?.(p)
+        if (reposition && drop?.kind === 'surface' && drop.surface === s) {
+          this.clearPreview()
+          frame = reposition(p)
+          s.position(s.layout(this.host.store.preview(frame, this.drag.revision)))
+          return
+        }
+        resetFrame()
+        if (!drop) this.previewAt(s, p.clientX, p.clientY)
+        else if (drop.kind === 'surface') this.previewAt(drop.surface, drop.x, drop.y)
+        else if (drop.kind === 'window') this.previewWindow(drop.placement, p)
+        else this.clearPreview()
+      },
+      () => {
+        if (!moving) b.click()
+        else if (frame && this.drag) {
+          const { revision } = this.drag
+          this.cancel()
+          if (!this.host.run(frame, revision)) resetFrame()
+        } else this.commit()
+      },
+      () => {
+        resetFrame()
+        this.cancel()
+      },
+    )
   }
   listen(s: Surface) {
     const { root } = s
@@ -217,6 +256,7 @@ export class MoveSession {
     this.flush()
     if (!this.drag) return
     this.drag = undefined
+    this.placement = undefined
     this.candidate = undefined
     this.hover = undefined
     for (const s of this.host.windows.values()) s.hideMove()
@@ -224,13 +264,35 @@ export class MoveSession {
   private ghost(s: Surface, x: number, y: number) {
     const b = s.root.getBoundingClientRect(),
       ghost = s.ghost
-    ghost.textContent = this.host.view(this.drag!.id).title
+    const title = this.host.view(this.drag!.id).title
+    if (ghost.textContent !== title) ghost.textContent = title
     ghost.style.left = Math.max(0, Math.min(x - b.x + 14, b.width - 150)) + 'px'
-    ghost.style.top = Math.max(0, Math.min(y - b.y + 16, b.height - 42)) + 'px'
+    ghost.style.top = Math.max(0, Math.min(y - b.y + 16, b.height - (this.placement ? 104 : 42))) + 'px'
     ghost.hidden = false
+  }
+  private previewWindow(placement: Placement, p: Pointer) {
+    const s = placement.source
+    if (!this.placement) {
+      this.clearPreview()
+      this.hover = s
+      s.guide.textContent = s.labels.tearOff
+      s.guide.hidden = false
+    }
+    this.placement = placement
+    this.ghost(s, p.clientX, p.clientY)
+  }
+  private clearPreview() {
+    this.placement = undefined
+    this.candidate = undefined
+    if (!this.hover) return
+    this.hover.overlay.hidden = true
+    this.hover.ghost.hidden = true
+    this.hover.guide.hidden = true
+    this.hover = undefined
   }
   private previewAt(s: Surface, x: number, y: number) {
     if (!this.drag) return
+    if (this.placement) this.clearPreview()
     this.ghost(s, x, y)
     this.preview(s, locate(s, this.drag.id, x, y))
   }
@@ -281,6 +343,12 @@ export class MoveSession {
     if (!this.drag) return
     const { id, revision } = this.drag
     const c = this.candidate
+    if (this.placement) {
+      const placement = this.placement
+      this.cancel()
+      this.host.tearOff(id, revision, placement)
+      return
+    }
     if (!c) {
       this.cancel()
       return

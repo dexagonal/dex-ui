@@ -68,7 +68,7 @@ impl Panels {
             }
         });
         entity.update(cx, |board, cx| {
-            board.open_hosts(vec![MAIN.to_owned()], None, cx)
+            board.open_hosts(vec![MAIN.to_owned()], None, None, cx)
         });
         Ok(entity)
     }
@@ -77,6 +77,7 @@ impl Panels {
         &mut self,
         ids: Vec<String>,
         edit: Option<(Edit, u64)>,
+        placement: Option<Placement>,
         cx: &mut Context<Self>,
     ) {
         self.busy = true;
@@ -94,7 +95,13 @@ impl Panels {
                 bounds.origin.x += px(offset);
                 bounds.origin.y += px(offset);
             }
+            let mut display_id = None;
+            if let Some((display, positioned)) = placement.and_then(|p| p.resolve(cx)) {
+                display_id = Some(display);
+                bounds = positioned;
+            }
             let options = WindowOptions {
+                display_id,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(326.), px(280.))),
                 ..Default::default()

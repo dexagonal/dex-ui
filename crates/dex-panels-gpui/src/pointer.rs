@@ -11,7 +11,7 @@ pub(super) enum Handle {
 #[derive(Clone)]
 pub(super) struct Target {
     pub window: String,
-    pub frame: Rect,
+    pub frame: Option<Rect>,
     pub position: Position,
     pub label: String,
     pub valid: bool,
@@ -25,6 +25,7 @@ pub(super) struct Gesture {
     pub preview: Option<Layout>,
     pub target: Option<Target>,
     action: Option<Command>,
+    tear_off: Option<(String, Placement)>,
 }
 #[derive(Debug, PartialEq)]
 struct DropSite {
@@ -179,6 +180,7 @@ impl Panels {
             preview: None,
             target: None,
             action: None,
+            tear_off: None,
         });
         cx.notify();
     }
@@ -186,7 +188,7 @@ impl Panels {
         let (window, w) = self
             .hosts
             .iter()
-            .filter(|(_, w)| w.metrics.get().contains(screen))
+            .filter(|(_, w)| w.metrics.get().contains_frame(screen))
             .max_by_key(|(_, w)| w.stamp)?;
         let q = w.metrics.get().local(screen);
         let v = self.viewport(window).ok()?;
@@ -194,12 +196,12 @@ impl Panels {
         let mut target = Target {
             window: window.clone(),
             position: q,
-            frame: Rect {
+            frame: Some(Rect {
                 x: 0.,
                 y: 0.,
                 w: v.width,
                 h: v.height,
-            },
+            }),
             valid: false,
             label: self.t("Choose a different destination"),
         };
@@ -217,7 +219,7 @@ impl Panels {
             Ok(next) => {
                 let projection = self.project(&next, window).ok()?;
                 let dest = projection.groups.iter().find(|g| g.active == id)?;
-                target.frame = site.line.unwrap_or(dest.rect);
+                target.frame = Some(site.line.unwrap_or(dest.rect));
                 target.label = self.t(placement(site.zone));
                 target.valid = true;
                 Some((target, Some(command)))
@@ -258,6 +260,38 @@ impl Panels {
             }
         }
     }
+    fn outside(
+        &self,
+        gesture: &Gesture,
+        id: &str,
+        screen: Position,
+    ) -> Option<(Target, Placement)> {
+        if !self.can_tear_off(id)
+            || !screen.x.is_finite()
+            || !screen.y.is_finite()
+            || self
+                .hosts
+                .values()
+                .any(|w| w.metrics.get().contains_frame(screen))
+        {
+            return None;
+        }
+        let source = self.metrics(&gesture.window)?;
+        let projection = self.project(self.layout(), &gesture.window).ok()?;
+        let group = projection
+            .groups
+            .iter()
+            .find(|g| g.tabs.iter().any(|t| t == id))?;
+        let placement = Placement::new(source, group.rect, gesture.start, screen);
+        let target = Target {
+            window: gesture.window.clone(),
+            position: source.local(screen),
+            frame: None,
+            label: self.t("Release to open a new window"),
+            valid: true,
+        };
+        Some((target, placement))
+    }
     pub(super) fn track(&mut self, screen: Position, cx: &mut Context<Self>) {
         let Some(mut gesture) = self.gesture.take() else {
             return;
@@ -272,10 +306,30 @@ impl Panels {
             return;
         }
         gesture.moved = true;
-        if let Handle::Tab(id) = &gesture.handle {
-            let pair = self.target_at(id, screen);
-            gesture.target = pair.as_ref().map(|(target, _)| target.clone());
-            gesture.action = pair.and_then(|(_, cmd)| cmd);
+        gesture.tear_off = None;
+        gesture.preview = None;
+        gesture.target = None;
+        gesture.action = None;
+        let panel = match &gesture.handle {
+            Handle::Tab(id) => Some(id),
+            Handle::Frame {
+                id, size: false, ..
+            } if self
+                .metrics(&gesture.window)
+                .is_some_and(|m| !m.contains(screen)) =>
+            {
+                Some(id)
+            }
+            _ => None,
+        };
+        if let Some(id) = panel {
+            if let Some((target, action)) = self.target_at(id, screen) {
+                gesture.target = Some(target);
+                gesture.action = action;
+            } else if let Some((target, placement)) = self.outside(&gesture, id, screen) {
+                gesture.target = Some(target);
+                gesture.tear_off = Some((id.clone(), placement));
+            }
         } else {
             gesture.action = self.adjust(&gesture.window, &gesture.handle, delta);
             gesture.preview = gesture
@@ -296,7 +350,9 @@ impl Panels {
             self.refusal(Error::Stale, cx);
             return;
         }
-        if let Some(cmd) = gesture.action {
+        if let Some((id, placement)) = gesture.tear_off {
+            self.extract(id, Some(placement), cx)
+        } else if let Some(cmd) = gesture.action {
             self.perform(cmd, cx)
         } else if !gesture.moved
             && let Handle::Tab(id) = gesture.handle
@@ -317,9 +373,13 @@ mod tests {
             origin: Position { x: -1280., y: 45. },
             width: 800.,
             height: 550.,
+            title_height: 28.,
         };
         let cursor = Position { x: -1200., y: 180. };
         assert!(m.contains(cursor));
+        let title = Position { x: -1275., y: 26. };
+        assert!(m.contains_frame(title));
+        assert!(!m.contains(title));
         assert_eq!(m.local(cursor), Position { x: 68., y: 75. });
         assert!(!m.contains(Position { x: 0., y: 0. }));
     }

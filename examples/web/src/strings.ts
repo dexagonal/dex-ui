@@ -45,10 +45,11 @@ export const text = {
   policies: 'Panel permissions',
   open: 'Open settings',
   more: 'More actions',
-  changes: 'Drag a title bar or tab to dock a panel. Double-click a divider to centre it.',
+  changes: 'Drag a tab or title bar outside the window to open it separately.',
   panels: 'panels',
   window: 'window',
   windows: 'windows',
+  tearOff: 'Drag outside to open a window',
   policy: {
     move: 'Move panel',
     drag: 'Drag with a pointer',

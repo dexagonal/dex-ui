@@ -24,6 +24,9 @@ test('a signal edits the live graph, presets, note and saved theme', async ({ la
 test('drag offers live feedback, inserts tabs, docks at an edge and supports undo', async ({
   lab: p,
 }) => {
+  await btn(p, 'Panel permissions').click()
+  await p.getByRole('switch', { name: 'Drag outside to open a window' }).uncheck()
+  await btn(p, 'Done').click()
   await p.evaluate(() => {
     const setImage = DataTransfer.prototype.setDragImage
     DataTransfer.prototype.setDragImage = function (image, x, y) {

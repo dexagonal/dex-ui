@@ -10,6 +10,7 @@ import {
 import type { PanelWorkspace } from './workspace.js'
 import type { Mode } from './options.js'
 import { button, cleanup, el, rect } from './elements.js'
+import { measureFrame } from './desktop.js'
 import { addGroup, addDivider, addSwitcher } from './chrome.js'
 
 export class Surface {
@@ -26,6 +27,7 @@ export class Surface {
   sheet?: string
   companion?: string
   menu?: HTMLElement
+  lastActive = Date.now()
   abortGesture?: () => void
   private beforeFocus: Mode = 'auto'
   private order: string[]
@@ -51,6 +53,7 @@ export class Surface {
     this.toast.setAttribute('role', 'status')
     this.overlay = el(this.doc, 'div', 'dx-target')
     this.guide = el(this.doc, 'div', 'dx-guide')
+    this.guide.setAttribute('role', 'status')
     this.ghost = el(this.doc, 'div', 'dx-ghost')
     // A rendered, transparent pixel suppresses the OS drag duplicate while the
     // regular DOM label tracks the current window, including on WebKit.
@@ -83,7 +86,19 @@ export class Surface {
         observer.disconnect()
         this.win.cancelAnimationFrame(resizeFrame)
       },
-      cleanup(root, 'pointerdown', focus, true),
+      cleanup(this.win, 'focus', () => {
+        this.lastActive = Date.now()
+      }),
+      cleanup(
+        root,
+        'pointerdown',
+        (event) => {
+          this.lastActive = Date.now()
+          measureFrame(this.win, event as PointerEvent)
+          focus(event)
+        },
+        true,
+      ),
       cleanup(root, 'focusin', focus),
       cleanup(
         this.doc,

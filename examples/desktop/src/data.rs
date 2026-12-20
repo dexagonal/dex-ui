@@ -168,6 +168,8 @@ pub fn presets() -> Vec<(String, Layout)> {
 pub struct Arrangement {
     pub layout: Layout,
     pub policies: Catalog,
+    #[serde(default)]
+    pub tear_off_disabled: std::collections::BTreeSet<String>,
     pub keys: Keymap,
     pub dark: bool,
 }
@@ -176,6 +178,7 @@ impl Default for Arrangement {
         Self {
             layout: studio(),
             policies: catalog(),
+            tear_off_disabled: Default::default(),
             keys: default_shortcuts(),
             dark: false,
         }
@@ -235,6 +238,7 @@ impl Storage {
             &Arrangement {
                 layout: b.layout().clone(),
                 policies: b.catalog().clone(),
+                tear_off_disabled: b.tear_off_disabled().clone(),
                 keys: b.keys().clone(),
                 dark: b.dark(),
             },

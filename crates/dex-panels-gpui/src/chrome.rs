@@ -319,19 +319,13 @@ impl PanelWindow {
         };
         let t = b.theme();
         let accent = if dest.valid { t.accent } else { t.warning };
-        let tip = if let Handle::Tab(id) = &g.handle {
+        let tip = if let Handle::Tab(id) | Handle::Frame { id, .. } = &g.handle {
             format!("{} · {}", b.title(id), dest.label)
         } else {
             dest.label.clone()
         };
-        let r = screen_rect(dest.frame);
-        let area = box_at(r)
-            .border_2()
-            .border_color(rgb(accent))
-            .rounded(px(t.radius))
-            .bg(rgb(accent).alpha(0.15));
         let x = (dest.position.x + PAD + 13.)
-            .min(self.metrics.get().width - 244.)
+            .min(self.metrics.get().width - 300.)
             .max(PAD);
         let y = (dest.position.y + TOP + 18.)
             .min(self.metrics.get().height - 55.)
@@ -348,6 +342,14 @@ impl PanelWindow {
             .text_color(rgb(t.surface))
             .font_weight(FontWeight::SEMIBOLD)
             .child(tip);
+        let Some(frame) = dest.frame else {
+            return vec![badge.into_any_element()];
+        };
+        let area = box_at(screen_rect(frame))
+            .border_2()
+            .border_color(rgb(accent))
+            .rounded(px(t.radius))
+            .bg(rgb(accent).alpha(0.15));
         vec![area.into_any_element(), badge.into_any_element()]
     }
     pub(super) fn message(&self, b: &Panels) -> Option<Div> {

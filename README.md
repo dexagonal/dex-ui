@@ -18,9 +18,9 @@ npm run dev
 Open the URL Vite prints. To run offline, use `npm run standalone` and open `dist/Signal Lab.html` or `dist/Scratchpad.html`. Scratchpad demonstrates the same library with plain JavaScript. It keeps text in memory until you close or reload the page.
 
 1. Choose **Copper wire**. Drag the blank part of the Scope title bar onto Controls. The centre stacks panels, the edges split them, and dropping beside a tab changes the tab order.
-2. Open Scope in a new window. Do the same for Notes, type a draft and drag Notes into the Scope window. Adjust Frequency back in the main window. Close the other window to recover both panels. Allow pop-ups for this test.
+2. Drag the Scope tab or its title bar past the window edge. Release over the desktop to open a new window, or over another Dex window to dock there. Press **Esc** to cancel. Try it with a draft in Notes, then close the new window to bring the draft back. Allow pop-ups in the browser.
 3. Choose **Float panel** from the panel menu. Drag the title bar to reposition the float, the corner to resize it, or the tab to dock it. Double-click a divider to centre it. The Grid preset links dividers.
-4. Open **Keyboard shortcuts** with **Alt + Shift + K** or **Option + Shift + K** on macOS. Try **M** with the same modifiers to place a panel by keyboard. Use the permission editor to disable dragging or keep a panel in its current window.
+4. Open **Keyboard shortcuts** with **Alt + Shift + K** or **Option + Shift + K** on macOS. Try **M** with the same modifiers to place a panel by keyboard. Under **Panel permissions**, turn off **Drag outside to open a window** to keep manual extraction and dragging between existing windows. Turn off **Move between windows** to pin the panel to its window.
 5. On a phone, select another panel in the bottom switcher. Drag the title bar onto a switcher item to change the local order. Use the panel menu to open a second view in a sheet. Larger tablets can show the full dock.
 
 ## Choose a library

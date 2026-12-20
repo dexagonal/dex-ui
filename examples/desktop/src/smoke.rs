@@ -240,15 +240,43 @@ impl Probe {
         self.cross("main", "window-2", "notes", "scope", cx);
         self.capture("window-2", "Desktop secondary", cx);
         self.check_draft(cx);
-        self.edit(
-            Command::Extract {
-                id: "controls".into(),
-                window: "window-3".into(),
-            },
-            cx,
-        );
+        let panel = self.rect("controls", cx);
+        let from = (panel.x + 42., panel.y + 18.);
+        let to = (-58., 210.);
+        self.board.update(cx, |b, cx| {
+            assert!(b.can_tear_off("controls"));
+            b.set_tear_off("controls", false, cx).unwrap();
+            assert!(!b.can_tear_off("controls"));
+        });
+        self.drag("main", from, to, cx);
+        assert!(!self.board.read(cx).busy());
+        self.board
+            .update(cx, |b, cx| b.set_tear_off("controls", true, cx).unwrap());
+        self.mouse("main", from, Mouse::Down, cx);
+        self.mouse("main", to, Mouse::Move, cx);
+        self.key("main", "escape", cx);
+        self.mouse("main", to, Mouse::Up, cx);
+        assert!(!self.board.read(cx).busy());
+        assert_eq!(self.board.read(cx).layout().windows.len(), 2);
+        self.mouse("main", from, Mouse::Down, cx);
+        self.mouse("main", to, Mouse::Move, cx);
+        self.capture("main", "Desktop tear-off", cx);
+        self.mouse("main", to, Mouse::Up, cx);
+        assert!(self.board.read(cx).busy());
     }
     fn prepare_source(&self, cx: &mut App) {
+        let board = self.board.read(cx);
+        assert_eq!(board.layout().owner("controls").unwrap().id, "window-3");
+        let source = self.metrics("main", cx);
+        let target = self.metrics("window-3", cx);
+        let drop = source.origin + Position { x: -58., y: 210. };
+        let grab = target.origin + Position { x: 54., y: 78. };
+        eprintln!(
+            "Verified native tear-off placement: drop {drop:?}, grab {grab:?}, frame {target:?}"
+        );
+        assert!((drop.y - grab.y).abs() <= 2., "grab height changed");
+        assert!(grab.x >= drop.x - 2., "grab shifted unexpectedly left");
+        self.capture("window-3", "Desktop torn off", cx);
         self.host("window-3", cx)
             .update(cx, |_, window, _| window.resize(size(px(540.), px(385.))))
             .unwrap();
@@ -273,6 +301,26 @@ impl Probe {
             editor.as_ref().unwrap().read(cx).value().as_ref(),
             "Unsent signal note"
         );
+    }
+    fn floating_tear_off(&self, cx: &mut App) {
+        self.key("main", "alt-shift-f", cx);
+        let r = self.rect("scope", cx);
+        assert_eq!(self.board.read(cx).layout().windows[0].floats.len(), 1);
+        let m = self.metrics("main", cx);
+        let from = (r.x + r.w * 0.62, r.y + 20.);
+        let outside = (m.width + 90., 310.);
+        self.drag("main", from, outside, cx);
+        assert!(self.board.read(cx).busy());
+    }
+    fn undo_tear_off(&self, cx: &mut App) {
+        let board = self.board.read(cx);
+        assert_eq!(board.layout().owner("scope").unwrap().id, "window-4");
+        assert!(board.layout().windows[0].floats.is_empty());
+        self.key("window-4", "alt-shift-z", cx);
+        let board = self.board.read(cx);
+        assert!(board.window("window-4").is_none());
+        assert_eq!(board.layout().windows[0].floats[0].id, "scope");
+        self.check_draft(cx);
     }
     fn recovered(&self, cx: &mut App) {
         let b = self.board.read(cx);
@@ -326,7 +374,12 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx|{
             test.capture("main","Desktop dark",cx);
-            eprintln!("Passed native window lifecycle, cross-window drag, policy enforcement and draft recovery.");
+            test.floating_tear_off(cx);
+        });
+        frame(cx).await;
+        cx.update(|cx| {
+            test.undo_tear_off(cx);
+            eprintln!("Passed native tear-off, floating title, undo, cross-window drag, policy enforcement and draft recovery.");
             cx.quit();
         })
     }).detach();

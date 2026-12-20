@@ -27,6 +27,7 @@ Exit when a phone can switch views, edit a setting, see the change in another pa
 - Publishable source boundaries for headless TypeScript, a dependency-free DOM adapter and an optional React adapter. Keep React a peer. Ensure the adapter works in a clean external consumer, supports arbitrary view types and does not recreate a same-document component when its placement changes.
 - Implement draggable tab grips, insertion lines, previews, keyboard placement, resize snapping, tab selection, floating, window menus, focus mode, per-panel permissions and undo. Apply theme tokens without prescribing application content styles.
 - Coordinate actual same-origin browser windows from one document. Open before committing, handle blockers, support movement among satellites and reclaim on close. Do not copy app state into a drag payload. Test both direct commands and drag events.
+- Capture eligible desktop pointer drags across the outer frame. Resolve existing windows before proposing extraction. Keep the final point, cancellation and popup permission in the same gesture.
 - Use container measurements for adaptive layout. Include a phone switcher, a separate pair selection where space allows, tap alternatives and touch targets. Handle zoom and resize without persisting the temporary layout.
 - Build Signal lab in React. Use real, linked controls and generated plots. Include a saved user setting, a live note, keyboard editor, window operations and a policy inspector. Make changes visible in all windows.
 
@@ -36,6 +37,7 @@ Exit when browser tests exercise two windows, input continuity, permissions, com
 
 - Build the GPUI adapter on the Rust library. Expose an application callback that renders each panel from a stable resource. Draw native controls and plots. No HTML renderer or privileged shell bridge.
 - Own a workspace model shared between windows. Coordinate focus and commands centrally, retain window-local focus handles, and pass input events through the same policy layer. Use a destination list as the fallback where continuous drag cannot cross a host boundary.
+- Resolve signed display coordinates in the GPUI host. Keep the grabbed title offset, allow local tear-off rules and clamp new frames to the chosen display’s work area.
 - Add a runnable desktop example, package locally, and test the headless transaction and a real native window lifecycle. Include saved layouts and reflow at small sizes.
 - Run desktop tests on the available Mac. Track Linux and Windows verification independently. Do not imply support based on a Cargo manifest alone.
 
@@ -54,6 +56,10 @@ Exit when the sample launches, modifies a signal, rearranges panels, creates a n
 | Scenario | Expected result |
 | --- | --- |
 | App cannot create a popup | Source panel remains active. Offer in-window placement. |
+| Release over another Dex window | Preview and commit one transfer. Open no new host. |
+| Release outside all windows | Open one host on release, reparent the panel and preserve its draft. Undo returns it. |
+| Escape, lost capture, toolbar or resize handle | No new window. |
+| Automatic extraction disabled | Keep manual extraction and dragging into existing windows available. |
 | Destination closes during a drag | Reject a stale target. Recover its views once. |
 | User disables dragging mid-session | A menu move still works unless movement is separately disabled. |
 | Navigation drawer plus software keyboard | Focused view and dismissal remain reachable. |

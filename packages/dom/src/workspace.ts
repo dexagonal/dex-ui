@@ -3,6 +3,7 @@ import { cleanup, el, uuid } from './elements.js'
 import { english, type Issue, type Labels, type Mode, type PanelOptions, type Theme } from './options.js'
 import { actions, binding, keymap, type Keymap, type Action } from './shortcuts.js'
 import { Surface } from './surface.js'
+import { alignPopup, popupPosition, type Placement } from './desktop.js'
 import { MoveSession } from './move.js'
 import { openKeys, openMenu, openDestination } from './menu.js'
 
@@ -73,6 +74,34 @@ export class PanelWorkspace {
   get supportsWindows() {
     return this.options.allowWindows !== false
   }
+  canTearOff(id: string) {
+    const policy = this.store.catalog[id]
+    const allow = this.options.allowTearOff
+    return (
+      this.supportsWindows &&
+      !!policy &&
+      policy.move !== false &&
+      policy.drag !== false &&
+      policy.transfer !== false &&
+      (typeof allow === 'function' ? allow(id) : allow !== false)
+    )
+  }
+  tearOff(id: string, revision: number, placement: Placement) {
+    if (
+      !this.canTearOff(id) ||
+      this.store.revision !== revision ||
+      this.getSurface(id) !== placement.source
+    )
+      return false
+    const command: Command = { type: 'extract', id, window: 'window-' + uuid() }
+    const changed = this.transaction(
+      () => this.store.preview(command, revision),
+      () => this.store.dispatch(command, revision),
+      placement,
+    )
+    if (changed) this.focus(id)
+    return changed
+  }
   view(id: string) {
     return this.options.panels[id]!
   }
@@ -113,19 +142,19 @@ export class PanelWorkspace {
       () => this.store.history(direction),
     )
   }
-  private transaction(preview: () => Layout | undefined, commit: () => void) {
+  private transaction(preview: () => Layout | undefined, commit: () => void, placement?: Placement) {
     const opened: Surface[] = []
     try {
       const next = preview()
       if (!next) return false
       for (const w of next.windows) {
         if (this.windows.has(w.id)) continue
-        const popup = this.popup(w.id)
+        const popup = this.popup(w.id, placement)
         if (!popup) {
           for (const item of opened) this.remove(item)
           this.issue(
             this.supportsWindows ? 'blocked' : 'unavailable',
-            this.getSurface(this.store.layout.focus),
+            placement?.source ?? this.getSurface(this.store.layout.focus),
           )
           return false
         }
@@ -247,9 +276,13 @@ export class PanelWorkspace {
     this.windows.set(id, s)
     return s
   }
-  private popup(id: string) {
+  private popup(id: string, placement?: Placement) {
     if (!this.supportsWindows) return
-    const w = this.main.win.open('', '_blank', 'popup,width=900,height=680,resizable=yes')
+    const source = placement?.source ?? this.main
+    const { width, height } = placement ?? { width: 900, height: 680 }
+    let features = 'popup,resizable=yes,width=' + width + ',height=' + height
+    if (placement) features += popupPosition(placement)
+    const w = source.win.open('', '_blank', features)
     if (!w || w.closed) return
     try {
       const doc = w.document,
@@ -265,6 +298,11 @@ export class PanelWorkspace {
       doc.body.append(root)
       const s = this.attach(root, id, name)
       this.options.onWindow?.(doc, id)
+      if (w.closed) {
+        this.remove(s)
+        return
+      }
+      if (placement) alignPopup(s, placement)
       w.addEventListener('pagehide', () => this.lost(s), { once: true })
       if (!this.interval)
         this.interval = this.main.win.setInterval(() => {

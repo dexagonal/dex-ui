@@ -1,7 +1,7 @@
 import { clamp, share, type Command, type Divider, type Rect } from '@dexagonal/panels'
 import type { Surface } from './surface.js'
 
-interface Pointer {
+export interface Pointer extends Pick<PointerEvent, 'screenX' | 'screenY'> {
   x: number
   y: number
   clientX: number
@@ -26,7 +26,18 @@ export function track(
   }
   const move = (e: PointerEvent) => {
     if (e.pointerId !== id) return
-    sample = { x: e.clientX - x, y: e.clientY - y, clientX: e.clientX, clientY: e.clientY }
+    if (e.type === 'pointermove' && e.pointerType === 'mouse' && !(e.buttons & 1)) {
+      cancel()
+      return
+    }
+    sample = {
+      x: e.clientX - x,
+      y: e.clientY - y,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      screenX: e.screenX,
+      screenY: e.screenY,
+    }
     if (!frame) frame = s.win.requestAnimationFrame(flush)
   }
   const release = () => {
@@ -40,7 +51,8 @@ export function track(
     s.abortGesture = undefined
     delete root.dataset.resizing
   }
-  const cancel = () => {
+  const cancel = (event?: Event) => {
+    if (event && 'pointerId' in event && (event.pointerId !== id || event.target !== root)) return
     release()
     abort()
   }
@@ -148,7 +160,12 @@ export function floatControl(s: Surface, b: HTMLElement, id: string, original: R
         }
     return { type: 'frame', id, frame: rect, drag }
   }
-  b.addEventListener('pointerdown', (e) => change(s, e, (p) => command(p.x, p.y, true)))
+  b.addEventListener('pointerdown', (e) => {
+    const build = (p: Pointer) => command(p.x, p.y, true)
+    if (!size && e.pointerType === 'mouse' && s.win === s.win.top && s.host.canTearOff(id))
+      s.host.moves.pointer(b, s, id, e, build)
+    else change(s, e, build)
+  })
   b.addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')

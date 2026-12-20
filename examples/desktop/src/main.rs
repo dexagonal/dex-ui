@@ -63,6 +63,7 @@ fn run(cx: &mut App) {
     options.edit_policies = true;
     options.use_dark = config.dark;
     options.keys = config.keys;
+    options.tear_off_disabled = config.tear_off_disabled;
     options.presets = data::presets();
     options.on_change = Rc::new(move |b| files.remember(b));
     let store = PanelStore::new(config.layout, config.policies).expect("validated workspace");

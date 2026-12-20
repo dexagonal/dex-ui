@@ -71,7 +71,7 @@ export function addGroup(s: Surface, g: Group, index: number) {
       floatControl(s, grip, id, g.rect, false)
       floatControl(s, titleBar, id, g.rect, false)
     } else {
-      host.moves.enable(grip, s, id, false, true)
+      host.moves.enable(grip, s, id)
       host.moves.enable(titleBar, s, id)
     }
     titleBar.addEventListener('click', () => host.select(id, true))

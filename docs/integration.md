@@ -68,6 +68,7 @@ const host = new PanelWorkspace(document.getElementById('workspace')!, store, {
   theme: 'auto',
   tokens: { '--dx-accent': '#166e70', '--dx-radius': '8px' },
   keymap: { extract: 'Ctrl+Shift+KeyE' },
+  allowTearOff: id => id === 'plot',
 })
 ```
 
@@ -100,7 +101,9 @@ Keep `store` and `options` stable across renders. Each ID uses a persistent port
 ### Window and input rules
 
 - A coordinator opens same-origin secondary windows. Browser settings may display them as tabs. New windows require a user gesture and permission to open pop-ups. If blocked, the original panel stays in place. Use `allowWindows: false` for embedded webviews or restricted hosts.
-- Dragging between windows transfers a temporary token. The live node stays owned by the workspace. Use `container.ownerDocument` for new nodes and window-specific listeners. Attach extra fonts or styles through `onWindow`. An independent browser tab with its own store does not join the session.
+- With a mouse or trackpad in a top-level window, drag a tab, grip or free title area past the outer frame. The workspace captures the pointer until release. Another visible workspace window receives the drop first. Releasing over the desktop requests a new window at the grab point. The browser may constrain its size or position. Escape or lost capture cancels the gesture. Touch keeps its local gestures.
+- Set `allowTearOff: false` to disable automatic extraction, or supply an ID predicate as above. The default is enabled. The workspace checks the predicate on press and release. `allowWindows`, movement, dragging and transfer must all allow the gesture. The menu and keyboard shortcut still work when only automatic extraction is off. Embedded frames and panels without automatic extraction use native drag and drop with a temporary token.
+- The live node stays owned by the workspace. Use `container.ownerDocument` for new nodes and window-specific listeners. Attach extra fonts or styles through `onWindow`. An independent browser tab with its own store does not join the session.
 - Use `labels` to override chrome text, and provide localized view titles. Theme values are `auto`, `dark` and `light`. Change them with `host.setTheme()`. The [CSS tokens](../packages/dom/src/style.css) apply to the root and follow detached windows.
 - Bindings use physical key codes, for example `Alt+Shift+KeyM`. Use an empty string to unassign an action. Use `onKeymap` to persist edits and `host.setKeymap()` to restore them. An editor can call `preventDefault()` for combinations it owns.
 - The web renderer reacts to its container. It uses compact mode below 600 CSS pixels in width, below 230 in height or when the layout cannot fit. Set `compactWidth` or switch explicitly with `host.setMode('single')`, `'compare'`, `'focus'` or `'auto'`. Keep device order via `order` and `onOrder`.
@@ -141,14 +144,17 @@ fn open_monitor(cx: &mut App) -> dex_panels::Result<Entity<Panels>> {
         ("plot".to_owned(), "Plot".to_owned()),
         ("tools".to_owned(), "Tools".to_owned()),
     ]);
-    let options = Options::new("Monitor", titles, Rc::new(|frame, _, _| {
+    let mut options = Options::new("Monitor", titles, Rc::new(|frame, _, _| {
         div().child(frame.id).into_any_element()
     }));
+    options.allow_tear_off = true;
     Panels::open(monitor()?, options, cx)
 }
 ```
 
 Retain the returned entity. Use `Panels::open_with` for a custom root view per window, as in the [desktop app](../examples/desktop/src/main.rs). Use `Panels::dispatch` for edits attached to live windows. New hosts open asynchronously and a failed open leaves the layout intact. `Options` supplies two palettes, `translate`, `keys`, `allow_windows`, `presets` and `on_change`. The shortcut editor uses GPUI-style strings such as `alt-shift-k`. Save the current document and settings from the callback. Keep `edit_policies` off when the app owns the rules.
+
+The native host places a torn-off panel on the display containing the release point and keeps the full frame within its usable bounds. Set `options.allow_tear_off = false` to disable this gesture globally. For individual exceptions, insert IDs into `options.tear_off_disabled` or call `board.set_tear_off("plot", false, cx)` at runtime. Persist `board.tear_off_disabled()` alongside other local preferences. `board.can_tear_off("plot")` also checks the window, movement, dragging and transfer rules.
 
 ## SwiftUI
 

@@ -162,8 +162,21 @@ impl PanelWindow {
             ("Resize", Rule::Resize, p.resize),
             ("Move between windows", Rule::Transfer, p.transfer),
             ("Float", Rule::Float, p.float),
+            (
+                "Drag outside to open a window",
+                Rule::TearOff,
+                !b.tear_off_disabled().contains(id),
+            ),
         ]
         .into_iter()
+        .filter(|(_, key, _)| {
+            !matches!(key, Rule::TearOff)
+                || (b.options.allow_windows
+                    && b.options.allow_tear_off
+                    && p.movable
+                    && p.drag
+                    && p.transfer)
+        })
         .map(|(label, key, on)| {
             Row::new(b.t(label), Request::Toggle(id.into(), key))
                 .detail(b.t(if on { "On" } else { "Off" }))
