@@ -1,0 +1,77 @@
+package com.dexagonal.panels
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+internal fun Actions(host: Host, id: String) {
+    var open by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf("") }
+    var destination by remember { mutableStateOf("") }
+    val store = host.store
+    val p = store.panel(id).policy
+    val l = host.labels
+    fun close() { open = false; mode = ""; destination = "" }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("actions-$id")
+            .semantics { contentDescription = l.actions }) {
+            Text("•••", color = host.theme.foreground, fontSize = 17.sp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = ::close) {
+            when {
+                destination.isNotEmpty() -> Edge.entries.forEach { edge ->
+                    DropdownMenuItem(text = { Text(l.edgeNames[edge] ?: edge.name) }, onClick = {
+                        store.move(id, destination, edge)
+                        host.show(false)
+                        close()
+                    })
+                }
+                mode.isNotEmpty() -> store.panels.filter { it.id != id }.forEach { other ->
+                    DropdownMenuItem(text = { Text(other.title) }, onClick = {
+                        when (mode) {
+                            "sheet" -> { host.inspect(other.id); close() }
+                            "pair" -> { host.compare(id, other.id); close() }
+                            else -> destination = other.id
+                        }
+                    })
+                }
+                else -> {
+                    if (store.canUndo) DropdownMenuItem(text = { Text(l.undo) }, onClick = { store.undo(); close() })
+                    if (host.wide) DropdownMenuItem(text = { Text(l.full) }, onClick = { host.show(false); close() })
+                    if (host.canPair) {
+                        DropdownMenuItem(text = { Text(l.single) }, onClick = { store.select(id); host.show(true); close() })
+                        DropdownMenuItem(text = { Text(l.compare) }, onClick = { mode = "pair" })
+                    }
+                    DropdownMenuItem(text = { Text(l.openSheet) }, onClick = { mode = "sheet" })
+                    if (p.move) {
+                        val index = store.order.indexOf(id)
+                        DropdownMenuItem(text = { Text(l.earlier) }, enabled = index > 0,
+                            onClick = { store.reorder(id, index - 1); close() })
+                        DropdownMenuItem(text = { Text(l.later) }, enabled = index < store.order.lastIndex,
+                            onClick = { store.reorder(id, index + 1); close() })
+                        if (host.wide) DropdownMenuItem(text = { Text(l.move) }, onClick = { mode = "move" })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PanelSheet(host: Host, id: String, dismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = dismiss, containerColor = host.theme.surface) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(host.store.panel(id).title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = dismiss) { Text(host.labels.done) }
+        }
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) { host.content(id) }
+    }
+}

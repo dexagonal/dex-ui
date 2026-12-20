@@ -1,0 +1,62 @@
+import SwiftUI
+
+public struct PanelPolicy: Encodable, Sendable {
+    public var move = true
+    public var drag = true
+    public var resize = true
+    public var transfer = true
+    public var float = true
+    public var minWidth = 168.0
+    public var minHeight = 120.0
+    public init() {}
+}
+
+public struct Panel: Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let icon: String
+    public let policy: PanelPolicy
+
+    public init(_ id: String, title: String, icon: String, policy: PanelPolicy = .init()) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+        self.policy = policy
+    }
+}
+
+public enum PanelEdge: String, CaseIterable, Sendable {
+    case left, right, top, bottom, stack, before, after
+}
+
+public struct PanelLabels: Sendable {
+    public var move = "Move"
+    public var adjust = "Resize panels"
+    public var actions = "Panel actions"
+    public var earlier = "Move earlier"
+    public var later = "Move later"
+    public var inspect = "Open in sheet"
+    public var done = "Done"
+    public var undo = "Undo layout"
+    public var compare = "Compare"
+    public var single = "Single panel"
+    public var showAll = "Full layout"
+    public var more = "More"
+    public var restricted = "This change is unavailable."
+    public var edges: [PanelEdge:String] = [
+        .left:"Left", .right:"Right", .top:"Above", .bottom:"Below",
+        .stack:"As a tab", .before:"Before", .after:"After"
+    ]
+    public init() {}
+}
+
+public struct PanelTheme {
+    public var surface = Color(uiColor: .systemBackground)
+    public var canvas = Color(uiColor: .secondarySystemBackground)
+    public var foreground = Color.primary
+    public var muted = Color.secondary
+    public var accent = Color.accentColor
+    public var radius: CGFloat = 12
+    public var gap: CGFloat = 12
+    public init() {}
+}

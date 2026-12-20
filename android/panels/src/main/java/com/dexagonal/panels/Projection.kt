@@ -1,0 +1,38 @@
+package com.dexagonal.panels
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun JSONArray.strings() = List(length()) { getString(it) }
+private fun <T> JSONArray.mapItems(make: (JSONObject) -> T) = List(length()) { make(getJSONObject(it)) }
+private fun JSONObject.number(key: String) = getDouble(key).toFloat()
+
+internal class Frame(data: JSONObject) {
+    val x = data.number("x")
+    val y = data.number("y")
+    val width = data.number("w")
+    val height = data.number("h")
+}
+
+internal class Group(data: JSONObject) {
+    val frame = Frame(data.getJSONObject("rect"))
+    val tabs = data.getJSONArray("tabs").strings()
+    val active = data.getString("active")
+}
+
+internal class Splitter(data: JSONObject) {
+    val frame = Frame(data.getJSONObject("rect"))
+    val path = data.getString("path")
+    val horizontal = data.getString("axis") == "x"
+    val enabled = data.getBoolean("enabled")
+    val low = data.number("low")
+    val high = data.number("high")
+    val span = data.number("span")
+    val offset = data.number("offset")
+}
+
+internal class Projection(data: JSONObject) {
+    val compact = data.getBoolean("compact")
+    val groups = data.getJSONArray("groups").mapItems(::Group)
+    val dividers = data.getJSONArray("dividers").mapItems(::Splitter)
+}

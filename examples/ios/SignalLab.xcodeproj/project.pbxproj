@@ -1,0 +1,486 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2DB28883EE202D01FC5DFF96 /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92033D41F5D795AD6E32B032 /* Panels.swift */; };
+		367146409A3A305A1E5DA810 /* studio.json in Resources */ = {isa = PBXBuildFile; fileRef = B28C64D6EF5781D4071301F2 /* studio.json */; };
+		4D9619F7545265982D5BF8DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1120E558BAFAFC98A1DEB95E /* Foundation.framework */; };
+		4FA441F3CA1FB5877478159B /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1120E558BAFAFC98A1DEB95E /* Foundation.framework */; };
+		85239C6E6EB2D94230E3FC58 /* DexPanels in Frameworks */ = {isa = PBXBuildFile; productRef = DCCC3E46878616F6C624C618 /* DexPanels */; };
+		A7AB749B83E10CAE56CB85C5 /* SignalLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CE90135E2769868863A5FC9 /* SignalLabApp.swift */; };
+		D1B7A1F1285AA19FC7EE6182 /* Signal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80679B8DEC3FBCD5911506B /* Signal.swift */; };
+		EF1B5F3128475661A978BAFD /* SignalLabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EC30DA204A4EBFB316A2F5 /* SignalLabUITests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C810F13A90067A79D354E6E1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AB51ACD25485990E64EABA8E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8BFC06851BB60F2C74E77458;
+			remoteInfo = SignalLab;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		1120E558BAFAFC98A1DEB95E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		48EC30DA204A4EBFB316A2F5 /* SignalLabUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignalLabUITests.swift; sourceTree = "<group>"; };
+		684810B37E24E3E289221DA3 /* SignalLabUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SignalLabUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8CE90135E2769868863A5FC9 /* SignalLabApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignalLabApp.swift; sourceTree = "<group>"; };
+		92033D41F5D795AD6E32B032 /* Panels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
+		B28C64D6EF5781D4071301F2 /* studio.json */ = {isa = PBXFileReference; includeInIndex = 1; name = studio.json; path = ../../fixtures/studio.json; sourceTree = "<group>"; };
+		EFBE33469BE97DB5256F8D9F /* SignalLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SignalLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F80679B8DEC3FBCD5911506B /* Signal.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signal.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		545A810765465C9D0E096013 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4FA441F3CA1FB5877478159B /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E187C312621B02E1E80327B2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D9619F7545265982D5BF8DB /* Foundation.framework in Frameworks */,
+				85239C6E6EB2D94230E3FC58 /* DexPanels in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1C48B5DE2D0D59E52FCAABD8 /* SignalLab */ = {
+			isa = PBXGroup;
+			children = (
+				92033D41F5D795AD6E32B032 /* Panels.swift */,
+				F80679B8DEC3FBCD5911506B /* Signal.swift */,
+				8CE90135E2769868863A5FC9 /* SignalLabApp.swift */,
+			);
+			name = SignalLab;
+			path = SignalLab;
+			sourceTree = "<group>";
+		};
+		68B9F42FADE88E75616F9A2E /* SignalLabUITests */ = {
+			isa = PBXGroup;
+			children = (
+				48EC30DA204A4EBFB316A2F5 /* SignalLabUITests.swift */,
+			);
+			name = SignalLabUITests;
+			path = SignalLabUITests;
+			sourceTree = "<group>";
+		};
+		DC4C8992A58FF05DB66C3858 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				1120E558BAFAFC98A1DEB95E /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		FCC73DA5EE627460A1A8B961 = {
+			isa = PBXGroup;
+			children = (
+				FDFEF7BE14B08ADF557907C8 /* Products */,
+				FD948A37852217929D3888A5 /* Frameworks */,
+				1C48B5DE2D0D59E52FCAABD8 /* SignalLab */,
+				68B9F42FADE88E75616F9A2E /* SignalLabUITests */,
+				B28C64D6EF5781D4071301F2 /* studio.json */,
+			);
+			sourceTree = "<group>";
+		};
+		FD948A37852217929D3888A5 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				DC4C8992A58FF05DB66C3858 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		FDFEF7BE14B08ADF557907C8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EFBE33469BE97DB5256F8D9F /* SignalLab.app */,
+				684810B37E24E3E289221DA3 /* SignalLabUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		246A8833B3A706C0500E9D26 /* SignalLabUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC768D20F22210B51DDBFCA5 /* Build configuration list for PBXNativeTarget "SignalLabUITests" */;
+			buildPhases = (
+				1E038B5FA16CBF212587157F /* Sources */,
+				545A810765465C9D0E096013 /* Frameworks */,
+				BB71A7FA9491FE5C7D16432A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4B5C5C443F04B76B4A2938C6 /* PBXTargetDependency */,
+			);
+			name = SignalLabUITests;
+			productName = SignalLabUITests;
+			productReference = 684810B37E24E3E289221DA3 /* SignalLabUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		8BFC06851BB60F2C74E77458 /* SignalLab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 97D5C7A90C34D8B5A7F41B6F /* Build configuration list for PBXNativeTarget "SignalLab" */;
+			buildPhases = (
+				EB5348AB67A86B81E5283D99 /* Sources */,
+				E187C312621B02E1E80327B2 /* Frameworks */,
+				596CC0DD105E5E38C84B94BF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SignalLab;
+			packageProductDependencies = (
+				DCCC3E46878616F6C624C618 /* DexPanels */,
+			);
+			productName = SignalLab;
+			productReference = EFBE33469BE97DB5256F8D9F /* SignalLab.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AB51ACD25485990E64EABA8E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 991B45EFF1D7246B8536C516 /* Build configuration list for PBXProject "SignalLab" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = FCC73DA5EE627460A1A8B961;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				7DE6272AB6CED6DD83153A44 /* XCLocalSwiftPackageReference "apple" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FDFEF7BE14B08ADF557907C8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				8BFC06851BB60F2C74E77458 /* SignalLab */,
+				246A8833B3A706C0500E9D26 /* SignalLabUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		596CC0DD105E5E38C84B94BF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				367146409A3A305A1E5DA810 /* studio.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BB71A7FA9491FE5C7D16432A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1E038B5FA16CBF212587157F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EF1B5F3128475661A978BAFD /* SignalLabUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EB5348AB67A86B81E5283D99 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2DB28883EE202D01FC5DFF96 /* Panels.swift in Sources */,
+				D1B7A1F1285AA19FC7EE6182 /* Signal.swift in Sources */,
+				A7AB749B83E10CAE56CB85C5 /* SignalLabApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4B5C5C443F04B76B4A2938C6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = SignalLab;
+			target = 8BFC06851BB60F2C74E77458 /* SignalLab */;
+			targetProxy = C810F13A90067A79D354E6E1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4C989CC31180759FA384812B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dexagonal.panels.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SignalLab;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		57AC08F5654E0F9E32ACFE3C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dexagonal.panels.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SignalLab;
+			};
+			name = Debug;
+		};
+		86C9049FB8CC434CCEC82BC1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Dex Panels";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dexagonal.panels.showcase;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A40490BC46B618DE8835BF02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		BCF4042E745D5E62FF6074E7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Dex Panels";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dexagonal.panels.showcase;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BEFF11B170C69233ECEEF6A2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		97D5C7A90C34D8B5A7F41B6F /* Build configuration list for PBXNativeTarget "SignalLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				86C9049FB8CC434CCEC82BC1 /* Release */,
+				BCF4042E745D5E62FF6074E7 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		991B45EFF1D7246B8536C516 /* Build configuration list for PBXProject "SignalLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BEFF11B170C69233ECEEF6A2 /* Debug */,
+				A40490BC46B618DE8835BF02 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC768D20F22210B51DDBFCA5 /* Build configuration list for PBXNativeTarget "SignalLabUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4C989CC31180759FA384812B /* Release */,
+				57AC08F5654E0F9E32ACFE3C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		7DE6272AB6CED6DD83153A44 /* XCLocalSwiftPackageReference "apple" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../apple;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		DCCC3E46878616F6C624C618 /* DexPanels */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7DE6272AB6CED6DD83153A44 /* XCLocalSwiftPackageReference "apple" */;
+			productName = DexPanels;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = AB51ACD25485990E64EABA8E /* Project object */;
+}
