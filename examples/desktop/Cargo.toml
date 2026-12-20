@@ -12,3 +12,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+gpui-component = "=1.0.0"
+
+[features]
+smoke = ["gpui/test-support", "gpui_platform/test-support"]

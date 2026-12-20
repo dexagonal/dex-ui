@@ -1,0 +1,314 @@
+//! Exercise real application windows using GPUI's input dispatch and native renderer.
+//! DEX_SMOKE isolates this run from the user's saved data.
+use super::*;
+use dex_panels::{Command, Rect, Zone};
+use dex_panels_gpui::{Metrics, Position};
+use gpui::{
+    AnyWindowHandle, AsyncApp, Entity, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PlatformInput, point, px, size,
+};
+use std::path::PathBuf;
+use std::time::Duration;
+
+struct Probe {
+    board: Entity<Panels>,
+    model: Lab,
+    directory: PathBuf,
+}
+type XY = (f64, f64);
+enum Mouse {
+    Down,
+    Move,
+    Up,
+}
+
+impl Probe {
+    fn host(&self, id: &str, cx: &App) -> AnyWindowHandle {
+        self.board.read(cx).window(id).expect("native host")
+    }
+    fn metrics(&self, id: &str, cx: &App) -> Metrics {
+        self.board.read(cx).metrics(id).unwrap()
+    }
+    fn rect(&self, panel: &str, cx: &App) -> Rect {
+        let b = self.board.read(cx);
+        let id = &b.layout().owner(panel).unwrap().id;
+        let mut r = b
+            .projection(id)
+            .unwrap()
+            .groups
+            .into_iter()
+            .find(|g| g.active == panel)
+            .unwrap()
+            .rect;
+        r.x += 12.;
+        r.y += 60.;
+        r
+    }
+    fn capture(&self, id: &str, name: &str, cx: &mut App) {
+        self.host(id, cx)
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let image = window.render_to_image().expect("offscreen renderer");
+                eprintln!("{name} · {} × {}", image.width(), image.height());
+                image
+                    .save(self.directory.join(format!("{name}.png")))
+                    .unwrap();
+            })
+            .unwrap();
+    }
+    fn key(&self, id: &str, key: &'static str, cx: &mut App) {
+        self.host(id, cx)
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                assert!(
+                    window.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx),
+                    "unhandled {key}"
+                );
+            })
+            .unwrap();
+    }
+    fn mouse(&self, id: &str, p: XY, kind: Mouse, cx: &mut App) {
+        self.host(id, cx)
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let position = point(px(p.0 as f32), px(p.1 as f32));
+                let button = MouseButton::Left;
+                let event = match kind {
+                    Mouse::Down => {
+                        window.dispatch_event(
+                            PlatformInput::MouseMove(MouseMoveEvent {
+                                position,
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                        PlatformInput::MouseDown(MouseDownEvent {
+                            button,
+                            position,
+                            click_count: 1,
+                            ..Default::default()
+                        })
+                    }
+                    Mouse::Move => PlatformInput::MouseMove(MouseMoveEvent {
+                        position,
+                        pressed_button: Some(button),
+                        ..Default::default()
+                    }),
+                    Mouse::Up => PlatformInput::MouseUp(MouseUpEvent {
+                        button,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    }),
+                };
+                window.dispatch_event(event, cx);
+            })
+            .unwrap();
+    }
+    fn drag(&self, window: &str, from: XY, to: XY, cx: &mut App) {
+        self.mouse(window, from, Mouse::Down, cx);
+        self.mouse(window, to, Mouse::Move, cx);
+        self.mouse(window, to, Mouse::Up, cx);
+    }
+    fn edit(&self, command: Command, cx: &mut App) {
+        self.board
+            .update(cx, |b, cx| b.dispatch(command, cx).unwrap());
+    }
+    fn basic_input(&self, cx: &mut App) {
+        self.capture("main", "Desktop", cx);
+        let p = (125., 334.);
+        self.mouse("main", p, Mouse::Down, cx);
+        self.mouse("main", p, Mouse::Up, cx);
+        assert_eq!(self.model.signal.get().index, 2, "library selection");
+        let controls = self.rect("controls", cx);
+        self.drag(
+            "main",
+            (controls.x + 58., controls.y + 104.),
+            (controls.x + controls.w * 0.8, controls.y + 104.),
+            cx,
+        );
+        assert!(
+            self.model.signal.get().params[0] > 500.,
+            "frequency slider {:?}",
+            self.model.signal.get()
+        );
+        let d = self.board.read(cx).projection("main").unwrap().dividers[0].clone();
+        self.drag("main", (d.rect.x + 18., 200.), (d.rect.x + 68., 200.), cx);
+        let now = self.board.read(cx).projection("main").unwrap().dividers[0].offset;
+        assert!(now > d.offset + 25., "split resize {now} vs {}", d.offset);
+        self.key("main", "alt-shift-z", cx);
+        assert_eq!(
+            self.board.read(cx).projection("main").unwrap().dividers[0].offset,
+            d.offset
+        );
+        eprintln!("Verified native preset, slider, separator and keyboard undo.");
+    }
+    fn local_move(&self, cx: &mut App) {
+        let s = self.rect("scope", cx);
+        let from = (s.x + s.w * 0.53, s.y + 19.);
+        let to = (132., 340.);
+        self.mouse("main", from, Mouse::Down, cx);
+        self.mouse("main", to, Mouse::Move, cx);
+        self.capture("main", "Desktop drag", cx);
+        self.mouse("main", to, Mouse::Up, cx);
+        let p = self.board.read(cx).projection("main").unwrap();
+        assert_eq!(p.groups.len(), 3, "blank title-bar drag");
+        assert_eq!(p.groups[0].tabs, ["library", "scope"]);
+        self.key("main", "alt-shift-f", cx);
+        let before = self.rect("scope", cx);
+        self.key("main", "alt-shift-r", cx);
+        self.key("main", "right", cx);
+        self.key("main", "escape", cx);
+        let r = self.rect("scope", cx);
+        assert!(r.w > before.w, "resize float with keyboard");
+        assert_eq!(self.board.read(cx).layout().windows[0].floats.len(), 1);
+        self.drag(
+            "main",
+            (r.x + r.w * 0.6, r.y + 17.),
+            (r.x + r.w * 0.6 + 72., r.y + 92.),
+            cx,
+        );
+        let shifted = self.rect("scope", cx);
+        assert!(shifted.x > r.x + 40. && shifted.y > r.y + 40., "move float");
+        let corner = (shifted.x + shifted.w - 8., shifted.y + shifted.h - 8.);
+        self.drag("main", corner, (corner.0 + 42., corner.1 + 27.), cx);
+        assert!(self.rect("scope", cx).w > shifted.w + 30., "resize float");
+        self.key("main", "alt-shift-f", cx);
+        assert!(self.board.read(cx).layout().windows[0].floats.is_empty());
+        self.edit(
+            Command::Restore {
+                layout: data::studio(),
+            },
+            cx,
+        );
+        self.key("main", "alt-shift-k", cx);
+        self.capture("main", "Desktop shortcuts", cx);
+        self.key("main", "escape", cx);
+        self.key("main", "alt-shift-w", cx);
+        eprintln!(
+            "Verified title bar, stacked tabs, floating frame, docking and extract shortcut."
+        );
+    }
+    fn edit_draft(&self, cx: &mut App) {
+        assert_eq!(self.board.read(cx).layout().windows.len(), 2);
+        self.edit(Command::Focus { id: "notes".into() }, cx);
+        self.capture("main", "Desktop editor", cx);
+        let editor = self.model.editor.borrow().clone().expect("mounted editor");
+        self.host("main", cx)
+            .update(cx, |_, window, cx| {
+                editor.update(cx, |input, cx| {
+                    input.set_value("Unsent signal note", window, cx)
+                });
+                window.resize(size(px(708.), px(480.)));
+            })
+            .unwrap()
+    }
+    fn cross(&self, source: &str, dest: &str, id: &str, over: &str, cx: &mut App) {
+        let a = self.metrics(source, cx);
+        let b = self.metrics(dest, cx);
+        let from = self.rect(id, cx);
+        let to = self.rect(over, cx);
+        let area = [0.5, 0.12, 0.88, 0.04, 0.96]
+            .into_iter()
+            .flat_map(|x| {
+                [0.5, 0.18, 0.84].map(|y| Position {
+                    x: b.origin.x + to.x + to.w * x,
+                    y: b.origin.y + to.y + to.h * y,
+                })
+            })
+            .find(|q| !a.contains(*q))
+            .unwrap_or_else(|| panic!("no exposed target {a:?} {b:?}"));
+        let local = area - a.origin;
+        let start = (from.x + from.w * 0.60, from.y + 18.);
+        let end = (local.x, local.y);
+        eprintln!("Drag {source} {id} {start:?} to {dest} {over} {end:?}");
+        self.mouse(source, start, Mouse::Down, cx);
+        self.mouse(source, end, Mouse::Move, cx);
+        self.capture(dest, "Desktop incoming", cx);
+        self.mouse(source, end, Mouse::Up, cx);
+        assert_eq!(self.board.read(cx).layout().owner(id).unwrap().id, dest);
+    }
+    fn handoff(&self, cx: &mut App) {
+        self.cross("main", "window-2", "notes", "scope", cx);
+        self.capture("window-2", "Desktop secondary", cx);
+        self.check_draft(cx);
+        self.edit(
+            Command::Place {
+                id: "controls".into(),
+                window: "window-2".into(),
+                target: Some("notes".into()),
+                zone: Zone::Right,
+                drag: false,
+            },
+            cx,
+        );
+        let mut rules = self.board.read(cx).catalog().clone();
+        rules.get_mut("controls").unwrap().transfer = false;
+        self.board.update(cx, |b, cx| {
+            b.configure(rules, cx).unwrap();
+            assert!(b.dispatch(Command::Gather, cx).is_err());
+        });
+        self.host("window-2", cx)
+            .update(cx, |_, w, _| w.remove_window())
+            .unwrap();
+    }
+    fn check_draft(&self, cx: &App) {
+        let editor = self.model.editor.borrow();
+        assert_eq!(
+            editor.as_ref().unwrap().read(cx).value().as_ref(),
+            "Unsent signal note"
+        );
+    }
+    fn recovered(&self, cx: &mut App) {
+        let b = self.board.read(cx);
+        assert_eq!(b.layout().windows.len(), 1);
+        assert_eq!(b.layout().windows[0].panels().len(), 5);
+        assert!(b.window("window-2").is_none());
+        self.check_draft(cx);
+        self.board.update(cx, |b, cx| {
+            let mut rules = b.catalog().clone();
+            rules.get_mut("controls").unwrap().transfer = true;
+            b.configure(rules, cx).unwrap();
+            b.set_dark(true, cx);
+        });
+        self.edit(
+            Command::Restore {
+                layout: data::studio(),
+            },
+            cx,
+        );
+        self.host("main", cx)
+            .update(cx, |_, window, _| window.resize(size(px(1280.), px(804.))))
+            .unwrap();
+    }
+}
+async fn frame(cx: &AsyncApp) {
+    cx.background_executor()
+        .timer(Duration::from_millis(260))
+        .await;
+}
+pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut App) {
+    let test = Probe {
+        board,
+        model,
+        directory,
+    };
+    cx.spawn(async move|cx|{
+        frame(cx).await;
+        cx.update(|cx|test.basic_input(cx));
+        frame(cx).await;
+        cx.update(|cx|test.local_move(cx));
+        frame(cx).await;
+        cx.update(|cx|test.edit_draft(cx));
+        frame(cx).await;
+        cx.update(|cx|test.handoff(cx));
+        frame(cx).await;
+        cx.update(|cx|test.recovered(cx));
+        frame(cx).await;
+        cx.update(|cx|{
+            test.capture("main","Desktop dark",cx);
+            eprintln!("Passed native window lifecycle, cross-window drag, policy enforcement and draft recovery.");
+            cx.quit();
+        })
+    }).detach();
+}

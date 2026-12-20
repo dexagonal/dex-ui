@@ -1,0 +1,128 @@
+use dex_panels::{Group, Rect, Viewport};
+use gpui::{App, Pixels, Point, Window};
+
+pub const TOP: f64 = 60.;
+pub const PAD: f64 = 12.;
+pub const HEADER: f64 = 40.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Position {
+    pub x: f64,
+    pub y: f64,
+}
+impl From<Point<Pixels>> for Position {
+    fn from(p: Point<Pixels>) -> Self {
+        Self {
+            x: f32::from(p.x).into(),
+            y: f32::from(p.y).into(),
+        }
+    }
+}
+impl std::ops::Sub for Position {
+    type Output = Position;
+    fn sub(self, other: Position) -> Self {
+        Self {
+            x: self.x - other.x,
+            y: self.y - other.y,
+        }
+    }
+}
+impl std::ops::Add for Position {
+    type Output = Position;
+    fn add(self, other: Position) -> Self {
+        Self {
+            x: self.x + other.x,
+            y: self.y + other.y,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Metrics {
+    /// Top-left of the window's content area in logical screen coordinates.
+    pub origin: Position,
+    pub width: f64,
+    pub height: f64,
+}
+impl Metrics {
+    pub fn from_window(window: &Window, _cx: &App) -> Self {
+        let bounds = window.bounds();
+        let size = window.viewport_size();
+        let mut origin = Position::from(bounds.origin);
+        // GPUI's AppKit backend reports a position local to the current display.
+        #[cfg(target_os = "macos")]
+        if let Some(display) = window.display(_cx) {
+            let bounds =
+                core_graphics::display::CGDisplay::new(u64::from(display.id()) as u32).bounds();
+            origin.x += bounds.origin.x;
+            origin.y += bounds.origin.y;
+        }
+        origin.y += f32::from(bounds.size.height - size.height).max(0.) as f64;
+        Self {
+            origin,
+            width: f32::from(size.width).into(),
+            height: f32::from(size.height).into(),
+        }
+    }
+    pub fn local(self, screen: Position) -> Position {
+        screen - self.origin - Position { x: PAD, y: TOP }
+    }
+    pub fn viewport(self, gap: f64, zoom: bool) -> Viewport {
+        let width = (self.width - 2. * PAD).max(0.);
+        let height = (self.height - TOP - PAD).max(0.);
+        Viewport {
+            width,
+            height,
+            gap,
+            compact: zoom || width < 480. || height < 170.,
+        }
+    }
+    pub fn contains(self, screen: Position) -> bool {
+        let p = screen - self.origin;
+        p.x >= 0. && p.y >= 0. && p.x < self.width && p.y < self.height
+    }
+}
+pub fn body(r: Rect) -> Rect {
+    Rect {
+        x: r.x + PAD + 1.,
+        y: r.y + TOP + HEADER,
+        w: (r.w - 2.).max(0.),
+        h: (r.h - HEADER - 1.).max(0.),
+    }
+}
+pub fn screen_rect(mut r: Rect) -> Rect {
+    r.x += PAD;
+    r.y += TOP;
+    r
+}
+
+/// Keep the active tab in the available strip. The panel picker also lists any overflow.
+pub fn tab_slots(g: &Group) -> Vec<(String, Rect)> {
+    let reserve = if g.rect.w < 255. { 48. } else { 79. };
+    let width = (g.rect.w - reserve).max(1.);
+    let count = ((width / 87.).floor() as usize).max(1).min(g.tabs.len());
+    let active = g
+        .tabs
+        .iter()
+        .position(|id| id == &g.active)
+        .unwrap_or_default();
+    let start = (active + 1).saturating_sub(count);
+    let extent = (width / count as f64).min(135.);
+    g.tabs
+        .iter()
+        .skip(start)
+        .take(count)
+        .enumerate()
+        .map(|(i, id)| {
+            (
+                id.clone(),
+                Rect {
+                    x: g.rect.x + 6. + extent * i as f64,
+                    y: g.rect.y + 1.,
+                    w: extent,
+                    h: HEADER - 2.,
+                },
+            )
+        })
+        .collect()
+}

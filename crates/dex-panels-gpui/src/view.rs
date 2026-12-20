@@ -1,0 +1,250 @@
+use super::*;
+use dex_panels::Rect;
+use geometry::body;
+use gpui::{
+    AnyElement, App, AppContext, Div, Entity, FocusHandle, MouseButton, MouseMoveEvent,
+    MouseUpEvent, Render, Role, Window, canvas, div, prelude::*, px, rgb,
+};
+use input::Request;
+use pointer::Handle;
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// A native view for one host. The registered application root may wrap this entity.
+pub struct PanelWindow {
+    pub(super) id: String,
+    pub(super) panels: Entity<Panels>,
+    pub(super) focus: FocusHandle,
+    pub(super) metrics: Rc<Cell<Metrics>>,
+}
+
+pub(super) fn box_at(r: Rect) -> Div {
+    div()
+        .absolute()
+        .left(px(r.x as f32))
+        .top(px(r.y as f32))
+        .w(px(r.w as f32))
+        .h(px(r.h as f32))
+}
+
+impl PanelWindow {
+    pub(super) fn attach(
+        board: Entity<Panels>,
+        id: String,
+        w: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let focus = cx.focus_handle();
+        w.focus(&focus, cx);
+        let metrics = Rc::new(Cell::new(Metrics::from_window(w, cx)));
+        let name = board.update(cx, |b, _| {
+            b.hosts.insert(
+                id.clone(),
+                Host {
+                    handle: w.window_handle(),
+                    focus: focus.clone(),
+                    metrics: metrics.clone(),
+                    stamp: 0,
+                    zoom: false,
+                },
+            );
+            b.mark_active(&id);
+            if id == MAIN {
+                b.options.title.clone()
+            } else {
+                format!("{} · {}", b.options.title, b.host_name(&id))
+            }
+        });
+        w.set_window_title(&name);
+        cx.new(|cx: &mut Context<Self>| {
+            cx.observe(&board, |_, _, cx| cx.notify()).detach();
+            cx.observe_window_bounds(w, |this, window, cx| {
+                this.metrics.set(Metrics::from_window(window, cx));
+                this.panels.update(cx, |b, cx| {
+                    if b.gesture.take().is_some() {
+                        cx.notify()
+                    }
+                });
+                cx.notify();
+            })
+            .detach();
+            cx.observe_window_activation(w, |this, window, cx| {
+                if window.is_window_active() {
+                    this.panels.update(cx, |b, _| b.mark_active(&this.id))
+                }
+            })
+            .detach();
+            Self {
+                panels: board,
+                id,
+                focus,
+                metrics,
+            }
+        })
+    }
+
+    pub(super) fn click(
+        &self,
+        request: Request,
+    ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + use<> {
+        let board = self.panels.clone();
+        let id = self.id.clone();
+        let focus = self.focus.clone();
+        move |_, w, cx| {
+            w.focus(&focus, cx);
+            board.update(cx, |b, cx| b.request(&id, request.clone(), cx));
+        }
+    }
+
+    pub(super) fn start(
+        &self,
+        handle: Handle,
+    ) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + use<> {
+        let board = self.panels.clone();
+        let id = self.id.clone();
+        let focus = self.focus.clone();
+        let metrics = self.metrics.clone();
+        move |event, w, cx| {
+            cx.stop_propagation();
+            w.focus(&focus, cx);
+            let screen = metrics.get().origin + Position::from(event.position);
+            board.update(cx, |b, cx| {
+                if let Handle::Tab(panel) = &handle
+                    && b.catalog()
+                        .get(panel)
+                        .is_some_and(|p| !p.drag || !p.movable)
+                {
+                    b.perform(Command::Focus { id: panel.clone() }, cx);
+                    return;
+                }
+                if event.click_count == 2
+                    && let Handle::Split(split) = &handle
+                {
+                    b.perform(
+                        Command::Resize {
+                            window: id.clone(),
+                            path: split.path.clone(),
+                            ratio: 0.5,
+                        },
+                        cx,
+                    )
+                } else {
+                    b.begin(&id, handle.clone(), screen, cx)
+                }
+            });
+        }
+    }
+    fn capture(&self) -> AnyElement {
+        let board = self.panels.clone();
+        let metrics = self.metrics.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, _, w, _| {
+                let model = board.clone();
+                let origin = metrics.clone();
+                w.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                    if !phase.capture() || model.read(cx).gesture.is_none() {
+                        return;
+                    }
+                    let pos = origin.get().origin + Position::from(e.position);
+                    model.update(cx, |b, cx| {
+                        if e.pressed_button == Some(MouseButton::Left) {
+                            b.track(pos, cx)
+                        } else {
+                            b.gesture = None;
+                            cx.notify()
+                        }
+                    });
+                });
+                w.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                    if !phase.capture()
+                        || e.button != MouseButton::Left
+                        || board.read(cx).gesture.is_none()
+                    {
+                        return;
+                    }
+                    let pos = metrics.get().origin + Position::from(e.position);
+                    board.update(cx, |b, cx| b.end(pos, cx));
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
+    }
+
+    fn shell(&self, theme: Theme) -> Div {
+        let board = self.panels.clone();
+        let id = self.id.clone();
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .bg(rgb(theme.canvas))
+            .text_size(px(13.))
+            .text_color(rgb(theme.ink))
+            .track_focus(&self.focus)
+            .capture_key_down(move |e, window, cx| {
+                if board.update(cx, |b, cx| b.key(&id, e, cx)) {
+                    cx.stop_propagation();
+                    window.prevent_default()
+                }
+            })
+    }
+
+    fn content(&self, id: String, r: Rect, window: &mut Window, cx: &mut App) -> AnyElement {
+        let state = self.panels.read(cx);
+        let factory = state.options.content.clone();
+        let info = PanelFrame {
+            id: id.clone(),
+            window: self.id.clone(),
+            body: r,
+            theme: state.theme(),
+            dark: state.dark(),
+        };
+        let content = factory(info, window, cx);
+        let board = self.panels.clone();
+        box_at(r)
+            .id(format!("body-{id}"))
+            .role(Role::TabPanel)
+            .aria_label(self.panels.read(cx).title(&id))
+            .overflow_hidden()
+            .capture_any_mouse_down(move |_, _, cx| {
+                if board.read(cx).layout().focus != id {
+                    board.update(cx, |b, cx| b.perform(Command::Focus { id: id.clone() }, cx));
+                }
+            })
+            .child(content)
+            .into_any_element()
+    }
+}
+
+impl Render for PanelWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.metrics.set(Metrics::from_window(window, cx));
+        let board = self.panels.read(cx);
+        let mut root = self.shell(board.theme()).child(self.capture());
+        let Ok(scene) = board.projection(&self.id) else {
+            return root;
+        };
+        root = root.child(self.toolbar(board));
+        if scene.groups.is_empty() {
+            root = root.child(self.empty(board))
+        }
+        for d in &scene.dividers {
+            root = root.child(self.separator(d, board))
+        }
+        for group in scene.groups {
+            let frame = body(group.rect);
+            root = root.child(self.group(&group, self.panels.read(cx), scene.compact));
+            root = root.child(self.content(group.active.clone(), frame, window, cx));
+            if group.floating && self.panels.read(cx).catalog()[&group.active].resize {
+                root = root.child(self.corner(&group, self.panels.read(cx)));
+            }
+        }
+        let board = self.panels.read(cx);
+        root.children(self.drag_feedback(board))
+            .children(self.menu(board))
+            .children(self.message(board))
+    }
+}

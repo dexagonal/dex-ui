@@ -8,3 +8,6 @@ repository.workspace = true
 [dependencies]
 dex-panels.workspace = true
 gpui.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.24"

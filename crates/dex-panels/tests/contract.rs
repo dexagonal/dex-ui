@@ -306,3 +306,30 @@ fn linked_rows_align_on_first_projection_despite_different_minima() {
     assert_eq!(result.dividers[1].offset, 360.);
     assert_eq!(result.dividers[1].offset, result.dividers[2].offset);
 }
+
+#[test]
+fn rejected_and_preview_only_actions_leave_both_history_stacks_untouched() {
+    let (initial, rules) = start();
+    let mut store = PanelStore::new(initial.clone(), rules.clone())
+        .unwrap()
+        .with_history_limit(2);
+    let extract = Edit::Run(Command::Extract {
+        id: "a".into(),
+        window: "aux".into(),
+    });
+    let next = store.preview(&extract, 0).unwrap();
+    assert_eq!(store.layout(), &initial);
+    assert!(!store.can_undo());
+    store.dispatch(&extract, 0).unwrap();
+    assert_eq!(store.layout(), &next);
+    assert_eq!(store.dispatch(&extract, 0), Err(Error::Stale));
+    store.dispatch(&Edit::Undo, 1).unwrap();
+    assert_eq!(store.layout(), &initial);
+    assert!(store.can_redo());
+    store.dispatch(&Edit::Redo, 2).unwrap();
+    assert_eq!(store.layout(), &next);
+    store.configure(rules).unwrap();
+    assert!(!store.can_undo());
+    assert_eq!(store.dispatch(&Edit::Undo, 4), Err(Error::Target));
+    assert_eq!(store.revision(), 4);
+}
