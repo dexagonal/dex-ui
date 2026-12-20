@@ -2,9 +2,111 @@ import XCTest
 
 @MainActor
 final class SignalLabUITests: XCTestCase {
-    func testSignalAcrossViews() {
+    private func start() -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment["DEX_TEST_PROFILE"] = UUID().uuidString
         app.launch()
+        return app
+    }
+
+    func testDragFromBlankTitleAndUndo() {
+        let app = start()
+        let menu = app.buttons["actions-scope"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        let origin = menu.coordinate(withNormalizedOffset: CGVector(dx: -1.6, dy: 0.5))
+        let switcher = app.buttons["switch-scope"]
+        let library = app.buttons["actions-library"]
+        if switcher.exists {
+            let controls = app.buttons["switch-controls"]
+            let prior = switcher.frame.midX
+            origin.press(
+                forDuration: 0.18,
+                thenDragTo: controls.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            XCTAssertGreaterThan(switcher.frame.midX, prior)
+            app.buttons["Undo layout"].tap()
+            XCTAssertEqual(switcher.frame.midX, prior, accuracy: 2)
+        } else {
+            XCTAssertTrue(library.exists)
+            let panel = app.buttons["preset-5"]
+            let prior = menu.frame.midX
+            origin.press(
+                forDuration: 0.18,
+                thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(menu.exists)
+            menu.tap()
+            app.buttons["Undo layout"].firstMatch.tap()
+            XCTAssertTrue(library.waitForExistence(timeout: 3))
+            XCTAssertEqual(menu.frame.midX, prior, accuracy: 2)
+            let top = library.coordinate(withNormalizedOffset: CGVector(dx: -1.3, dy: 2.5))
+            origin.press(forDuration: 0.18, thenDragTo: top)
+            XCTAssertLessThan(menu.frame.minY, library.frame.minY)
+            XCTAssertEqual(menu.frame.midX, library.frame.midX, accuracy: 2)
+        }
+    }
+
+    func testLongPressAndFloat() {
+        let app = start()
+        let label = app.buttons["tab-scope"]
+        XCTAssertTrue(label.waitForExistence(timeout: 8))
+        let thumb = app.buttons["switch-scope"]
+        if thumb.exists {
+            let before = thumb.frame.midX
+            label.press(forDuration: 0.65, thenDragTo: app.buttons["switch-controls"])
+            XCTAssertGreaterThan(thumb.frame.midX, before)
+            app.typeKey("z", modifierFlags: [.alternate, .shift])
+            XCTAssertEqual(thumb.frame.midX, before, accuracy: 2)
+            return
+        }
+        let library = app.buttons["actions-library"]
+        label.press(forDuration: 0.65, thenDragTo: app.buttons["preset-5"])
+        XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+        app.typeKey("z", modifierFlags: [.alternate, .shift])
+        XCTAssertTrue(library.waitForExistence(timeout: 3))
+        let menu = app.buttons["actions-scope"]
+        menu.tap()
+        app.buttons["Float panel"].tap()
+        let corner = app.images["corner-scope"]
+        XCTAssertTrue(corner.waitForExistence(timeout: 3))
+        let title = menu.coordinate(withNormalizedOffset: CGVector(dx: -1.6, dy: 0.5))
+        let x = menu.frame.midX
+        title.press(forDuration: 0.15, thenDragTo: title.withOffset(CGVector(dx: 50, dy: 15)))
+        XCTAssertGreaterThan(menu.frame.midX, x + 30)
+        let handle = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let width = corner.frame.midX
+        handle.press(forDuration: 0.15, thenDragTo: handle.withOffset(CGVector(dx: 50, dy: 20)))
+        XCTAssertGreaterThan(corner.frame.midX, width + 30)
+        menu.tap()
+        app.buttons["Dock panel"].tap()
+        XCTAssertTrue(corner.waitForNonExistence(timeout: 3))
+    }
+
+    func testHardwareShortcut() {
+        let app = start()
+        XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 8))
+        app.typeKey("k", modifierFlags: [.alternate, .shift])
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3))
+    }
+
+    func testSettingsPersist() {
+        let app = start()
+        let settings = app.buttons["settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        let drag = app.switches["Drag"].firstMatch
+        XCTAssertTrue(drag.waitForExistence(timeout: 3))
+        drag.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(drag.value as? String, "0")
+        app.buttons["Done"].firstMatch.tap()
+        app.terminate()
+        app.launch()
+        settings.tap()
+        XCTAssertTrue(drag.waitForExistence(timeout: 3))
+        XCTAssertEqual(drag.value as? String, "0")
+    }
+
+    func testSignalAcrossViews() {
+        let app = start()
         let switcher = app.buttons["switch-library"]
         if switcher.waitForExistence(timeout: 3) { switcher.tap() }
         let preset = app.buttons["preset-2"]

@@ -11,6 +11,7 @@
 		367146409A3A305A1E5DA810 /* studio.json in Resources */ = {isa = PBXBuildFile; fileRef = B28C64D6EF5781D4071301F2 /* studio.json */; };
 		4D9619F7545265982D5BF8DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1120E558BAFAFC98A1DEB95E /* Foundation.framework */; };
 		4FA441F3CA1FB5877478159B /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1120E558BAFAFC98A1DEB95E /* Foundation.framework */; };
+		77C4E413CD2B559D14D79FF0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 40C40BCA2A47C160DCD8D044 /* Assets.xcassets */; };
 		85239C6E6EB2D94230E3FC58 /* DexPanels in Frameworks */ = {isa = PBXBuildFile; productRef = DCCC3E46878616F6C624C618 /* DexPanels */; };
 		A7AB749B83E10CAE56CB85C5 /* SignalLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CE90135E2769868863A5FC9 /* SignalLabApp.swift */; };
 		D1B7A1F1285AA19FC7EE6182 /* Signal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80679B8DEC3FBCD5911506B /* Signal.swift */; };
@@ -29,6 +30,7 @@
 
 /* Begin PBXFileReference section */
 		1120E558BAFAFC98A1DEB95E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		40C40BCA2A47C160DCD8D044 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		48EC30DA204A4EBFB316A2F5 /* SignalLabUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignalLabUITests.swift; sourceTree = "<group>"; };
 		684810B37E24E3E289221DA3 /* SignalLabUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SignalLabUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8CE90135E2769868863A5FC9 /* SignalLabApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignalLabApp.swift; sourceTree = "<group>"; };
@@ -65,6 +67,7 @@
 				92033D41F5D795AD6E32B032 /* Panels.swift */,
 				F80679B8DEC3FBCD5911506B /* Signal.swift */,
 				8CE90135E2769868863A5FC9 /* SignalLabApp.swift */,
+				40C40BCA2A47C160DCD8D044 /* Assets.xcassets */,
 			);
 			name = SignalLab;
 			path = SignalLab;
@@ -195,6 +198,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				367146409A3A305A1E5DA810 /* studio.json in Resources */,
+				77C4E413CD2B559D14D79FF0 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

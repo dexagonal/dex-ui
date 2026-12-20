@@ -2,14 +2,27 @@ import SwiftUI
 
 extension PanelWorkspace {
     @ViewBuilder
-    func actions(_ id:String,canPair:Bool) -> some View {
-        if store.canUndo { Button(labels.undo, action:store.undo) }
+    func actions(_ id: String, canPair: Bool) -> some View {
+        if store.canUndo { Button(labels.undo, action: store.undo) }
+        if store.canRedo { Button(labels.redo, action: store.redo) }
         if canPair {
-            Button(labels.showAll) { pair = nil; single = false }
-            Button(labels.single) { pair = nil; single = true; store.select(id) }
+            if geometry?.compact == false {
+                Button(labels.showAll) {
+                    pair = nil
+                    single = false
+                }
+            }
+            Button(labels.single) {
+                pair = nil
+                single = true
+                store.select(id)
+            }
             Menu(labels.compare) {
                 ForEach(store.panels.filter { $0.id != id }) { p in
-                    Button(p.title) { store.select(id); pair = p.id }
+                    Button(p.title) {
+                        store.select(id)
+                        pair = p.id
+                    }
                 }
             }
         }
@@ -19,17 +32,27 @@ extension PanelWorkspace {
             }
         }
         if let p = store.panel(id), p.policy.move {
-            let index = store.order.firstIndex(of:id) ?? 0
-            Button(labels.earlier) { store.step(id,by:-1) }.disabled(index == 0)
-            Button(labels.later) { store.step(id,by:1) }.disabled(index + 1 == store.order.count)
-            if canPair {
+            if geometry?.compact == false && !single && pair == nil {
+                if store.floating(id) != nil {
+                    Button(labels.dock) { store.dock(id) }
+                } else if p.policy.float {
+                    Button(labels.floating) { store.float(id) }
+                }
+            }
+            if geometry?.compact != false || single || pair != nil {
+                let index = store.order.firstIndex(of: id) ?? 0
+                Button(labels.earlier) { store.step(id, by: -1) }.disabled(index == 0)
+                Button(labels.later) { store.step(id, by: 1) }.disabled(index + 1 == store.order.count)
+            }
+            if geometry != nil {
                 Menu(labels.move) {
-                    ForEach(store.panels.filter { $0.id != id }) { other in
+                    ForEach(store.panels.filter { $0.id != id && store.floating($0.id) == nil }) { other in
                         Menu(other.title) {
-                            ForEach(PanelEdge.allCases,id:\.self) { edge in
+                            ForEach(PanelEdge.allCases, id: \.self) { edge in
                                 Button(labels.edges[edge] ?? edge.rawValue) {
-                                    store.move(id,to:other.id,edge:edge)
-                                    pair = nil; single = false
+                                    store.move(id, to: other.id, edge: edge)
+                                    pair = nil
+                                    single = false
                                 }
                             }
                         }
@@ -49,29 +72,34 @@ struct PanelDivider: View {
     let change: (CGFloat) -> Void
     @GestureState private var movement: CGFloat = 0
 
-    private func value(_ amount:CGFloat)->CGFloat {
-        let desired = abs(offset+amount-span*0.5)<6 ? span*0.5 : offset+amount
-        return min(high,max(low,desired))/span
+    private func value(_ amount: CGFloat) -> CGFloat {
+        let desired = abs(offset + amount - span * 0.5) < 6 ? span * 0.5 : offset + amount
+        return min(high, max(low, desired)) / span
     }
 
     var body: some View {
         ZStack {
             Color.clear
             Capsule().fill(enabled ? theme.muted.opacity(0.5) : Color.clear)
-                .frame(width:horizontal ? 4 : 32,height:horizontal ? 32 : 4)
+                .frame(width: horizontal ? 4 : 32, height: horizontal ? 32 : 4)
             if movement != 0 {
-                theme.accent.frame(width:horizontal ? 3 : nil,height:horizontal ? nil : 3)
-                    .offset(x:horizontal ? value(movement)*span-offset : 0,
-                            y:horizontal ? 0 : value(movement)*span-offset)
+                theme.accent.frame(width: horizontal ? 3 : nil, height: horizontal ? nil : 3)
+                    .offset(
+                        x: horizontal ? value(movement) * span - offset : 0,
+                        y: horizontal ? 0 : value(movement) * span - offset)
             }
-        }.frame(width:horizontal ? extent : nil,height:horizontal ? nil : extent)
-        .contentShape(Rectangle().inset(by:-12))
-        .gesture(DragGesture(minimumDistance:3,coordinateSpace:.global)
-            .updating($movement) { v,s,_ in s = horizontal ? v.translation.width : v.translation.height }
-            .onEnded { v in change(value(horizontal ? v.translation.width : v.translation.height)) })
-        .allowsHitTesting(enabled).accessibilityElement().accessibilityLabel(label)
-        .accessibilityValue(Text(value(0),format:.percent.precision(.fractionLength(0))))
-        .accessibilityAdjustableAction { d in if enabled { change(value(d == .increment ? 24 : -24)) } }
-        .accessibilityHidden(!enabled)
+        }.frame(width: horizontal ? extent : nil, height: horizontal ? nil : extent)
+            .contentShape(Rectangle().inset(by: -16))
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($movement) { v, s, _ in
+                        s = horizontal ? v.translation.width : v.translation.height
+                    }
+                    .onEnded { v in change(value(horizontal ? v.translation.width : v.translation.height)) }
+            )
+            .allowsHitTesting(enabled).accessibilityElement().accessibilityLabel(label)
+            .accessibilityValue(Text(value(0), format: .percent.precision(.fractionLength(0))))
+            .accessibilityAdjustableAction { d in if enabled { change(value(d == .increment ? 24 : -24)) } }
+            .accessibilityHidden(!enabled)
     }
 }

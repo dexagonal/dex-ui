@@ -1,5 +1,5 @@
-import Foundation
 import DexPanelsCore
+import Foundation
 
 public enum PanelError: Error, Equatable {
     case invalidDocument
@@ -28,13 +28,13 @@ struct Projection: Decodable, Equatable {
 }
 
 enum Core {
-    static func send(_ request: [String:Any]) throws -> [String:Any] {
+    static func send(_ request: [String: Any]) throws -> [String: Any] {
         let data = try JSONSerialization.data(withJSONObject: request)
         guard let response = String(decoding: data, as: UTF8.self).withCString({ dex_panels_call($0) })
         else { throw PanelError.invalidDocument }
         defer { dex_panels_free(response) }
         let bytes = Data(bytes: response, count: strlen(response))
-        guard let reply = try JSONSerialization.jsonObject(with: bytes) as? [String:Any]
+        guard let reply = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
         else { throw PanelError.invalidDocument }
         if let message = reply["error"] as? String { throw PanelError.rejected(message) }
         return reply
@@ -46,10 +46,13 @@ enum Core {
         return try JSONSerialization.jsonObject(with: JSONEncoder().encode(map))
     }
 
-    static func project(_ layout: [String:Any], catalog: Any, size: CGSize, gap: CGFloat) throws -> Projection {
-        let result = try send(["layout":layout, "catalog":catalog,
-            "viewport":["width":size.width,"height":size.height,"gap":gap]])
+    static func project(_ layout: [String: Any], catalog: Any, size: CGSize, gap: CGFloat) throws -> Projection
+    {
+        let result = try send([
+            "layout": layout, "catalog": catalog,
+            "viewport": ["width": size.width, "height": size.height, "gap": gap],
+        ])
         guard let value = result["projection"] else { throw PanelError.invalidDocument }
-        return try JSONDecoder().decode(Projection.self, from: JSONSerialization.data(withJSONObject:value))
+        return try JSONDecoder().decode(Projection.self, from: JSONSerialization.data(withJSONObject: value))
     }
 }

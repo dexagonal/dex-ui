@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [.library(name: "DexPanels", targets: ["DexPanels"])],
     targets: [
-        .binaryTarget(name: "DexPanelsCore", path: ".build/DexPanelsCore.xcframework"),
+        .binaryTarget(name: "DexPanelsCore", path: "Artifacts/DexPanelsCore.xcframework"),
         .target(name: "DexPanels", dependencies: ["DexPanelsCore"]),
         .testTarget(name: "DexPanelsTests", dependencies: ["DexPanels"])
     ]

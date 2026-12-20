@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct PanelPolicy: Encodable, Sendable {
+public struct PanelPolicy: Codable, Equatable, Sendable {
     public var move = true
     public var drag = true
     public var resize = true
@@ -38,14 +38,32 @@ public struct PanelLabels: Sendable {
     public var inspect = "Open in sheet"
     public var done = "Done"
     public var undo = "Undo layout"
+    public var redo = "Redo layout"
+    public var floating = "Float panel"
+    public var dock = "Dock panel"
+    public var titleBar = "Drag panel"
+    public var previous = "Previous panel"
+    public var next = "Next panel"
+    public var keyboard = "Keyboard shortcuts"
+    public var settings = "Workspace settings"
+    public var policies = "Panel permissions"
+    public var current = "Panel"
+    public var drag = "Drag"
+    public var resize = "Resize"
+    public var clear = "Unassigned"
+    public var conflict = "Another action already uses this shortcut."
+    public var reset = "Restore defaults"
+    public var keys = "Key"
+    public var modifiers = "Modifiers"
+    public var resetLayout = "Reset layout"
     public var compare = "Compare"
     public var single = "Single panel"
     public var showAll = "Full layout"
     public var more = "More"
     public var restricted = "This change is unavailable."
-    public var edges: [PanelEdge:String] = [
-        .left:"Left", .right:"Right", .top:"Above", .bottom:"Below",
-        .stack:"As a tab", .before:"Before", .after:"After"
+    public var edges: [PanelEdge: String] = [
+        .left: "Left", .right: "Right", .top: "Above", .bottom: "Below",
+        .stack: "As a tab", .before: "Before", .after: "After",
     ]
     public init() {}
 }
