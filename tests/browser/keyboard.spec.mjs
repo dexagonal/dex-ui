@@ -93,7 +93,8 @@ test('visible pane navigation skips hidden tabs, preserves edits and does not cr
   await expect(tab(p, 'spectrum')).toBeFocused()
 })
 
-test('a remapped pane shortcut persists and its menu hint follows the new key', async ({ lab: p }) => {
+test('a remapped pane shortcut keeps its binding and uses local menu labels', async ({ lab: p }) => {
+  await p.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }))
   await btn(p, 'Keyboard shortcuts').click()
   const remap = p.locator('[data-key=nextPane]')
   await remap.click()
@@ -101,13 +102,16 @@ test('a remapped pane shortcut persists and its menu hint follows the new key', 
   await expect(remap).toBeFocused()
   await remap.click()
   await p.keyboard.press('Control+Shift+Space')
+  await expect(remap).toHaveText('Control + Shift + Space')
   await p.keyboard.press('Escape')
+  await p.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
   await p.reload()
   await tab(p, 'scope').press(next)
   await expect(tab(p, 'scope')).toBeFocused()
   await p.keyboard.press(open)
   const hint = option(p, 'Next pane')
-  await expect(hint.locator('kbd')).toHaveText('Control + Shift + Space')
+  await expect(hint.locator('kbd')).toHaveText('⌃⇧Space')
+  await expect(option(p, 'Previous pane').locator('kbd')).toHaveText('⌥⇧↑')
   await expect(hint).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Space')
   await p.keyboard.press('Control+Shift+Space')
   await expect(tab(p, 'spectrum')).toBeFocused()

@@ -295,7 +295,10 @@ impl Panels {
         if self.set_keys(keys, cx).is_ok() {
             self.menu = Some((window.into(), Menu::Keys(None)))
         } else {
-            self.notify("Use a unique shortcut with Alt, Command or Control.", cx)
+            self.notify(
+                "Choose an unused shortcut with a modifier other than Shift.",
+                cx,
+            )
         }
     }
 

@@ -22,15 +22,21 @@ pub(super) fn register_bindings(cx: &mut gpui::App) {
 
 impl Panels {
     fn shortcut_label(&self, action: Action) -> String {
+        let mac = cfg!(target_os = "macos");
         self.keys()[action.id()]
             .split('-')
             .map(|part| match part {
+                "ctrl" if mac => "⌃".into(),
+                "alt" if mac => "⌥".into(),
+                "shift" if mac => "⇧".into(),
+                "cmd" if mac => "⌘".into(),
+                "ctrl" if cfg!(windows) => self.t("Control"),
+                "cmd" if cfg!(windows) => self.t("Win"),
+                "ctrl" => self.t("Ctrl"),
                 "alt" => self.t("Alt"),
-                "ctrl" => self.t("Control"),
-                "space" | " " => self.t("Space"),
                 "shift" => self.t("Shift"),
-                "cmd" if cfg!(target_os = "macos") => self.t("Cmd"),
                 "cmd" => self.t("Meta"),
+                "space" | " " => self.t("Space"),
                 "up" => "↑".into(),
                 "down" => "↓".into(),
                 "left" => "←".into(),
@@ -38,7 +44,7 @@ impl Panels {
                 key => key.to_uppercase(),
             })
             .collect::<Vec<_>>()
-            .join(" + ")
+            .join(if mac { "" } else { " + " })
     }
     pub(super) fn host_name(&self, id: &str) -> String {
         if id == MAIN {

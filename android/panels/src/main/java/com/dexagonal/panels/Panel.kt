@@ -71,8 +71,8 @@ data class PanelText(
     val conflict: String = "Another action already uses this shortcut.",
     val restricted: String = "This change is unavailable.",
     val modifierNames: Map<Modifiers, String> = mapOf(
-        Modifiers.AltShift to "Alt + Shift", Modifiers.CtrlShift to "Control + Shift",
-        Modifiers.MetaShift to "Meta + Shift", Modifiers.CtrlAlt to "Control + Alt"
+        Modifiers.AltShift to "Alt + Shift", Modifiers.CtrlShift to "Ctrl + Shift",
+        Modifiers.MetaShift to "Meta + Shift", Modifiers.CtrlAlt to "Ctrl + Alt"
     ),
     val done: String = "Done",
     val edgeNames: Map<Edge, String> = mapOf(

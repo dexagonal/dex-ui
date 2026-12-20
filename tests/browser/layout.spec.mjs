@@ -111,7 +111,9 @@ test('keyboard move, focus mode, floating frame grip, resize and dock', async ({
   await expect(float).toHaveAttribute('data-floating', 'false')
 })
 
-test('remapping detects conflicts and persists across a reload', async ({ lab: p }) => {
+test('remapping detects conflicts and persists across a reload on Windows', async ({ lab: p }) => {
+  await p.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }))
+  await p.reload()
   await btn(p, 'Keyboard shortcuts').click()
   const key = p.locator('[data-key=move]')
   await key.click()

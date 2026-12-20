@@ -23,6 +23,15 @@ public enum PanelModifiers: String, CaseIterable, Codable, Sendable {
     case commandShift = "Command + Shift"
     case controlOption = "Control + Alt"
 
+    var symbols: String {
+        switch self {
+        case .optionShift: "⌥⇧"
+        case .controlShift: "⌃⇧"
+        case .commandShift: "⇧⌘"
+        case .controlOption: "⌃⌥"
+        }
+    }
+
     var flags: EventModifiers {
         switch self {
         case .optionShift: [.option, .shift]
@@ -40,7 +49,7 @@ public struct PanelChord: Codable, Hashable, Sendable {
         self.key = key.lowercased()
         self.modifiers = modifiers
     }
-    var title: String { modifiers.rawValue + " + " + key.capitalized }
+    var title: String { modifiers.symbols + key.capitalized }
     static let keys = ["←", "→", "↑", "↓", "space"] + "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init)
     var shortcut: KeyboardShortcut? {
         guard Self.keys.contains(key), let character = key.first else { return nil }

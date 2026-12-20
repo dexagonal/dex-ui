@@ -43,7 +43,7 @@ public struct PanelSettings: View {
                             }
                             if store.bindings.values[action] != nil {
                                 Picker(labels.modifiers, selection: modifiers(action)) {
-                                    ForEach(PanelModifiers.allCases, id: \.self) { m in Text(m.rawValue).tag(m)
+                                    ForEach(PanelModifiers.allCases, id: \.self) { m in Text(m.symbols).tag(m)
                                     }
                                 }
                             }

@@ -123,7 +123,7 @@ Use SwiftUI with UIKit integration where necessary and Jetpack Compose on Androi
 
 ## Keyboard and accessibility
 
-Register actions by semantic ID. The default modifier pair is Alt + Shift (Option + Shift on macOS). Expose visible shortcut help, rebinding, clearing, conflict feedback and a reset. Keep keymaps separate from saved arrangements and allow the app to override the defaults. Scope handlers to the active workspace. Do not steal composition, typing, system, editor or terminal shortcuts.
+Register actions by semantic ID. The default modifier pair is **⌥⇧** on Apple keyboards and **Alt + Shift** on Windows, Linux and Android. Expose visible shortcut help, rebinding, clearing, conflict feedback and a reset. Keep keymaps separate from saved arrangements and allow the app to override the defaults. Scope handlers to the active workspace. Do not steal composition, typing, system, editor or terminal shortcuts.
 
 | Keys after modifiers | Action |
 | --- | --- |
@@ -134,6 +134,8 @@ Register actions by semantic ID. The default modifier pair is Alt + Shift (Optio
 | F, W, G | Float or dock, extract, gather |
 | Z, Y | Undo, redo layout |
 | P, K | Panel menu, shortcut settings |
+
+Use the platform’s shortcut labels in menus and editors. On Apple platforms, show **⌃** (Control), **⌥** (Option), **⇧** (Shift) and **⌘** (Command) in that order, without separators. On Windows, use **Control**, **Alt**, **Shift**, **Win** and **Space** with a plus sign between keys. Linux and Android use **Ctrl** and **Meta**. Changing the display format leaves the binding and accessible key names intact.
 
 Visit docked groups in split-tree order, then floats in stable panel ID order. Continue through other windows of the same workspace in document order and wrap. Raising a float must not change its position in that traversal. In a comparison, focus can change sides while both panes stay in place. Focus commands preserve panel ownership, permissions and layout undo history. In a single-pane view, use Left and Right with the modifiers to change views. Plain Left and Right on web tabs select adjacent tabs in the same strip.
 

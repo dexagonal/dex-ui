@@ -21,10 +21,15 @@ test('noncanonical bindings cannot bypass conflict detection or create unreachab
   assert.equal(keymap({ move: 'Control+Alt+Shift+Meta+KeyB' }).move, 'Control+Alt+Shift+Meta+KeyB')
 })
 
-test('shortcut labels spell out modifiers and Space in title case', () => {
-  assert.equal(
-    display(binding({ code: 'Space', ctrlKey: true, altKey: true, shiftKey: true })),
-    'Control + Alt + Shift + Space',
-  )
-  assert.equal(display(defaults.nextPane), 'Alt + Shift + ↓')
+test('shortcut labels follow the host platform without changing the binding', () => {
+  const combo = binding({ code: 'Space', ctrlKey: true, altKey: true, shiftKey: true })
+  assert.equal(combo, 'Control+Alt+Shift+Space')
+  assert.equal(display(combo, 'Win32'), 'Control + Alt + Shift + Space')
+  assert.equal(display(combo, 'MacIntel'), '⌃⌥⇧Space')
+  assert.equal(display('Alt+Shift+Meta+KeyK', 'iPad'), '⌥⇧⌘K')
+  assert.equal(display('Meta+KeyK', 'Win32'), 'Win + K')
+  assert.equal(display('Control+Shift+KeyK', 'Linux x86_64'), 'Ctrl + Shift + K')
+  assert.equal(display(defaults.nextPane, 'MacIntel'), '⌥⇧↓')
+  assert.equal(display(defaults.nextPane, 'Win32'), 'Alt + Shift + ↓')
+  assert.equal(display('', 'MacIntel'), '')
 })

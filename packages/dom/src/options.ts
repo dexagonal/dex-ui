@@ -1,5 +1,5 @@
 import type { Failure, Zone } from '@dexagonal/panels'
-import type { Action, Keymap } from './shortcuts.js'
+import { display, type Action, type Keymap } from './shortcuts.js'
 
 export interface PanelView {
   title: string
@@ -103,6 +103,6 @@ export const english = {
   stale: 'The layout changed. Start the move again.',
   unavailable: 'This action is unavailable here.',
   conflict: 'Another action uses these keys.',
-  modifier: 'Include Alt, Control or Meta with a key.',
+  modifier: `Include ${display('Alt')}, ${display('Control')} or ${display('Meta')} with a key.`,
 } satisfies Record<Action | Zone | Issue, string> & Record<string, string>
 export type Labels = Record<keyof typeof english, string>

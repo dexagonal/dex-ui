@@ -28,13 +28,20 @@ export function binding(event: KeyboardEvent) {
 export function ariaBinding(combo: string) {
   return combo.replace(/(Key|Digit)(?=[A-Z0-9]$)/, '')
 }
-export function display(combo: string) {
+const arrows: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }
+const appleKeys: Record<string, string> = { Control: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' }
+
+export function display(combo: string, platform = globalThis.navigator?.platform ?? '') {
+  const apple = /^(Mac|iPhone|iPad|iPod)/.test(platform)
+  const names: Record<string, string> = apple
+    ? appleKeys
+    : /^Win/.test(platform)
+      ? { Meta: 'Win' }
+      : { Control: 'Ctrl' }
   return ariaBinding(combo)
-    .replace('ArrowLeft', '←')
-    .replace('ArrowRight', '→')
-    .replace('ArrowUp', '↑')
-    .replace('ArrowDown', '↓')
-    .replaceAll('+', ' + ')
+    .split('+')
+    .map((key) => names[key] ?? arrows[key] ?? key)
+    .join(apple ? '' : ' + ')
 }
 export function validateBinding(map: Keymap, action: Action, value: string) {
   if (!value) return
