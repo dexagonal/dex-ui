@@ -21,7 +21,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets["main"].assets.srcDir("../../fixtures")
-    androidResources { ignoreAssetsPattern = "expected.json:trace.json" }
 }
 dependencies {
     implementation(project(":panels"))

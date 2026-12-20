@@ -17,7 +17,12 @@ import {
 } from '@dexagonal/panels'
 
 const fixture = (name) =>
-  JSON.parse(readFileSync(new URL('../fixtures/' + name + '.json', import.meta.url), 'utf8'))
+  JSON.parse(
+    readFileSync(
+      new URL('../crates/dex-panels/tests/fixtures/' + name + '.json', import.meta.url),
+      'utf8',
+    ),
+  )
 const { catalog, start, steps } = fixture('trace')
 const viewport = { width: 997, height: 661, gap: 9 }
 const frame = { x: 0.15, y: 0.24, w: 0.4, h: 0.5 }

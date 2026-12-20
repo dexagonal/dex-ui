@@ -1,7 +1,7 @@
 use dex_panels::*;
 use serde_json::{Value, json};
 
-const TRACE: &str = include_str!("../../../fixtures/trace.json");
+const TRACE: &str = include_str!("fixtures/trace.json");
 
 fn start() -> (Layout, Catalog) {
     let t: Value = serde_json::from_str(TRACE).unwrap();
@@ -51,7 +51,7 @@ fn shared_trace() {
     }
     // The TypeScript tests replay the same trace against these full snapshots.
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/expected.json");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/expected.json");
     if std::env::var_os("DEX_UPDATE_GOLDEN").is_some() {
         std::fs::write(&path, serde_json::to_string(&snapshots).unwrap() + "\n").unwrap();
     }
