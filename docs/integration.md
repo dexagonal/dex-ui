@@ -1,0 +1,248 @@
+# Embedding Dex Panels
+
+Start with stable panel IDs and a default layout. Keep the document or stream behind each panel in the app. A panel is a view onto that state. It can switch tabs, change parents, or disappear temporarily while a phone shows another view.
+
+Use the same IDs in the catalog, layout and renderer. The examples below use `plot` and `tools`. Save this as `layout.json` for the native mobile examples.
+
+```json
+{
+  "version": 1,
+  "focus": "plot",
+  "windows": [{
+    "id": "main",
+    "root": {
+      "kind": "split", "axis": "x", "ratio": 0.65,
+      "first": { "kind": "stack", "tabs": ["plot"], "active": "plot" },
+      "second": { "kind": "stack", "tabs": ["tools"], "active": "tools" }
+    },
+    "floats": []
+  }]
+}
+```
+
+## Web
+
+Run `npm ci` and `npm run pack:web` in the Dex UI checkout. This builds and verifies the local tarballs. In a separate app, install the engine and renderer together. Replace the path with the directory you built.
+
+```sh
+LIB=/path/to/dex-ui/dist/packages
+npm install "$LIB/dexagonal-panels-0.1.0.tgz" "$LIB/dexagonal-panels-dom-0.1.0.tgz"
+```
+
+For React, include `"$LIB/dexagonal-panels-react-0.1.0.tgz"` in the same install command. Provide React and React DOM 18.3 or later as peers. Use an ESM bundler with CSS imports. The React and plain DOM examples below are alternative owners of a workspace. Mount one per root.
+
+### Create a store
+
+```ts
+import { PanelStore, split, stack, workspace } from '@dexagonal/panels'
+
+const rules = {
+  plot: { minWidth: 240, minHeight: 160 },
+  tools: { transfer: false, minWidth: 192 },
+}
+const initial = workspace(split('x', 0.65, stack('plot'), stack('tools')), 'plot')
+export const store = new PanelStore(initial, rules)
+```
+
+To resume, pass saved text through `parseLayout(saved, rules)` before constructing the store. Catch invalid snapshots and use the known default. Save `JSON.stringify(layout)` in a `store.subscribe(({ layout }) => …)` callback. The return value unsubscribes. Persist user preferences such as key bindings separately. Do not mix document contents with layout history.
+
+### Plain DOM
+
+Give the parent a definite height. A host inside a flex or grid layout may need `min-height: 0` and `min-width: 0` so it can shrink.
+
+```html
+<main id="workspace" style="height: 100dvh"></main>
+```
+
+```ts
+import { PanelWorkspace } from '@dexagonal/panels-dom'
+import '@dexagonal/panels-dom/style.css'
+import { store } from './store.js'
+
+const host = new PanelWorkspace(document.getElementById('workspace')!, store, {
+  title: 'Monitor',
+  panels: {
+    plot: { title: 'Plot', mount: root => { root.textContent = 'Current sample' } },
+    tools: { title: 'Tools', mount: root => { root.append(document.createElement('input')) } },
+  },
+  theme: 'auto',
+  tokens: { '--dx-accent': '#166e70', '--dx-radius': '8px' },
+  keymap: { extract: 'Ctrl+Shift+KeyE' },
+})
+```
+
+The same content container moves with its panel. A `mount` callback may return a cleanup function. Use `host.destroy()` when the entire workspace unmounts. Listen for resize and visibility changes if a panel draws charts. `onVisibility(id, visible)` can suspend expensive rendering while the model keeps receiving updates.
+
+Call `host.invoke('extract', 'plot')` directly from a click handler. Use `host.invoke('gather')` to return all panels. For explicit placement use `host.run({ type: 'place', id: 'plot', window: 'main', target: 'tools', zone: 'right' })`. Let the adapter handle operations that may open or close real windows, including undo and redo. Use the headless store directly when no windows need managing.
+
+### React
+
+```tsx
+import { Panels } from '@dexagonal/panels-react'
+import '@dexagonal/panels-dom/style.css'
+import { store } from './store.js'
+
+const options = { panels: { plot: { title: 'Plot' }, tools: { title: 'Tools' } } }
+
+export function Monitor() {
+  return (
+    <main style={{ height: '100dvh' }}>
+      <Panels store={store} options={options}>
+        {id => id === 'plot' ? <output>Current sample</output> : <input aria-label="Sample" />}
+      </Panels>
+    </main>
+  )
+}
+```
+
+Keep `store` and `options` stable across renders. Each ID uses a persistent portal container. The forwarded ref exposes the same `PanelWorkspace` API as plain DOM. Use `usePanelLayout(store)` where a component needs the layout. Create one store per session for multiple workspaces or server-rendered shells. Mount the renderer only in a browser.
+
+### Window and input rules
+
+- A coordinator opens same-origin secondary windows. Browser settings may display them as tabs. New windows require a user gesture and permission to open pop-ups. If blocked, the original panel stays in place. Use `allowWindows: false` for embedded webviews or restricted hosts.
+- Dragging between windows transfers a temporary token. The live node stays owned by the workspace. Use `container.ownerDocument` for new nodes and window-specific listeners. Attach extra fonts or styles through `onWindow`. An independent browser tab with its own store does not join the session.
+- Use `labels` to override chrome text, and provide localized view titles. Theme values are `auto`, `dark` and `light`. Change them with `host.setTheme()`. The [CSS tokens](../packages/dom/src/style.css) apply to the root and follow detached windows.
+- Bindings use physical key codes, for example `Alt+Shift+KeyM`. Use an empty string to unassign an action. Use `onKeymap` to persist edits and `host.setKeymap()` to restore them. An editor can call `preventDefault()` for combinations it owns.
+- The web renderer reacts to its container. It uses compact mode below 600 CSS pixels in width, below 230 in height or when the layout cannot fit. Set `compactWidth` or switch explicitly with `host.setMode('single')`, `'compare'`, `'focus'` or `'auto'`. Keep device order via `order` and `onOrder`.
+
+See the [plain DOM example](../examples/vanilla/main.js) and [React app](../examples/web/src/main.tsx).
+
+## Rust and GPUI
+
+Use local path dependencies on `crates/dex-panels` and, for GPUI, `crates/dex-panels-gpui`. Match the workspace GPUI version. The core depends on Serde and contains no window, network or graphics code.
+
+```rust
+use dex_panels::{Axis, Catalog, Command, Layout, Node, PanelStore, Policy};
+
+fn monitor() -> dex_panels::Result<PanelStore> {
+    let rules = Catalog::from([
+        ("plot".into(), Policy { min_width: 240., min_height: 160., ..Policy::default() }),
+        ("tools".into(), Policy { transfer: false, min_width: 192., ..Policy::default() }),
+    ]);
+    let root = Node::split(Axis::X, 0.65, Node::stack("plot"), Node::stack("tools"));
+    let mut store = PanelStore::new(Layout::new(root, "plot"), rules)?;
+    let rev = store.revision();
+    let edit = Command::Focus { id: "tools".into() }.into();
+    store.dispatch(&edit, rev)?;
+    Ok(store)
+}
+```
+
+Inside a GPUI application, pass this store to `Panels::open`. The rendering callback receives a `PanelFrame` with the panel ID, window, body rectangle and theme. Replace the sample label with an element backed by application state.
+
+```rust
+use dex_panels_gpui::{Options, Panels};
+use gpui::{div, App, Entity, IntoElement, ParentElement};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+fn open_monitor(cx: &mut App) -> dex_panels::Result<Entity<Panels>> {
+    let titles = BTreeMap::from([
+        ("plot".to_owned(), "Plot".to_owned()),
+        ("tools".to_owned(), "Tools".to_owned()),
+    ]);
+    let options = Options::new("Monitor", titles, Rc::new(|frame, _, _| {
+        div().child(frame.id).into_any_element()
+    }));
+    Panels::open(monitor()?, options, cx)
+}
+```
+
+Retain the returned entity. Use `Panels::open_with` for a custom root view per window, as in the [desktop app](../examples/desktop/src/main.rs). Use `Panels::dispatch` for edits attached to live windows. New hosts open asynchronously and a failed open leaves the layout intact. `Options` supplies two palettes, `translate`, `keys`, `allow_windows`, `presets` and `on_change`. The shortcut editor uses GPUI-style strings such as `alt-shift-k`. Save the current document and settings from the callback. Keep `edit_policies` off when the app owns the rules.
+
+## SwiftUI
+
+Build and distribute a local package with `scripts/package-swift.sh`. Expand `dist/packages/DexPanels-Swift.zip` and add the resulting DexPanels directory as a local Swift Package dependency. The archive includes a Rust XCFramework for arm64 devices and arm64 simulators. A consuming app needs Swift 6 and an iOS 17 deployment target. It can build without installing Rust.
+
+```swift
+import DexPanels
+import SwiftUI
+
+@MainActor
+func makeMonitor(layout: Data) throws -> PanelStore {
+    var policy = PanelPolicy()
+    policy.transfer = false
+    return try PanelStore(panels: [
+        Panel("plot", title: "Plot", icon: "waveform"),
+        Panel("tools", title: "Tools", icon: "slider.horizontal.3", policy: policy)
+    ], layout: layout)
+}
+
+struct MonitorView: View {
+    @ObservedObject var store: PanelStore
+    @State private var showSettings = false
+
+    var body: some View {
+        PanelWorkspace(store: store, settings: { showSettings = true }) { id in
+            Text(id == "plot" ? "Current sample" : "Tools")
+        }.sheet(isPresented: $showSettings) {
+            PanelSettings(store: store)
+        }
+    }
+}
+```
+
+Create the store once in the parent with the bytes of `layout.json` or a previously saved snapshot. Persist `onCommit` data and store the separate `onPreferences` values for the keymap and policies. Use `PanelTheme` and `PanelLabels` for brand and locale. See the [app's storage and settings](../examples/ios/SignalLab/SignalLabApp.swift).
+
+## Jetpack Compose
+
+Build the native library first with `scripts/android-core.sh`. In the Android workspace, depend on `project(":panels")`. For an independent Gradle project, run `./gradlew :panels:assembleRelease` from `android`, copy `panels/build/outputs/aar/panels-release.aar` into the app's `libs` folder, and declare its Compose dependencies. A file dependency does not carry Maven metadata.
+
+```kotlin
+dependencies {
+    implementation(files("libs/panels-release.aar"))
+    implementation(platform("androidx.compose:compose-bom:2025.10.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.foundation:foundation")
+}
+```
+
+Use a Compose-enabled Android app, minimum SDK 26, with an arm64-v8a or x86_64 target. The AAR includes both JNI libraries. Pass the JSON text to one store per workspace.
+
+```kotlin
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import com.dexagonal.panels.*
+
+fun makeMonitor(layout: String, save: (String) -> Unit) = PanelStore(
+    listOf(Panel("plot", "Plot"), Panel("tools", "Tools", PanelPolicy(transfer = false))),
+    layout, save
+)
+
+@Composable
+fun Monitor(store: PanelStore) {
+    var settings by remember { mutableStateOf(false) }
+    PanelWorkspace(store, settings = { settings = true }) { id ->
+        Text(if (id == "plot") "Current sample" else "Tools")
+    }
+    if (settings) PanelSettings(store) { settings = false }
+}
+```
+
+Hold the store in a retained model or remember it and restore a saved snapshot after recreation. Provide `PanelTheme` and `PanelText` for brand and locale. Use `onPreferences` for keymap and policy changes. See the [Android showcase](../android/showcase).
+
+## Layout, preferences and permissions
+
+| Setting | How to use it |
+| --- | --- |
+| `move` | Disable direct repositioning while keeping activation available. The Rust field is `movable`. |
+| `drag` | Disable pointer moves while retaining explicit commands. |
+| `transfer` | Keep a panel in its current logical window. It may still move within that window. |
+| `resize` | Lock manual sizing of a float or affected dividers, including when a protected tab is inactive. |
+| `float` | Disallow floating a docked panel. |
+| `minWidth`, `minHeight` | Set minimum sizes in logical units. Use CSS pixels, points or dp. |
+
+All five operations default to allowed. Dimensions default to 168 by 120. To keep Tools docked in the main window, include it there in the initial document and disable both transfer and floating. Disable movement and resizing too for a locked placement. A viewport change still triggers adaptive reflow. A locked panel is never stranded when its host closes.
+
+The application owns the catalog. Compute the intersection of host rules and any user preferences before calling `configure`. Use a full replacement catalog on web and Rust. A policy change clears layout history. The samples opt into editing permissions to demonstrate the feature. Leave the editor off for mandatory rules. Validate imported documents against the desired starting placement before constructing the store. A policy describes future operations. It cannot infer where a panel was supposed to start.
+
+Link two parallel splits in a preset with the same `link` identifier and compatible geometry. They share a constrained ratio. See [Grid](../examples/web/src/workspace.ts). Keep the revision from the start of a gesture and pass it with the final command. A stale revision must be retried against fresh geometry. Use `recover` only when a real host has disappeared.
+
+### Mobile behavior
+
+SwiftUI and Compose use Rust for committed layout commands through a C ABI or JNI. They track gesture previews locally. Each store owns one app scene. On import it recovers panels from detached windows. Keep the original desktop document if you intend to reopen its separate windows later.
+
+- Use `layout()` for portable JSON and `snapshot()` for local storage that includes mobile switcher order. Store large resources and drafts separately.
+- Drag an unused title area immediately or hold a tab before dragging. On a phone, drop onto a switcher item to reorder. On a tablet, drop in the centre to tab, along an edge to split, or beside a tab to insert. Menus provide tap alternatives.
+- Native hosts offer comparison from 600 by 300 logical units if both panels fit. They try the dock at 730 by 410 and use compact mode if the tree is too large. A reduced height such as the on-screen keyboard can change the projection.
+- With a hardware keyboard, hold Alt + Shift or Option + Shift. Left and Right cycle views, B and A move the focused item earlier or later in the switcher, Z and Y undo and redo, and K opens settings if the host supplies it. Use `PanelBindings` to rebind or clear actions. The desktop and web defaults are in the [specification](panels.md#keyboard-and-accessibility).

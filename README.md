@@ -1,8 +1,102 @@
 # Dex UI
 
-Dex Panels lets people arrange their tools in tabs, split groups, floating panels and separate windows. A phone can show the same workspace one panel at a time without overwriting the desktop arrangement.
+**Dex Panels** lets people arrange live views in tabs, split panes, floating panels and separate windows. Apps supply the content and decide which actions each panel allows. Phones show a switcher without overwriting the desktop layout.
 
-- [Dex Panels specification](docs/panels.md)
-- [Implementation plan and release checks](docs/plan.md)
+[Specification](docs/panels.md) · [Implementation plan](docs/plan.md) · [Integration guide](docs/integration.md) · [Test results and limits](docs/verification.md)
 
-The project is private. No permission to redistribute the source or packages is granted yet. Keep dependencies, fixtures, demos and builds independent of internal services so a future public release needs no product code.
+![Signal Lab on the web with five linked panels](docs/images/signal-lab.png)
+
+## Try Signal Lab
+
+Use Node.js 22.12 or later and npm from the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints. To run offline, use `npm run standalone` and open `dist/Signal Lab.html` or `dist/Scratchpad.html`. Scratchpad demonstrates the same library with plain JavaScript. It keeps text in memory until you close or reload the page.
+
+1. Choose **Copper wire**. Drag the blank part of the Scope title bar onto Controls. The centre stacks panels, the edges split them, and dropping beside a tab changes the tab order.
+2. Open Scope in a new window. Do the same for Notes, type a draft and drag Notes into the Scope window. Adjust Frequency back in the main window. Close the other window to recover both panels. Allow pop-ups for this test.
+3. Choose **Float panel** from the panel menu. Drag the title bar to reposition the float, the corner to resize it, or the tab to dock it. Double-click a divider to centre it. The Grid preset links dividers.
+4. Open **Keyboard shortcuts** with **Alt + Shift + K** or **Option + Shift + K** on macOS. Try **M** with the same modifiers to place a panel by keyboard. Use the permission editor to disable dragging or keep a panel in its current window.
+5. On a phone, select another panel in the bottom switcher. Drag the title bar onto a switcher item to change the local order. Use the panel menu to open a second view in a sheet. Larger tablets can show the full dock.
+
+## Choose a library
+
+| Target | Library | Runnable example |
+| --- | --- | --- |
+| Headless TypeScript | [@dexagonal/panels](packages/core) | [Contract tests](tests/core.test.mjs) |
+| Plain browser DOM | [@dexagonal/panels-dom](packages/dom) | [Scratchpad](examples/vanilla) |
+| React | [@dexagonal/panels-react](packages/react) | [Signal Lab for web](examples/web) |
+| Headless Rust | [dex-panels](crates/dex-panels) | [Contract tests](crates/dex-panels/tests/contract.rs) |
+| Rust desktop | [dex-panels-gpui](crates/dex-panels-gpui) | [Signal Lab for GPUI](examples/desktop) |
+| iOS and iPadOS | [DexPanels for SwiftUI](apple) | [Signal Lab for iOS](examples/ios) |
+| Android | [Compose library](android/panels) | [Signal Lab for Android](android/showcase) |
+
+The two engines read [the same JSON](fixtures/studio.json) and run shared [command traces](crates/dex-panels/tests/fixtures). Rust owns the layout rules on desktop, iOS and Android. SwiftUI and Compose own gestures, drawing and accessibility on mobile. Web uses TypeScript so a DOM application can ship without React or a WebAssembly loader.
+
+## Native previews
+
+<table>
+<tr>
+  <td width="46%"><img alt="Dragging Controls into a second GPUI window with an unsent note" src="docs/images/desktop-transfer.png"></td>
+  <td width="21%"><img alt="SwiftUI single panel with the iPhone switcher" src="docs/images/iphone.png"></td>
+  <td width="33%"><img alt="Compose multi-panel view on an Android tablet" src="docs/images/android-tablet.png"></td>
+</tr>
+<tr><td>macOS · Drop preview</td><td>iPhone · Scope</td><td>Android · Tablet dock</td></tr>
+</table>
+
+## Run native builds
+
+Use stable Rust with Cargo, rustup and a native linker. Run these commands from the repository root. Choose the section for your platform.
+
+### macOS
+
+Install Xcode with the macOS SDK and Metal build tools. The desktop showcase uses GPUI. The packaging script creates a locally signed `dist/Signal Lab.app`.
+
+```sh
+cargo run --locked -p dex-showcase
+# After quitting the app
+scripts/macos-app.sh
+```
+
+### iOS 17 and later
+
+Use an Apple silicon Mac with Xcode, Swift 6 and an iOS Simulator runtime. Build the binary dependency before opening the project. Choose an iPhone or iPad simulator in Xcode and run SignalLab.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+scripts/apple-core.sh
+open examples/ios/SignalLab.xcodeproj
+```
+
+### Android 8 and later
+
+Use a JDK 21 build host with `ANDROID_HOME` set and Android command-line tools on PATH. The Gradle wrapper builds the app. An ARM64 or x86-64 emulator or device is needed only for installation and device tests.
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+scripts/android-core.sh
+cd android
+./gradlew :showcase:assembleDebug :panels:assembleRelease
+./gradlew :showcase:installDebug
+```
+
+## Check a change
+
+```sh
+cargo test --locked
+npm run build
+npm test
+npx playwright install chromium webkit firefox
+npm run e2e:all
+```
+
+The [verification guide](docs/verification.md) covers native UI tests, packaging and measurements. Browser and GPUI hosts support multiple windows. The native mobile hosts use one workspace per scene. Physical devices, physical mixed-DPI displays and desktop platforms beyond macOS need separate validation.
+
+## Distribution
+
+Version 0.1.0 is a private development build. The packages are unpublished and have no public licence. The [integration guide](docs/integration.md) covers local distribution. Future public release requires a licence decision and a dependency, accessibility and platform review.

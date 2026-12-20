@@ -49,7 +49,8 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 
 ### Invariants
 
-- The main window exists and window IDs are unique. Each registered panel has exactly one placement. Each stack has one or more distinct tabs and selects a member. The focused panel exists and is active in its stack or floating.
+- The first window is `main` and window IDs are unique. Each registered panel has exactly one placement. Each stack has one or more distinct tabs and selects a member. The focused panel exists and is active in its stack or floating.
+- Accept 1 to 512 panels per workspace and a tree depth of at most 32 with the root at depth zero. Minima must be finite and between 1 and 100,000 logical units. The mobile bridge caps a request at 1 MiB.
 - A split is binary. Its ratio is finite and strictly between zero and one. Empty stacks disappear and single-child splits collapse. A secondary window that loses its last panel closes.
 - A command either returns a valid replacement or an identifiable error. It cannot partially remove a source. Stale drag targets, unknown IDs, cyclic or excessively deep trees, incompatible versions and malformed geometry must not alter a working workspace.
 - The host validates a restored document against its current catalog and capabilities. Keep the last good layout or fall back to a known template on failure. Import and export must never include application content. A future version needs an explicit migration or a clean version error.
@@ -63,7 +64,7 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | Reorder | Drop before or after a tab. Show an insertion line. Resolve the index after removing the source. |
 | Stack | Drop in a group's centre. Append to its tabs and select the incoming panel. |
 | Split | Drop at its left, right, top or bottom edge. Split the target group, defaulting to equal shares. Treat a whole-window target separately from a local target. |
-| Resize | Drag a separator or use arrows. Clamp to both subtree minima. Snap to even shares and neighbouring dividers. Double-click or press Enter to equalize. |
+| Resize | Drag a separator or use arrows. Clamp to both subtree minima. Snap to halves, thirds and independent parallel dividers within five logical units. Prefer the closest valid stop. Double-click or press Enter to equalize. |
 | Align | Equalize a split or use aligned rows in a grid. Matching dividers can share a ratio. Constrain the shared move to all participants. |
 | Float | Move above the current dock. A title grip repositions it. A corner or a command resizes it. Dock through the menu or a drop. |
 | Extract | Open a secondary window from a user action, then commit a move. Its dock accepts tabs, further splits and panels from any other window. |
@@ -72,7 +73,20 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | Focus mode | Temporarily fill available space with one panel. Escape restores the previous tree and focus. |
 | Presets | Apply a named complete layout through validation. Give the app ownership of names and bindings. Preserve a safe undo path. |
 
-Drag feedback starts after a short movement threshold. Keep a visible label beside the pointer, mark the source and draw a preview over the destination. Distinguish an invalid target with text as well as color. Cancel on Escape, loss of pointer capture, a stale revision or OS interruption. Keep destructive decisions out of pointer movement. The accessible alternative is a destination menu or keyboard command.
+### Title bars and drag feedback
+
+| Starting point | Result |
+| --- | --- |
+| Empty part of a docked title bar or its grip | Pick up the active panel. Other tabs stay in the stack. |
+| Individual tab | Pick up that tab, including an inactive one. On native touch surfaces, hold it before moving. |
+| Empty part of a floating title bar | Move the floating frame. Use its tab to dock the panel again. |
+| Menu, extraction button, focus button or resize corner | Run only the control's own action. |
+| Phone title bar to switcher item | Change local order. Preserve the underlying split tree. |
+| Content area | Leave scrolling, editing and text selection to the application. |
+
+Apply the same move and drag permissions to the grip, free title area and tabs. A disabled handle must leave buttons and tab activation available. The operating system's own window title bar still moves the window.
+
+Drag feedback starts after a short movement threshold. Keep exactly one panel label beside the pointer, mark the source and draw a preview over the destination. On web, use a transparent drag image when drawing a custom label. Clear the previous window's label when crossing into another workspace surface. Distinguish an invalid target with text as well as color. Cancel on Escape, loss of pointer capture, a stale revision or OS interruption. Keep destructive decisions out of pointer movement. The accessible alternative is a destination menu or keyboard command.
 
 ### Permissions
 
@@ -117,6 +131,8 @@ Register actions by semantic ID. The default modifier pair is Alt + Shift (Optio
 | Z, Y | Undo, redo layout |
 | P, K | Panel menu, shortcut settings |
 
+Native mobile exposes a smaller hardware keymap. Left, Right, Z, Y and K keep their meanings. B and A move a switcher item earlier and later. The host can replace or disable bindings. When multiple windows are unavailable, omit window actions.
+
 Expose semantic tabs, labelled buttons, selected state and adjustable separators. Restore focus after a menu closes, a panel transfers or a window disappears. Announce a completed action or a refusal once. Theme tokens cover canvas, surfaces, ink, muted text, outlines, focus, selection, target overlay, gutter and corners. The app supplies content visuals and localized messages. Support both light and dark appearances.
 
 ## Window transactions
@@ -134,4 +150,4 @@ Measure build outputs and fixtures. Targets are budgets, not observations.
 - Limit drag projection to one visible update per frame. Persist only commits. Keep view models stable, avoid rebuilding unrelated content and redraw heavyweight graphics only when visible.
 - Exercise 50 transfer and recovery cycles, compact-to-wide projection, delayed signals, policy changes, a blocked window, invalid input and an unsaved draft. Flag real-device, mixed-DPI and OS coverage gaps explicitly.
 
-The initial standalone release excludes Cobalt integration, cloud sync, collaborative editing, executable third-party plugins and remote desktop services. Future extensions include group transfers, movable linked dividers outside templates, per-axis pinned dimensions, named device profiles and optional host-specific display selection.
+The [verification report](verification.md) records measured results and remaining checks. The initial standalone release excludes Cobalt integration, cloud sync, collaborative editing, executable third-party plugins and remote desktop services. Future extensions include group transfers, movable linked dividers outside templates, per-axis pinned dimensions, named device profiles and optional host-specific display selection.

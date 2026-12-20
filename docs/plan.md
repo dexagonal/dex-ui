@@ -1,6 +1,6 @@
 # Dex Panels implementation plan
 
-**Delivery unit** A private monorepo containing reusable libraries and independently runnable examples. The [specification](panels.md) defines intended behavior. The verification report records the subset exercised on each platform.
+**Delivery unit** A private monorepo containing reusable libraries and independently runnable examples. The [specification](panels.md) defines intended behavior. The [verification report](verification.md) records the subset exercised on each platform. The [integration guide](integration.md) explains how to consume the libraries.
 
 ## 1. Freeze a portable contract
 
