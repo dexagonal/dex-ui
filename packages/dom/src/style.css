@@ -595,3 +595,24 @@ body.dx-popout:has([data-dex-theme='dark']) {
   height: 1px;
   pointer-events: none;
 }
+
+.dx-header {
+  position: relative;
+}
+.dx-title-space {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.dx-title-space ~ .dx-tabs,
+.dx-title-space ~ .dx-tools {
+  position: relative;
+  pointer-events: none;
+}
+.dx-title-space ~ .dx-grip,
+.dx-title-space ~ .dx-tabs > button,
+.dx-title-space ~ .dx-tools > button {
+  position: relative;
+  pointer-events: auto;
+}

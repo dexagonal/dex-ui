@@ -162,3 +162,35 @@ test('when the browser blocks a popup the source and focus survive', async ({ la
   await expect(p.locator('.dx-group')).toHaveCount(4)
   await expect(panel(p, 'scope')).toBeVisible()
 })
+
+test('the empty title bar moves only its active tab, a float moves by title, buttons stay clickable', async ({
+  lab: p,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Native drag path')
+  await tab(p, 'notes').click()
+  const header = group(p, 'notes').locator('.dx-header')
+  const box = await header.boundingBox()
+  const x = box.x + box.width * 0.64,
+    y = box.y + box.height * 0.5
+  expect(await p.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x, y })).toBe(
+    'dx-title-space',
+  )
+  const to = await panel(p, 'library').boundingBox()
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 })
+  await expect(p.locator('.dx-ghost:visible')).toHaveText('Notes')
+  await p.mouse.up()
+  await expect(group(p, 'notes').locator('.dx-tab')).toHaveCount(2)
+  await expect(panel(p, 'spectrum')).toBeVisible()
+  await menu(p, 'scope')
+  await option(p, 'Float panel').click()
+  const float = group(p, 'scope'),
+    before = await float.boundingBox()
+  await shift(p, float.locator('.dx-title-space'), 55, 35)
+  expect((await float.boundingBox()).x).toBeGreaterThan(before.x + 30)
+  await menu(p, 'scope')
+  await option(p, 'Dock panel').click()
+  await expect(float).toHaveAttribute('data-floating', 'false')
+})

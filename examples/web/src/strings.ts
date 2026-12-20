@@ -45,7 +45,7 @@ export const text = {
   policies: 'Panel permissions',
   open: 'Open settings',
   more: 'More actions',
-  changes: 'Drag a tab to dock it. Double-click a divider to centre it.',
+  changes: 'Drag a title bar or tab to dock a panel. Double-click a divider to centre it.',
   panels: 'panels',
   window: 'window',
   windows: 'windows',

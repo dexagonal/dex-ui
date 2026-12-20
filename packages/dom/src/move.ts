@@ -59,7 +59,8 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
     y = clientY - box.top
   const { width: w, height: h } = s.viewport
   if (x < 0 || y < 0 || x > w || y > h) return null
-  const tab = s.doc.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-tab]')
+  const under = s.doc.elementFromPoint(clientX, clientY)
+  const tab = under?.closest<HTMLElement>('[data-tab]')
   const target = tab?.dataset.tab
   if (tab && target && target !== id && s.root.contains(tab)) {
     const r = tab.getBoundingClientRect(),
@@ -77,6 +78,11 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
       line,
       mobile: s.projection.compact && s.ordered().includes(id),
     }
+  }
+  const strip = under?.closest<HTMLElement>('.dx-header')?.closest<HTMLElement>('.dx-group')
+  const active = strip?.dataset.group
+  if (strip && s.root.contains(strip) && strip.dataset.floating === 'false' && active && active !== id) {
+    return { s, target: active, zone: 'stack' }
   }
   const edge = x < 14 ? 'left' : w - x < 14 ? 'right' : y < 14 ? 'top' : h - y < 14 ? 'bottom' : null
   if (edge && !s.projection.compact) return { s, zone: edge }
@@ -121,7 +127,7 @@ export class MoveSession {
       this.ghost(s, e.clientX, e.clientY)
     })
     b.addEventListener('dragend', () => this.cancel())
-    if (grip || bottom || b.classList.contains('dx-tab')) {
+    if (grip || bottom || b.classList.contains('dx-tab') || b.classList.contains('dx-title-space')) {
       b.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' || !e.isPrimary || e.button !== 0) return
         if (bottom && s.ordered().length > 5) return

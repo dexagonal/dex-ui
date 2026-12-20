@@ -65,9 +65,17 @@ export function addGroup(s: Surface, g: Group, index: number) {
   grip.classList.add('dx-grip')
   grip.id = host.prefix + id + '-grip'
   if (policy.move !== false && policy.drag !== false && !sheet) {
-    if (g.floating) floatControl(s, grip, id, g.rect, false)
-    else host.moves.enable(grip, s, id, false, true)
-    header.append(grip)
+    const titleBar = el(doc, 'div', 'dx-title-space')
+    titleBar.setAttribute('aria-hidden', 'true')
+    if (g.floating) {
+      floatControl(s, grip, id, g.rect, false)
+      floatControl(s, titleBar, id, g.rect, false)
+    } else {
+      host.moves.enable(grip, s, id, false, true)
+      host.moves.enable(titleBar, s, id)
+    }
+    titleBar.addEventListener('click', () => host.select(id, true))
+    header.append(titleBar, grip)
   }
   for (const t of s.projection.compact ? [id] : g.tabs) list.append(tab(s, t, t === id, false))
   header.append(list)
