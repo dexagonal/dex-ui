@@ -97,6 +97,10 @@ class ShowcaseTest {
             next.assertIsFocused()
             next.performKeyInput { pressKey(Key.DirectionUp) }
             previous.assertIsFocused()
+            previous.performKeyInput { pressKey(Key.Escape) }
+            previous.assertDoesNotExist()
+            ui.onNodeWithTag("actions-notes").performClick()
+            previous.assertIsFocused()
             previous.performKeyInput { pressKey(Key.Enter) }
             ui.onNodeWithTag("actions-scope").assert(hasStateDescription("Focused pane"))
             ui.onNodeWithTag("actions-scope").performClick()

@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -27,7 +28,12 @@ internal fun Actions(host: Host, id: String) {
             }) {
             Text("•••", color = host.theme.foreground, fontSize = 17.sp)
         }
-        DropdownMenu(expanded = open, onDismissRequest = ::close) {
+        DropdownMenu(expanded = open, onDismissRequest = ::close,
+            modifier = Modifier.onPreviewKeyEvent { event ->
+                if (event.key != Key.Escape || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                close()
+                true
+            }) {
             when {
                 destination.isNotEmpty() -> Edge.entries.forEach { edge ->
                     DropdownMenuItem(text = { Text(l.edgeNames[edge] ?: edge.name) }, onClick = {
