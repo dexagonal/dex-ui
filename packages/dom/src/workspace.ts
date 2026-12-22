@@ -339,6 +339,10 @@ export class PanelWorkspace {
         doc.head.append(doc.importNode(style, true))
       }
       const root = el(doc, 'div', 'dx-satellite')
+      // Before the copied stylesheets load, measuring the frames as part of their own
+      // container would double its height on each resize. Reserve the viewport instead.
+      root.style.contain = 'size'
+      root.style.containIntrinsicHeight = '100dvh'
       doc.body.className = 'dx-popout'
       doc.body.append(root)
       const s = this.attach(root, id, name)
