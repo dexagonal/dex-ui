@@ -23,7 +23,12 @@ fn filter_at(p:vec2f) -> vec2f {
         let count=u32(f.z);
         offset+=2u;
         let q=p-rect.xy;
-        if(all(q>=vec2f(0.0)) && all(q<=rect.zw) && inside(offset,count,q)){return f.xy;}
+        if(all(q>=vec2f(0.0)) && all(q<=rect.zw)){
+            // f.w is zero for arbitrary polygons. For regular corners only
+            // pixels near both edges can be outside the panel's path.
+            if(f.w>0.0 && any(min(q,rect.zw-q)>=vec2f(f.w))){return f.xy;}
+            if(inside(offset,count,q)){return f.xy;}
+        }
         offset+=count;
     }
     return vec2f(0.0,1.0);

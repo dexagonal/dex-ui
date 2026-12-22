@@ -7,21 +7,45 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(super) struct Backdrop {
     epoch: Option<Instant>,
+    next: Option<(u8, Instant)>,
     pending: bool,
     #[cfg(feature = "shaders")]
     worker: Option<crate::shader::Worker>,
 }
 
+impl Backdrop {
+    pub(super) fn animating(&self) -> bool {
+        self.next.is_some()
+    }
+
+    fn delay(&mut self, now: Instant, fps: u8) -> Duration {
+        let step = Duration::from_secs_f64(1. / f64::from(fps.clamp(1, 60)));
+        // A 24 Hz animation on a 60 Hz display alternates two and three refreshes.
+        // Measure from the previous deadline to avoid accumulating display latency.
+        let due = self
+            .next
+            .filter(|(rate, _)| *rate == fps)
+            .map(|(_, due)| due + step)
+            .filter(|due| *due > now)
+            .unwrap_or(now + step);
+        self.next = Some((fps, due));
+        due - now
+    }
+}
+
 impl PanelWindow {
     fn schedule(&mut self, cx: &mut Context<Self>, fps: u8) {
-        if self.backdrop.pending || fps == 0 {
+        if fps == 0 {
+            self.backdrop.next = None;
+            return;
+        }
+        if self.backdrop.pending {
             return;
         }
         self.backdrop.pending = true;
+        let delay = self.backdrop.delay(Instant::now(), fps);
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_secs_f64(1. / fps.min(60) as f64))
-                .await;
+            cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| {
                 this.backdrop.pending = false;
                 cx.notify()
@@ -38,7 +62,9 @@ impl PanelWindow {
         let b = self.panels.read(cx);
         let a = b.appearance();
         #[cfg(feature = "shaders")]
-        let has_shader = a.shader.is_some();
+        let shader = a.shader.as_ref().filter(|_| !a.reduced_transparency);
+        #[cfg(feature = "shaders")]
+        let has_shader = shader.is_some();
         #[cfg(not(feature = "shaders"))]
         let has_shader = false;
         if a.background.is_none() && !has_shader {
@@ -47,6 +73,7 @@ impl PanelWindow {
                 self.backdrop.worker = None;
             }
             self.backdrop.epoch = None;
+            self.backdrop.next = None;
             return None;
         }
         let m = self.metrics.get();
@@ -64,12 +91,7 @@ impl PanelWindow {
         let fps = a.fps;
         let mut content = None;
         #[cfg(feature = "shaders")]
-        let shader = a
-            .shader
-            .clone()
-            .filter(|_| motion && !a.reduced_transparency);
-        #[cfg(feature = "shaders")]
-        if let Some(ref program) = shader {
+        if let Some(program) = shader.filter(|_| motion) {
             fps = if fps == 0 { 24 } else { fps };
             if self
                 .backdrop
@@ -121,9 +143,7 @@ impl PanelWindow {
         if content.is_none() && fps == 0 {
             self.backdrop.epoch = None
         }
-        if motion {
-            self.schedule(cx, fps)
-        }
+        self.schedule(cx, if motion { fps } else { 0 });
         content.map(|child| {
             div()
                 .absolute()
@@ -135,5 +155,23 @@ impl PanelWindow {
                 .child(child)
                 .into_any_element()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn jitter_does_not_accumulate_and_a_long_pause_never_queues_catch_up_frames() {
+        let mut b = Backdrop::default();
+        let start = Instant::now();
+        let step = b.delay(start, 24);
+        let late = Duration::from_millis(8);
+        assert_eq!(b.delay(start + step + late, 24), step - late);
+        assert_eq!(b.delay(start + Duration::from_secs(2), 24), step);
+        assert_eq!(
+            b.delay(start + Duration::from_secs(3), 5),
+            Duration::from_millis(200)
+        );
     }
 }

@@ -383,6 +383,7 @@ body.dx-popout:has([data-dex-theme='dark']) {
 }
 .dx-menu {
   z-index: 2400;
+  width: max-content;
   min-width: min(234px, 100% - 4px);
   max-width: calc(100% - 4px);
   max-height: min(100% - 4px, 100dvh - 4px);

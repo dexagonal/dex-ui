@@ -1,9 +1,10 @@
 use super::*;
-use dex_panels::Rect;
+use dex_panels::{Projection, Rect};
 use geometry::body;
 use gpui::{
     AnyElement, App, AppContext, Div, Entity, FocusHandle, MouseButton, MouseMoveEvent,
-    MouseUpEvent, Render, Role, Window, canvas, div, prelude::*, px, rgb,
+    MouseUpEvent, Render, Role, StyleRefinement, WeakEntity, Window, canvas, div, prelude::*, px,
+    rgb,
 };
 use input::Request;
 use pointer::Handle;
@@ -14,6 +15,7 @@ use std::rc::Rc;
 pub struct PanelWindow {
     pub(super) id: String,
     pub(super) backdrop: background::Backdrop,
+    foreground: Option<Entity<Foreground>>,
     pub(super) panels: Entity<Panels>,
     pub(super) focus: FocusHandle,
     pub(super) menu_focus: Vec<FocusHandle>,
@@ -82,6 +84,7 @@ impl PanelWindow {
             .detach();
             Self {
                 backdrop: Default::default(),
+                foreground: None,
                 panels: board,
                 id,
                 focus,
@@ -251,13 +254,64 @@ impl Render for PanelWindow {
             return root;
         };
         root = root.children(self.background(&scene, window, cx));
+        if !self.backdrop.animating() {
+            self.foreground = None;
+            return self.render_panels(root, &scene, window, cx);
+        }
+        // A shader tick invalidates the background, not the application's entire view tree.
+        let layer = if let Some(layer) = &self.foreground {
+            layer.update(cx, |layer, _| layer.scene = scene);
+            layer.clone()
+        } else {
+            let host = cx.weak_entity();
+            let layer = cx.new(|cx: &mut Context<Foreground>| {
+                cx.observe(&self.panels, |_, _, cx| cx.notify()).detach();
+                Foreground { host, scene }
+            });
+            self.foreground = Some(layer.clone());
+            layer
+        };
+        root.child(layer.cached(StyleRefinement::default().size_full()))
+    }
+}
+
+struct Foreground {
+    host: WeakEntity<PanelWindow>,
+    scene: Projection,
+}
+
+impl Render for Foreground {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.host
+            .update(cx, |host, cx| {
+                host.render_panels(div().relative().size_full(), &self.scene, window, cx)
+            })
+            .unwrap_or_else(|_| div())
+    }
+}
+
+impl PanelWindow {
+    fn render_panels(
+        &self,
+        mut root: Div,
+        scene: &Projection,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Div {
         let board = self.panels.read(cx);
-        root = root.child(self.toolbar(board));
+        let active = scene
+            .groups
+            .iter()
+            .find(|g| g.active == board.layout().focus)
+            .or_else(|| scene.groups.first())
+            .map(|g| g.active.as_str())
+            .unwrap_or_default();
+        root = root.child(self.toolbar(board, active));
         if scene.groups.is_empty() {
             root = root.child(self.empty(board))
         }
         for d in &scene.dividers {
-            root = root.child(self.separator(d, board, &scene))
+            root = root.child(self.separator(d, board, scene, active))
         }
         for group in &scene.groups {
             let board = self.panels.read(cx);
@@ -270,8 +324,8 @@ impl Render for PanelWindow {
             }
         }
         let board = self.panels.read(cx);
-        root.children(self.drag_feedback(board, &scene))
-            .children(self.menu(board, &scene))
+        root.children(self.drag_feedback(board, scene))
+            .children(self.menu(board, scene))
             .children(self.message(board))
     }
 }

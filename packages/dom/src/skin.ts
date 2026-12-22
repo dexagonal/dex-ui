@@ -69,11 +69,20 @@ export class Skin {
   }
   observeMenu(menu: HTMLElement, position: () => void) {
     // React portals and asynchronously loaded content can change the menu's height.
-    const observer = new ResizeObserver(position)
+    const win = menu.ownerDocument.defaultView!
+    let frame = 0
+    const observer = new win.ResizeObserver(() => {
+      if (!frame)
+        frame = win.requestAnimationFrame(() => {
+          frame = 0
+          position()
+        })
+    })
     observer.observe(menu)
     const release = this.dismissMenu
     this.dismissMenu = () => {
       observer.disconnect()
+      win.cancelAnimationFrame(frame)
       release?.()
     }
   }

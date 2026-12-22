@@ -448,3 +448,76 @@ test('a panel menu opens within the viewport on a scrolling page', async ({ page
   expect(bounds.y).toBeGreaterThanOrEqual(0)
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(630)
 })
+
+test('bringing a float forward does not swap headers mid-resize', async ({ page }) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.run({ type: 'float', id: 'logs', frame: { x: 0.1, y: 0.1, w: 0.3, h: 0.5 } })
+    host.run({ type: 'float', id: 'Viewer', frame: { x: 0.55, y: 0.2, w: 0.32, h: 0.45 } })
+  })
+  const viewer = page.locator('.dx-group[data-group=Viewer]')
+  const first = page.locator('.dx-group[data-group=logs]')
+  const corner = await page.locator('.dx-corner[data-for=logs]').boundingBox()
+  const original = await viewer.boundingBox()
+  const before = await first.boundingBox()
+  const x = corner.x + 10,
+    y = corner.y + 10
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 42, y + 10, { steps: 5 })
+  await expect.poll(async () => (await first.boundingBox()).width).toBeGreaterThan(before.width + 35)
+  expect(await viewer.boundingBox()).toEqual(original)
+  await page.mouse.up()
+  expect((await first.boundingBox()).x).toBeCloseTo(before.x)
+})
+
+test('focusing an already visible docked panel keeps existing controls mounted', async ({ page }) => {
+  const header = await page.locator('.dx-group[data-group=Viewer] .dx-header').elementHandle()
+  await page.evaluate(() => window.workspace.select('Viewer'))
+  expect(await header.evaluate((el) => el.isConnected)).toBe(true)
+  await expect(page.locator('.dx-group[data-group=Viewer]')).toHaveAttribute('data-active', 'true')
+  await page.evaluate(() => window.workspace.select('logs'))
+  await expect(panel(page, 'logs')).toBeVisible()
+  await expect(panel(page, 'logs-tab')).toBeHidden()
+})
+
+test('changing only a material reuses controls and clears stale filters', async ({ page }) => {
+  await page.evaluate(() => {
+    const { workspace, stack, split } = window.Dex
+    const host = window.workspace
+    host.run({
+      type: 'restore',
+      layout: workspace(
+        split('x', 0.5, stack('Viewer'), split('y', 0.5, stack('logs-tab'), stack('logs'))),
+      ),
+    })
+    host.setAppearance({
+      defaults: { shape: { type: 'continuous' }, material: { type: 'glass', opacity: 0.65, blur: 8 } },
+    })
+  })
+  const viewer = page.locator('.dx-group[data-group=Viewer]')
+  const header = await viewer.locator('.dx-header').elementHandle()
+  await page.evaluate(() =>
+    window.workspace.setAppearance({
+      defaults: { shape: { type: 'continuous' }, material: { type: 'solid' } },
+    }),
+  )
+  await expect(viewer).toHaveAttribute('data-material', 'solid')
+  expect(await viewer.evaluate((el) => el.style.getPropertyValue('--dx-filter'))).toBe('')
+  expect(await header.evaluate((el) => el.isConnected)).toBe(true)
+  await page.evaluate(() =>
+    window.workspace.setAppearance({
+      defaults: {
+        shape: { type: 'square' },
+        material: { type: 'acrylic' },
+        header: { position: 'bottom' },
+      },
+    }),
+  )
+  await expect(viewer).toHaveAttribute('data-shape', 'square')
+  await expect(viewer).toHaveAttribute('data-header', 'bottom')
+  expect(await header.evaluate((el) => el.isConnected)).toBe(false)
+  expect(await panel(page, 'Viewer').evaluate((el) => el.style.getPropertyValue('--dx-body-clip'))).toBe(
+    '',
+  )
+})

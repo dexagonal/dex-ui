@@ -121,6 +121,21 @@ impl Probe {
         self.board
             .update(cx, |b, cx| b.dispatch(command, cx).unwrap());
     }
+    fn watch_active_tab(&self, cx: &mut App) -> Rc<std::cell::Cell<bool>> {
+        let seen = Rc::new(std::cell::Cell::new(false));
+        let flag = seen.clone();
+        let mut style = appearance::aurora();
+        let draw = style.component.take().expect("custom component");
+        style.component = Some(Rc::new(move |part, child| {
+            if part.part == dex_panels_gpui::Part::Tab && part.id == "notes" && part.selected {
+                flag.set(true);
+            }
+            draw(part, child)
+        }));
+        self.board.update(cx, |b, cx| b.set_appearance(style, cx));
+        seen
+    }
+
     fn styled_tabs(&self, cx: &mut App) {
         let group = self.rect("spectrum", cx);
         let bottom = group.y + group.h - 24.;
@@ -487,12 +502,20 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
     cx.spawn(async move|cx|{
         frame(cx).await;
         let original=cx.update(|cx|test.board.read(cx).layout().clone());
-        cx.update(|cx|test.board.update(cx,|b,cx|b.set_appearance(appearance::aurora(),cx)));
+        let seen = cx.update(|cx|test.watch_active_tab(cx));
         for _ in 0..4 { frame(cx).await; }
         cx.update(|cx|test.capture("main","Desktop Aurora",cx));
         frame(cx).await;
         cx.update(|cx|{
             test.capture("main","Desktop Aurora later",cx);
+            assert!(!seen.get());
+            test.edit(Command::Focus { id: "notes".into() }, cx);
+        });
+        frame(cx).await;
+        assert!(seen.get(), "An animated background must still refresh the selected tab");
+        cx.update(|cx|test.edit(Command::Focus { id: "spectrum".into() }, cx));
+        frame(cx).await;
+        cx.update(|cx|{
             test.styled_tabs(cx);
             test.board.update(cx,|b,cx|b.set_appearance(appearance::paper(),cx));
         });

@@ -42,9 +42,14 @@ export function paint(group: HTMLElement, header: HTMLElement, list: HTMLElement
     set('drag-glow', px(limit(effects?.dragGlow, size, 0, 96)))
     set('duration', limit(effects?.duration, 140, 0, 1200) + 'ms')
   }
-  if (!m) return
+  if (m) paintMaterial(group, m)
+}
+
+export function paintMaterial(group: HTMLElement, m: NonNullable<PanelStyle['material']>) {
+  const set = (key: string, value: string) => group.style.setProperty('--dx-' + key, value)
   const glass = m.type === 'glass' || m.type === 'acrylic'
-  group.dataset.material = m.type ?? 'solid'
+  const type = m.type ?? 'solid'
+  if (group.dataset.material !== type) group.dataset.material = type
   set('tint', m.tint ?? 'var(--dx-surface)')
   const opacity =
     !m.type || m.type === 'solid'
@@ -66,30 +71,61 @@ export function paint(group: HTMLElement, header: HTMLElement, list: HTMLElement
         limit(m.saturation, 1.3, 0, 4) +
         ')',
     )
-  }
+  } else group.style.removeProperty('--dx-filter')
 }
 
+// All continuous corners are scaled reflections of the same quarter curve.
+let quarter: [number, number][] | undefined
 function outline(shape: Shape, w: number, h: number) {
   const points = polygon(shape, w, h)
   if (points || shape.type !== 'continuous') return points
-  const rs = corners(shape, w, h)
-  return rs.flatMap((r, i) =>
-    Array.from({ length: 11 }, (_, j): [number, number] => {
-      const angle = Math.PI * (1 + i / 2 + j / 20)
-      const power = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v)) * r
-      return [
-        (i === 0 || i === 3 ? r : w - r) + power(Math.cos(angle)),
-        (i < 2 ? r : h - r) + power(Math.sin(angle)),
-      ]
-    }),
-  )
+  quarter ??= Array.from({ length: 11 }, (_, i) => {
+    const angle = (Math.PI * i) / 20
+    return [1 - Math.sqrt(Math.cos(angle)), 1 - Math.sqrt(Math.sin(angle))]
+  })
+  const [a, b, c, d] = corners(shape, w, h)
+  const path: [number, number][] = []
+  for (const [x, y] of quarter) path.push([x * a, y * a])
+  for (const [x, y] of quarter) path.push([w - y * b, x * b])
+  for (const [x, y] of quarter) path.push([w - x * c, h - y * c])
+  for (const [x, y] of quarter) path.push([y * d, h - x * d])
+  return path
 }
+const rounded = (x: number) => Math.round(x * 100) / 100
 function clip(points: [number, number][], x: number, y: number) {
   return (
     'polygon(evenodd,' +
-    points.map(([u, v]) => px(+(u - x).toFixed(2)) + ' ' + px(+(v - y).toFixed(2))).join(',') +
+    points.map(([u, v]) => px(rounded(u - x)) + ' ' + px(rounded(v - y))).join(',') +
     ')'
   )
+}
+interface Contour {
+  frame: string
+  body: string
+  edge: string
+}
+export type Contours = Map<string, Contour>
+
+// Identically sized panels in a row can share the paths for this positioning pass.
+function contour(shape: Shape, w: number, h: number, border: number, bar: number, paths: Contours) {
+  const key =
+    shape.type === 'continuous' || shape.type === 'chamfer'
+      ? [shape.type, shape.size, shape.corners, w, h, border, bar].join(':')
+      : ''
+  const hit = key && paths.get(key)
+  if (hit) return hit
+  const points = outline(shape, w, h)
+  if (!points) return
+  const inner = border
+    ? outline(shape, Math.max(0, w - 2 * border), Math.max(0, h - 2 * border))
+    : points
+  const result = {
+    frame: clip(points, 0, 0),
+    body: clip(inner ?? points, 0, bar),
+    edge: points.map(([x, y]) => rounded(x) + ',' + rounded(y)).join(' '),
+  }
+  if (key) paths.set(key, result)
+  return result
 }
 export function placeBody(
   group: HTMLElement,
@@ -97,6 +133,7 @@ export function placeBody(
   r: Rect,
   style: PanelStyle,
   bar: number,
+  paths: Contours,
 ) {
   const border = limit(style.border?.width, 1, 0, 16)
   const { x, y, w, h } = r
@@ -109,22 +146,19 @@ export function placeBody(
     h: Math.max(0, h - bar - 2 * border),
   })
   const shape = style.shape
-  body.style.removeProperty('--dx-body-radius')
-  body.style.removeProperty('--dx-body-clip')
   if (!shape) {
+    body.style.removeProperty('--dx-body-radius')
+    body.style.removeProperty('--dx-body-clip')
     if (below) body.style.setProperty('--dx-body-radius', 'var(--dx-radius) var(--dx-radius) 0 0')
     if (!bar) body.style.setProperty('--dx-body-radius', 'var(--dx-radius)')
     return
   }
-  const poly = outline(shape, w, h)
+  const poly = contour(shape, w, h, border, offset - border, paths)
   if (poly) {
-    group.style.clipPath = clip(poly, 0, 0)
-    const inner = border
-      ? outline(shape, Math.max(0, w - 2 * border), Math.max(0, h - 2 * border))
-      : poly
-    body.style.setProperty('--dx-body-clip', clip(inner ?? poly, 0, offset - border))
-    trace(group, poly, r, border, style)
-  }
+    group.style.clipPath = poly.frame
+    body.style.setProperty('--dx-body-clip', poly.body)
+    trace(group, poly.edge, r, border, style)
+  } else body.style.removeProperty('--dx-body-clip')
   const radius =
     poly || shape.type === 'square' || shape.type === 'polygon' ? [0, 0, 0, 0] : corners(shape, w, h)
   group.style.borderRadius = radius.map(px).join(' ')
@@ -135,13 +169,7 @@ export function placeBody(
 }
 
 // The glow must sit outside the clipping path. Keep its outline and the panel edge in sync.
-function trace(
-  group: HTMLElement,
-  points: [number, number][],
-  r: Rect,
-  width: number,
-  style: PanelStyle,
-) {
+function trace(group: HTMLElement, path: string, r: Rect, width: number, style: PanelStyle) {
   const namespace = 'http://www.w3.org/2000/svg'
   const make = (name: string) => {
     const svg = group.ownerDocument.createElementNS(namespace, 'svg')
@@ -150,7 +178,6 @@ function trace(
     svg.append(group.ownerDocument.createElementNS(namespace, 'polygon'))
     return svg
   }
-  const path = points.map(([x, y]) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ')
   const resize = (svg: SVGSVGElement) => {
     svg.setAttribute('width', String(r.w))
     svg.setAttribute('height', String(r.h))

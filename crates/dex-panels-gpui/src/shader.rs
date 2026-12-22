@@ -31,7 +31,7 @@ pub(super) struct Worker {
     output: Receiver<Picture>,
     current: Option<Picture>,
     pending: bool,
-    last_request: Option<f32>,
+    next_request: Option<(u8, f32)>,
     failed: bool,
 }
 impl Worker {
@@ -62,7 +62,7 @@ impl Worker {
             output,
             current: None,
             pending: false,
-            last_request: None,
+            next_request: None,
             failed,
         }
     }
@@ -93,14 +93,24 @@ impl Worker {
         }
         // Events such as mouse moves can repaint the host much faster than the backdrop.
         let interval = 1. / f32::from(fps.clamp(1, 60));
-        let due = self.last_request.is_none_or(|last| time - last >= interval);
-        if due
+        let due = self
+            .next_request
+            .filter(|(rate, _)| *rate == fps)
+            .map_or(time, |(_, due)| due);
+        if time + 0.0005 >= due
             && !self.pending
             && !self.failed
             && self.input.try_send(params(scene, bounds, a, time)).is_ok()
         {
             self.pending = true;
-            self.last_request = Some(time);
+            self.next_request = Some((
+                fps,
+                if due + interval > time {
+                    due + interval
+                } else {
+                    time + interval
+                },
+            ));
         }
         self.current.clone().map(|pixels| {
             img(pixels)
@@ -133,7 +143,7 @@ fn params(scene: &Projection, bounds: Rect, a: &Appearance, time: f32) -> Vec<u8
             m.blur_radius(),
             m.saturation_factor(),
             polygon.len() as f32,
-            0.,
+            s.shape.corner_extent(w, h),
         ]);
         vectors.extend(polygon.into_iter().map(|(x, y)| [x, y, 0., 0.]));
     }
@@ -255,7 +265,7 @@ mod tests {
             output,
             current: None,
             pending: false,
-            last_request: None,
+            next_request: None,
             failed: false,
         };
         let scene = Projection {
@@ -304,3 +314,6 @@ mod tests {
         assert!(c.as_bytes(0).unwrap() != b.as_bytes(0).unwrap());
     }
 }
+
+#[cfg(test)]
+mod bench;

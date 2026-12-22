@@ -51,7 +51,7 @@ export class PanelWorkspace {
       }
       this.attach(root, 'main', this.labels.main)
       this.cleanups.push(
-        store.subscribe(() => this.sync()),
+        store.subscribe(({ reason }) => this.sync(reason === 'focus')),
         cleanup(this.main.win, 'pagehide', (event) => {
           this.moves.cancel()
           // A cached page keeps its JS heap. Reattach the actual containers before losing their hosts.
@@ -117,12 +117,9 @@ export class PanelWorkspace {
   /** Repaint every open window without remounting panel content or editing the layout. */
   setAppearance(next?: Appearance) {
     this.moves.cancel()
+    const simple = !this.design?.components && !next?.components && !this.design?.group && !next?.group
     this.design = next
-    for (const surface of this.windows.values()) {
-      surface.abortGesture?.()
-      surface.skin.configure(next)
-      surface.render()
-    }
+    for (const surface of this.windows.values()) surface.repaint(simple)
   }
   setTheme(next: Theme) {
     this.theme = next
@@ -383,7 +380,7 @@ export class PanelWorkspace {
   private closeChildren() {
     for (const s of this.windows.values()) if (s.id !== 'main') this.remove(s)
   }
-  private sync() {
+  private sync(focusOnly = false) {
     const { layout } = this.store
     const orphan = layout.windows.find((w) => !this.windows.has(w.id))
     if (orphan) {
@@ -397,7 +394,7 @@ export class PanelWorkspace {
         const body = this.bodies.get(id)!
         if (body.parentElement !== s.root) s.root.append(body)
       }
-      s.render()
+      s.render(focusOnly)
     }
     for (const s of this.windows.values()) if (!layout.windows.some((w) => w.id === s.id)) this.remove(s)
   }

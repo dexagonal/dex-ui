@@ -34,11 +34,11 @@ impl PanelWindow {
             .child(label)
     }
 
-    pub(super) fn toolbar(&self, b: &Panels) -> Div {
+    pub(super) fn toolbar(&self, b: &Panels, active: &str) -> Div {
         let t = b.theme();
         let width = self.metrics.get().width;
         let mut tools = div().flex().gap(px(4.)).items_center();
-        let id = b.active(&self.id);
+        let id = active.to_owned();
         let action = |a: Action| Request::Action(a, id.clone());
         if width > 900. {
             for (name, layout) in b.options.presets.iter().take(3) {
@@ -114,7 +114,13 @@ impl PanelWindow {
             .child(tools)
     }
 
-    pub(super) fn separator(&self, d: &Divider, b: &Panels, scene: &Projection) -> Stateful<Div> {
+    pub(super) fn separator(
+        &self,
+        d: &Divider,
+        b: &Panels,
+        scene: &Projection,
+        id: &str,
+    ) -> Stateful<Div> {
         let t = b.theme();
         let x = d.axis == Axis::X;
         let active = matches!(&b.menu,Some((id,Menu::Resize(i))) if id==&self.id&&scene.dividers.iter().filter(|t|t.enabled).nth(*i)==Some(d));
@@ -130,8 +136,7 @@ impl PanelWindow {
             return bar;
         }
         let a = b.appearance();
-        let thick = a.divider_thickness.unwrap_or(3.).clamp(0., 24.);
-        let id = b.active(&self.id);
+        let thick = a.divider_width();
         bar.cursor(if x {
             CursorStyle::ResizeLeftRight
         } else {
@@ -144,7 +149,7 @@ impl PanelWindow {
             self.start(Handle::Split(d.clone(), Vec::new())),
         )
         .child(
-            self.parts(b, &id, scene).render(
+            self.parts(b, id, scene).render(
                 Part::Divider,
                 active,
                 &b.t("Resize panels"),
@@ -236,12 +241,13 @@ impl PanelWindow {
         let Some(frame) = dest.frame else {
             return vec![badge.into_any_element()];
         };
+        let (radius, opacity) = a.drop_metrics(t.radius);
         let area = div()
             .size_full()
             .border_2()
             .border_color(rgb(accent))
-            .rounded(px(a.drop_radius.unwrap_or(t.radius).clamp(0., 128.)))
-            .bg(rgb(accent).alpha(a.drop_opacity.unwrap_or(0.15).clamp(0., 1.)));
+            .rounded(px(radius))
+            .bg(rgb(accent).alpha(opacity));
         let overlay = box_at(screen_rect(frame)).child(self.parts(b, id, scene).render(
             Part::DropIndicator,
             dest.valid,

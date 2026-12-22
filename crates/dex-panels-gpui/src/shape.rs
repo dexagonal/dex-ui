@@ -12,7 +12,39 @@ pub enum Shape {
     Chamfer([f32; 4]),
     Polygon(Vec<(f32, f32)>),
 }
+// Reuse the same unit curves for the border, hit test and optional GPU backdrop.
+const SEGMENTS: usize = 10;
+type Curve = [(f32, f32); SEGMENTS + 1];
+
+fn unit_curve(continuous: bool) -> &'static Curve {
+    use std::sync::LazyLock;
+    static ROUND: LazyLock<Curve> = LazyLock::new(|| {
+        std::array::from_fn(|i| {
+            if i == SEGMENTS {
+                return (0., 1.);
+            }
+            let angle = std::f32::consts::FRAC_PI_2 * i as f32 / SEGMENTS as f32;
+            (angle.cos(), angle.sin())
+        })
+    });
+    static SMOOTH: LazyLock<Curve> = LazyLock::new(|| ROUND.map(|(x, y)| (x.sqrt(), y.sqrt())));
+    if continuous { &SMOOTH } else { &ROUND }
+}
+
 impl Shape {
+    // Points outside all four corner boxes never need a path traversal.
+    pub(crate) fn corner_extent(&self, w: f32, h: f32) -> f32 {
+        match self {
+            Self::Round(r) | Self::Continuous(r) | Self::Chamfer(r) => r
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite())
+                .fold(0., f32::max)
+                .min(w.min(h) * 0.5),
+            _ => 0.,
+        }
+    }
+
     pub(crate) fn outline(&self, w: f32, h: f32) -> Vec<(f32, f32)> {
         if w <= 0. || h <= 0. {
             return vec![];
@@ -29,12 +61,12 @@ impl Shape {
             }
             _ => return vec![(0., 0.), (w, 0.), (w, h), (0., h)],
         };
-        let n = if matches!(self, Self::Chamfer(_)) {
-            1
+        let curve: &[(f32, f32)] = if matches!(self, Self::Chamfer(_)) {
+            &[(1., 0.), (0., 1.)]
         } else {
-            10
+            unit_curve(matches!(self, Self::Continuous(_)))
         };
-        let mut path = Vec::with_capacity((n + 1) * 4);
+        let mut path = Vec::with_capacity(curve.len() * 4);
         for (i, &r) in corners.iter().enumerate() {
             let r = if r.is_finite() {
                 r.clamp(0., w.min(h) * 0.5)
@@ -47,17 +79,14 @@ impl Shape {
                 path.push((x, y));
                 continue;
             }
-            let power = |v: f32| {
-                let v = if v.abs() < 0.000001 { 0. } else { v };
-                if matches!(self, Self::Continuous(_)) {
-                    v.signum() * v.abs().sqrt()
-                } else {
-                    v
-                }
-            };
-            for j in 0..=n {
-                let angle = std::f32::consts::FRAC_PI_2 * (2. + i as f32 + j as f32 / n as f32);
-                path.push((x + r * power(angle.cos()), y + r * power(angle.sin())));
+            for &(u, v) in curve {
+                let (dx, dy) = match i {
+                    0 => (-u, -v),
+                    1 => (v, -u),
+                    2 => (u, v),
+                    _ => (-v, u),
+                };
+                path.push((x + r * dx, y + r * dy));
             }
         }
         path
@@ -70,7 +99,12 @@ impl Shape {
             return true;
         }
         let (x, y) = ((p.x - r.x) as f32, (p.y - r.y) as f32);
-        let points = self.outline(r.w as f32, r.h as f32);
+        let (w, h) = (r.w as f32, r.h as f32);
+        let edge = self.corner_extent(w, h);
+        if edge > 0. && x < w && y < h && (x.min(w - x) >= edge || y.min(h - y) >= edge) {
+            return true;
+        }
+        let points = self.outline(w, h);
         let Some(&(mut u, mut v)) = points.last() else {
             return false;
         };
@@ -83,5 +117,43 @@ impl Shape {
             v = b;
         }
         inside
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn asymmetric_corners_keep_their_endpoints_and_exclude_the_cutouts() {
+        let rect = Rect {
+            x: 13.,
+            y: 7.,
+            w: 200.,
+            h: 100.,
+        };
+        for shape in [
+            Shape::Round([12., 18., 20., 16.]),
+            Shape::Continuous([12., 18., 20., 16.]),
+            Shape::Chamfer([12., 18., 20., 16.]),
+        ] {
+            let path = shape.outline(200., 100.);
+            let n = path.len() / 4;
+            assert_eq!(path[0], (0., 12.));
+            assert_eq!(path[n - 1], (12., 0.));
+            assert_eq!(path[n], (182., 0.));
+            assert_eq!(path[2 * n], (200., 80.));
+            assert_eq!(path[3 * n], (16., 100.));
+            assert!(shape.contains(rect, Position { x: 113., y: 8. }));
+            assert!(!shape.contains(rect, Position { x: 13., y: 7. }));
+            assert!(!shape.contains(
+                rect,
+                Position {
+                    x: 212.99,
+                    y: 106.99
+                }
+            ));
+        }
+        let cut = Shape::Polygon(vec![(0., 0.), (1., 0.), (0., 1.)]);
+        assert!(!cut.contains(rect, Position { x: 113., y: 100. }));
     }
 }

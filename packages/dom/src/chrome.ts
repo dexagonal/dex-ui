@@ -152,18 +152,21 @@ export function addGroup(s: Surface, g: Group, index: number) {
     group.append(layer)
     s.skin.part('surface', layer, id)
   }
+  let corner: HTMLButtonElement | undefined
   if (g.floating && !sheet && policy.resize !== false) {
     const b = button(doc, labels.size + ' ' + host.view(id).title, 'dx-corner', () => {})
     b.id = host.prefix + id + '-corner'
     b.dataset.for = id
     floatControl(s, b, id, g.rect, true)
     s.chrome.append(b)
+    corner = b
   }
   if (sheet && index > 0) {
     const dim = button(doc, labels.dismiss, 'dx-scrim', () => s.showSheet())
     s.chrome.append(dim)
   }
   s.chrome.append(group)
+  return { group, header, corner, style, body: host.bodies.get(id)!, bar: 0, inset: 0 }
 }
 
 export function addDivider(s: Surface, d: Divider) {
@@ -182,14 +185,17 @@ export function addDivider(s: Surface, d: Divider) {
   b.setAttribute('aria-disabled', String(!d.enabled))
   b.title = d.enabled ? s.labels.resizeGuide : s.labels.resizeDisabled
   if (d.enabled) splitter(s, b, d)
-  s.skin.part('divider', b, s.active() ?? '', d.enabled, s.labels.resize)
+  if (s.host.appearance?.components?.divider)
+    s.skin.part('divider', b, s.active() ?? '', d.enabled, s.labels.resize)
   s.chrome.append(b)
+  return b
 }
 
 export function addSwitcher(s: Surface, ids: string[]) {
   const nav = el(s.doc, 'div', 'dx-switcher')
   nav.setAttribute('role', 'tablist')
   nav.setAttribute('aria-label', s.name)
-  for (const id of ids) nav.append(tab(s, id, id === s.active(), true))
+  const active = s.active()
+  for (const id of ids) nav.append(tab(s, id, id === active, true))
   s.chrome.append(nav)
 }

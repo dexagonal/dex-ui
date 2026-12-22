@@ -270,6 +270,18 @@ pub struct Appearance {
     pub drop_opacity: Option<f32>,
 }
 impl Appearance {
+    pub(super) fn divider_width(&self) -> f32 {
+        finite(self.divider_thickness.unwrap_or(3.), 3., 24.)
+    }
+
+    pub(super) fn drop_metrics(&self, theme_radius: f32) -> (f32, f32) {
+        let radius = finite(theme_radius, 12., 128.);
+        (
+            finite(self.drop_radius.unwrap_or(radius), radius, 128.),
+            finite(self.drop_opacity.unwrap_or(0.15), 0.15, 1.),
+        )
+    }
+
     pub fn resolve(&self, g: &Group, id: &str) -> PanelStyle {
         let mut style = self.defaults.clone();
         if let Some(apply) = &self.workspace {
@@ -308,6 +320,19 @@ impl Panels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drag_geometry_and_opacity_ignore_non_finite_values() {
+        let style = Appearance {
+            divider_thickness: Some(f32::NAN),
+            drop_opacity: Some(f32::INFINITY),
+            drop_radius: Some(f32::NAN),
+            ..Default::default()
+        };
+        assert_eq!(style.divider_width(), 3.);
+        assert_eq!(style.drop_metrics(19.), (19., 0.15));
+        assert_eq!(style.drop_metrics(f32::NAN), (12., 0.15));
+    }
+
     #[test]
     fn styles_are_scoped_and_fallbacks_ignore_invalid_values() {
         let g = Group {

@@ -18,6 +18,7 @@
     "test": "npm run libraries && node --test tests/*.test.mjs",
     "size": "node scripts/size.mjs",
     "bench": "node scripts/bench.mjs",
+    "bench:appearance": "npm run libraries && node scripts/appearance-bench.mjs",
     "format": "prettier --write 'packages/*/src/**/*.{ts,css,tsx}' 'examples/web/src/**/*.{ts,css,tsx}' 'examples/vanilla/*.js' 'tests/**/*.mjs' 'scripts/*.mjs' playwright.config.mjs",
     "e2e": "playwright test --project=chromium",
     "e2e:all": "playwright test",
