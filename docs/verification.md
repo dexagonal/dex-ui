@@ -4,7 +4,36 @@
 
 The checks below ran against the standalone libraries and examples. Signal Lab uses a shared signal model, a notes editor and five panels. Scratchpad uses three plain DOM views. Neither requires accounts, services or product data. The [specification](panels.md) describes the intended contract. This report separates the checks run so far from the remaining release work.
 
-## Appearance checks on 22 December 2026
+## Review and performance checks on 22 December 2026
+
+The web renderer writes panel bounds together, measures the affected headers and then places the bodies. Selecting an already visible docked panel can reuse its controls. A material-only change also reuses controls when the layout has single tabs and uses the built-in controls. Changes to geometry, grouped tabs and custom parts still take the full rendering path.
+
+[The appearance benchmark](../scripts/appearance-bench.mjs) compared `3387fd4` with `242ec54` on an Apple M4 Max using headless Chromium 161. Both checkouts ran the same script. Each configuration used a 1640 × 940 workspace and a balanced split tree. The following measurements use 16 glass panels with continuous corners, a 2 px border and a glow.
+
+| Action | Layout passes per update, before → after | Mean time, before → after | p95, before → after |
+| --- | ---: | ---: | ---: |
+| Resize the outermost split | 17 → 2 | 5.068 → 3.213 ms | 7.1 → 4.4 ms |
+| Resize an inner split | 16 → 2 | 3.489 → 0.600 ms | 4.6 → 1.0 ms |
+| Focus a visible panel | 17 → 0 | 12.033 → 0.415 ms | 15.8 → 0.9 ms |
+| Change material opacity | 17 → 0 | 11.908 → 1.583 ms | 16.2 → 2.0 ms |
+
+Each value is the median of that statistic across five runs. Runs alternated between the two builds, reversing the order on successive pairs. Each case warmed up for 14 updates, followed by 120 resize samples or 60 focus or material samples. The script reads a panel rectangle on each update and counts layouts with Chromium’s performance metrics. Timings include JavaScript and synchronous layout. They exclude paint, composition and display latency.
+
+On macOS, the GPUI renderer kept the foreground in the render cache while the animated background changed. A temporary counter in Signal Lab recorded **172 calls to the content factory before the change and zero afterward** during the same 2.08 seconds of idle animation. Consecutive Aurora images differed. The native smoke test also confirmed that changing the active tab still calls the custom renderer. The counter measures how often the app builds panel content. The GPU continues drawing the background.
+
+| Check | Result |
+| --- | --- |
+| Browser | 21 unit tests and 177 Playwright cases passed. Nine browser-specific cases were skipped. Chromium and Firefox ran on macOS and WebKit ran on Linux. Tests cover a growing and shrinking pop-out, bottom title bars, focus after replacing a header, menu placement on a scrolling page and bringing a floating panel to the front during resize. |
+| Packaging | A separate project installed all three npm tarballs. The React binding with DOM, core and CSS measured 27,133 bytes gzip against a 30 KiB budget. The optional shader and video entry point added 2,235 bytes gzip when included. React and React DOM come from the host. |
+| Interaction | Fifty pop-out, edit and recovery cycles retained the same editor node and content. The Frequency slider took 16.7 ms at the median and 18.5 ms at p95 from input dispatch to the next animation callback over 120 samples. |
+| Engines | The 32-panel projection and hit test took 117.0 µs at p95 in TypeScript and 39.8 µs in release Rust over 10,000 samples per engine. |
+| Desktop | 26 Rust workspace tests passed with all features. Metal passed the shader image check and the separate GPU timing run. Clippy passed with warnings denied, including the GPUI build without shaders. The macOS interaction suite exercised cross-window dragging, tear-off placement, permissions, shortcuts, undo and draft recovery. |
+| Linux | The arm64 release rendered under Xvfb on Debian 12 with Mesa 25.0.7. The release ran in an isolated profile. All 25 desktop and engine tests passed, along with the additional shader image check and the multi-window interaction suite. |
+| Windows | The x64 cross-build included all 16 compiled Direct3D shader stages from the matching GPUI 0.3.0 build described below. A Windows runtime check is still pending. |
+| SwiftUI | Ten package tests passed. The iOS 27 simulator passed six UI tests on each of an iPhone and an iPad. A separate consumer built the packaged library for an arm64 simulator and an unsigned arm64 device target. |
+| Compose | Five unit tests passed. An API 35 emulator ran nine instrumentation tests at each of phone and tablet sizes. A separate Android app built against the release AAR. The debug APK passed signature and alignment checks. |
+
+## Appearance checks before the review on 22 December 2026
 
 The [appearance guide](appearance.md) uses the APIs exercised here. Signal Lab switches between Standard, Aurora and Paper. The web editor applies one panel’s settings to the whole workspace or updates a single panel in place.
 
@@ -86,6 +115,7 @@ cargo run --locked --release -p dex-panels --example bench
 cargo test --locked --workspace --all-features
 # Run with Metal, Vulkan or Direct3D 12 available.
 cargo test --locked -p dex-panels-gpui --features shaders shader_produces -- --ignored
+cargo test --locked --release -p dex-panels-gpui --features shaders benchmark_backdrop -- --ignored --nocapture
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 mkdir -p dist/frames
 DEX_SMOKE="$PWD/dist/frames" cargo run --locked -p dex-showcase --features smoke
@@ -101,6 +131,7 @@ npm run build
 npm test
 npm run size
 npm run bench
+npm run bench:appearance
 npm run pack:web
 npm run standalone
 npx playwright install chromium webkit firefox
