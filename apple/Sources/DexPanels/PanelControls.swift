@@ -12,7 +12,13 @@ extension PanelWorkspace {
                 header(group, h, canPair)
                 Divider()
             }
-            content(active).id(active).frame(maxWidth: .infinity, maxHeight: .infinity)
+            panelBody(active, headerHidden: h.position == .hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottomTrailing) {
+                    if floating, store.panel(active)?.policy.resize == true {
+                        resizeCorner(active)
+                    }
+                }
             if h.position == .bottom {
                 Divider()
                 header(group, h, canPair)
@@ -22,6 +28,15 @@ extension PanelWorkspace {
             PanelSurface(
                 group: group, appearance: effectiveAppearance, style: style, theme: theme,
                 focused: store.focus == active, dragging: titleDrag?.id == active, motion: motion))
+    }
+
+    @ViewBuilder private func panelBody(_ id: String, headerHidden: Bool) -> some View {
+        let view = content(id).id(id)
+        if headerHidden {
+            view.focusable().focused($keyboardPane, equals: id)
+        } else {
+            view
+        }
     }
 
     private func header(_ group: PanelGroup, _ h: PanelHeader, _ canPair: Bool) -> some View {

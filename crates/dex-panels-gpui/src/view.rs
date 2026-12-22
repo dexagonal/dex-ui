@@ -257,21 +257,21 @@ impl Render for PanelWindow {
             root = root.child(self.empty(board))
         }
         for d in &scene.dividers {
-            root = root.child(self.separator(d, board))
+            root = root.child(self.separator(d, board, &scene))
         }
-        for group in scene.groups {
+        for group in &scene.groups {
             let board = self.panels.read(cx);
-            let style = board.appearance().resolve(&group, &group.active);
+            let style = board.appearance().resolve(group, &group.active);
             let frame = body(group.rect, &style);
-            root = root.child(self.group(&group, board, scene.compact, &style));
+            root = root.child(self.group(group, board, scene.compact, &style));
             root = root.child(self.content(group.active.clone(), frame, style, window, cx));
             if group.floating && self.panels.read(cx).catalog()[&group.active].resize {
-                root = root.child(self.corner(&group, self.panels.read(cx)));
+                root = root.child(self.corner(group, frame, self.panels.read(cx)));
             }
         }
         let board = self.panels.read(cx);
-        root.children(self.drag_feedback(board))
-            .children(self.menu(board))
+        root.children(self.drag_feedback(board, &scene))
+            .children(self.menu(board, &scene))
             .children(self.message(board))
     }
 }

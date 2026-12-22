@@ -138,11 +138,6 @@ public struct PanelWorkspace<Content: View>: View {
                     group.tabs, active: group.active, compact: false, canPair: true, floating: group.floating
                 )
                 .frame(width: r.w, height: r.h)
-                .overlay(alignment: .bottomTrailing) {
-                    if group.floating, store.panel(group.active)?.policy.resize == true {
-                        resizeCorner(group.active)
-                    }
-                }
                 .shadow(radius: group.floating ? 9 : 0)
                 .offset(x: r.x, y: r.y)
                 .zIndex(group.floating ? 3 : 0)

@@ -46,7 +46,16 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
                     contentDescription = host.store.panel(active).title
                 }
                 else Modifier
-            Box(Modifier.weight(1f).fillMaxWidth().then(focus)) { key(active) { host.content(active) } }
+            Box(Modifier.weight(1f).fillMaxWidth().then(focus)) {
+                key(active) { host.content(active) }
+                if (floating && host.store.panel(active).policy.resize) {
+                    Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
+                        .panelMotion(host, active, Handle.Corner).testTag("corner-$active")
+                        .semantics { contentDescription = host.labels.resize }, contentAlignment = Alignment.Center) {
+                        Text("↘", color = host.theme.accent)
+                    }
+                }
+            }
             if (position == HeaderPosition.Bottom) {
                 HorizontalDivider(color = line)
                 Header(host, group, style.header)

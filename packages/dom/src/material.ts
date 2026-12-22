@@ -91,11 +91,15 @@ function clip(points: [number, number][], x: number, y: number) {
     ')'
   )
 }
-export function placeBody(group: HTMLElement, body: HTMLElement, r: Rect, style: PanelStyle) {
-  const header = group.firstElementChild as HTMLElement
+export function placeBody(
+  group: HTMLElement,
+  body: HTMLElement,
+  r: Rect,
+  style: PanelStyle,
+  bar: number,
+) {
   const border = limit(style.border?.width, 1, 0, 16)
   const { x, y, w, h } = r
-  const bar = Math.min(header.offsetHeight, h)
   const below = group.dataset.header === 'bottom'
   const offset = border + (below ? 0 : bar)
   rect(body, {

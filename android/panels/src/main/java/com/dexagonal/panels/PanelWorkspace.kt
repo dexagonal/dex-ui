@@ -2,10 +2,6 @@ package com.dexagonal.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.boundsInRoot
@@ -13,8 +9,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -146,19 +140,9 @@ private fun Modifier.position(frame: Frame) = absoluteOffset(frame.x.dp, frame.y
 private fun Dock(host: Host, projection: Projection) {
     Box(Modifier.fillMaxSize()) {
         for (group in projection.groups) key(group.active) {
-            if (group.floating) {
-                val id = group.active
-                Box(Modifier.position(group.frame).shadow(9.dp, RoundedCornerShape(host.theme.radius)).zIndex(4f)) {
-                    PanelCard(host, group.tabs, id, false, Modifier.fillMaxSize(), floating = true)
-                    if (host.store.panel(id).policy.resize) {
-                        Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
-                            .panelMotion(host, id, Handle.Corner).testTag("corner-$id")
-                            .semantics { contentDescription = host.labels.resize }, contentAlignment = Alignment.Center) {
-                            Text("↘", color = host.theme.accent)
-                        }
-                    }
-                }
-            } else PanelCard(host, group.tabs, group.active, false, Modifier.position(group.frame))
+            val frame = Modifier.position(group.frame)
+            PanelCard(host, group.tabs, group.active, false,
+                if (group.floating) frame.zIndex(4f) else frame, floating = group.floating)
         }
         for (split in projection.dividers) key(split.path) {
             ResizeHandle(host, split.horizontal, split.offset, split.low, split.high,

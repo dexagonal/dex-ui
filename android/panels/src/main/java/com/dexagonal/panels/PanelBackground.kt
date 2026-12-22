@@ -28,6 +28,7 @@ class PanelBackgroundContext internal constructor(
 ) {
     /** Read this from drawBehind to redraw without recomposing the workspace. */
     val seconds get() = time.value
+    internal var shaderFailed by mutableStateOf(false)
 }
 
 class PanelBackground(
@@ -81,14 +82,15 @@ internal fun workspaceBackground(appearance: PanelAppearance): Backdrop? {
     val ctx = remember(spec, motion, appearance.reducedTransparency) {
         PanelBackgroundContext(motion, !appearance.reducedTransparency, seconds)
     }
-    if (motion && spec.fps > 0) {
-        LaunchedEffect(spec, motion) {
-            val step = 1_000_000_000L / spec.fps.coerceIn(1, 60)
-            var last = withInfiniteAnimationFrameNanos { it }
+    if (motion && spec.fps > 0 && !ctx.shaderFailed) {
+        LaunchedEffect(ctx) {
+            val clock = FrameClock(spec.fps, withInfiniteAnimationFrameNanos { it })
+            var elapsed = 0L
             while (true) withInfiniteAnimationFrameNanos { now ->
-                if (now - last >= step - 500_000L) {
-                    seconds.floatValue += (now - last).coerceIn(0L, 100_000_000L) / 1e9f
-                    last = now
+                val delta = clock.elapsedNanos(now)
+                if (delta > 0) {
+                    elapsed += delta
+                    seconds.floatValue = elapsed / 1e9f
                 }
             }
         }

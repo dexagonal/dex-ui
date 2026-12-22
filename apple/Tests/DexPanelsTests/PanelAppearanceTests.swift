@@ -27,7 +27,9 @@ final class PanelAppearanceTests: XCTestCase {
         XCTAssertFalse(style.header.drag.tabsEnabled)
         XCTAssertTrue(style.header.drag.handleEnabled)
         XCTAssertEqual(appearance.resolve(group, id: "b").material.radius, 10)
+        appearance.defaults.material.tint = .indigo
         appearance.reducedTransparency = true
+        XCTAssertEqual(appearance.resolve(group).material.tint, .indigo)
         XCTAssertEqual(appearance.resolve(group, id: "b").material.alpha, 1)
         XCTAssertEqual(appearance.resolve(group, id: "b").material.radius, 0)
     }

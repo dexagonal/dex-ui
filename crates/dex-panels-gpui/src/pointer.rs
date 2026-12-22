@@ -8,6 +8,14 @@ pub(super) enum Handle {
     Split(Divider, Vec<f64>),
     Frame { id: String, rect: Rect, size: bool },
 }
+impl Handle {
+    pub(super) fn panel(&self) -> Option<&str> {
+        match self {
+            Self::Frame { id, .. } | Self::Tab(id) => Some(id),
+            Self::Split(..) => None,
+        }
+    }
+}
 #[derive(Clone)]
 pub(super) struct Target {
     pub window: String,

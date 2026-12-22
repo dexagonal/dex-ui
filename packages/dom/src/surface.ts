@@ -334,6 +334,9 @@ export class Surface {
     this.lastHeight = this.root.clientHeight
     const old = this.doc.activeElement
     const oldId = old?.id
+    const oldGroup = this.chrome.contains(old)
+      ? old?.closest<HTMLElement>('.dx-group')?.dataset.group
+      : undefined
     const list = this.ordered()
     const focus = this.host.store.layout.focus
     if (list.includes(focus) && this.sheet !== focus) this.previous = focus
@@ -370,7 +373,12 @@ export class Surface {
     for (const divider of p.dividers) addDivider(this, divider)
     if (p.compact && this.mode !== 'focus' && list.length) addSwitcher(this, list)
     this.position(p)
-    if (oldId && !old?.isConnected) this.focusControl(this.doc.getElementById(oldId))
+    if (old && !old.isConnected) {
+      const replacement = oldId ? this.doc.getElementById(oldId) : null
+      this.focusControl(
+        replacement ?? (oldGroup === focus ? (this.host.bodies.get(focus) ?? null) : null),
+      )
+    }
     for (const selected of this.chrome.querySelectorAll<HTMLElement>('[aria-selected=true]')) {
       if (
         selected.parentElement &&
@@ -392,11 +400,14 @@ export class Surface {
     body.style.zIndex = String(z + 1)
     rect(group, g.rect)
     const { x, y, w, h } = g.rect
-    placeBody(group, body, g.rect, this.skin.resolve(g))
+    const style = this.skin.resolve(g)
+    const bar = Math.min((group.firstElementChild as HTMLElement).offsetHeight, h)
+    placeBody(group, body, g.rect, style, bar)
     const corner = this.chrome.querySelector<HTMLElement>('.dx-corner[data-for="' + g.active + '"]')
     if (corner) {
       corner.style.zIndex = String(z + 2)
-      rect(corner, { x: x + w - 24, y: y + h - 24, w: 24, h: 24 })
+      const inset = group.dataset.header === 'bottom' ? bar + group.clientTop : 0
+      rect(corner, { x: x + w - 24, y: y + Math.max(0, h - 24 - inset), w: 24, h: 24 })
     }
   }
   destroy() {

@@ -37,11 +37,13 @@ function Portal({ entry }: { entry: Entry }) {
         ? (element.ownerDocument.activeElement as HTMLElement)
         : null)
     element.replaceChildren(target)
-    if (focused)
-      (element.contains(focused)
+    if (focused) {
+      const next = element.contains(focused)
         ? focused
-        : element.querySelector<HTMLElement>('button:enabled')
-      )?.focus({ preventScroll: true })
+        : (element.querySelector<HTMLElement>('button:enabled') ??
+          (element.dataset.part === 'header' ? context.host.bodies.get(context.id) : null))
+      next?.focus({ preventScroll: true })
+    }
     entry.focus = undefined
   }, [context, target, entry])
   return createPortal(

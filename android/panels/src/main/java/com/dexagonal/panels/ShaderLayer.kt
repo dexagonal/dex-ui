@@ -5,6 +5,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -20,7 +21,11 @@ internal fun ShaderLayer(source: String, context: PanelBackgroundContext) {
                 setFloatUniform("resolution", 1f, 1f)
             }
         } catch (_: IllegalArgumentException) { null }
-    } ?: return
+    }
+    if (shader == null) {
+        SideEffect { context.shaderFailed = true }
+        return
+    }
     val brush = remember(shader) { ShaderBrush(shader) }
     Box(Modifier.fillMaxSize().drawBehind {
         if (size.isEmpty()) return@drawBehind

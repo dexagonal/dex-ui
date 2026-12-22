@@ -142,7 +142,9 @@ public struct PanelAppearance {
         workspace?(&style)
         group?(context, &style)
         panels[id ?? context.active]?(&style)
-        if reducedTransparency && style.material.kind != .solid { style.material = PanelMaterial() }
+        if reducedTransparency {
+            style.material = PanelMaterial(tint: style.material.tint)
+        }
         return style
     }
 

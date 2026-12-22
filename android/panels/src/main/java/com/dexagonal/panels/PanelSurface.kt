@@ -41,7 +41,7 @@ internal fun PanelSurface(host: Host, group: PanelGroup, style: PanelStyle, modi
         b.focusGlow == null && b.hoverGlow == null && b.dragGlow == null) target
         else animateDpAsState(target, tween(b.durationMillis.coerceIn(0,1200)), label = "glow").value
 
-    var frame = modifier
+    var frame = if (group.floating && !group.compact) modifier.shadow(9.dp, shape, clip = false) else modifier
     if (interactions != null) frame = frame.hoverable(interactions)
     if (b.shadowRadius > 0.dp) frame = frame.dropShadow(shape, Shadow(b.shadowRadius.bounded(0f,96f), b.shadow))
     if (glow > 0.dp) frame = frame.dropShadow(shape, Shadow(glow, lamp))

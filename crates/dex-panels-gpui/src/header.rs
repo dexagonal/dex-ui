@@ -44,13 +44,22 @@ impl Parts<'_> {
     }
 }
 impl PanelWindow {
-    pub(super) fn parts<'a>(&'a self, board: &'a Panels, id: &'a str) -> Parts<'a> {
+    pub(super) fn parts<'a>(
+        &'a self,
+        board: &'a Panels,
+        id: &'a str,
+        scene: &Projection,
+    ) -> Parts<'a> {
         Parts {
             window: self,
             board,
             id,
-            compact: false,
-            floating: false,
+            compact: scene.compact,
+            floating: board.appearance().component.is_some()
+                && board
+                    .layout()
+                    .owner(id)
+                    .is_ok_and(|w| w.floats.iter().any(|f| f.id == id)),
         }
     }
     fn tab(
@@ -224,9 +233,15 @@ impl PanelWindow {
         bar = bar
             .child(space)
             .child(parts.render(Part::Actions, true, "", actions));
+        // A path paints its own edge. A rectangular Div reserves that edge in layout.
+        let inset = if matches!(s.shape, Shape::Square | Shape::Theme) {
+            s.border.width as f64
+        } else {
+            0.
+        };
         let relative = dex_panels::Rect {
-            x: 0.,
-            y: area.y - g.rect.y - s.border.width as f64,
+            x: area.x - g.rect.x - inset,
+            y: area.y - g.rect.y - inset,
             ..area
         };
         box_at(relative)
@@ -274,5 +289,19 @@ impl Panels {
         self.gesture.as_ref().is_some_and(
             |g| matches!(&g.handle,Handle::Tab(panel)|Handle::Frame{id:panel,..} if panel==id),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn custom_parts_use_the_subject_even_if_a_different_tab_has_focus() {
+        let tab = Handle::Tab("tool".into());
+        let panel = Menu::Panel("tool".into());
+        assert_eq!(tab.panel(), Some("tool"));
+        assert_eq!(panel.subject("editor"), "tool");
+        assert_eq!(Menu::Rules("log".into()).subject("editor"), "log");
+        assert_eq!(Menu::Layout.subject("editor"), "editor");
     }
 }

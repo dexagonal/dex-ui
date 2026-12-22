@@ -131,6 +131,17 @@ pub fn body(r: Rect, s: &PanelStyle) -> Rect {
         h: (r.h - height - 2. * edge).max(0.),
     }
 }
+/// Keep floating resize gestures inside the body, clear of either title bar.
+pub fn resize_corner(body: Rect) -> Rect {
+    let w = 23_f64.min(body.w);
+    let h = 23_f64.min(body.h);
+    Rect {
+        x: body.x + body.w - w,
+        y: body.y + body.h - h,
+        w,
+        h,
+    }
+}
 pub fn strip(g: &Group, s: &PanelStyle) -> Rect {
     let edge = f64::from(s.border.width);
     let h = s.header_height().min((g.rect.h - 2. * edge).max(0.));
@@ -188,4 +199,31 @@ pub fn tab_slots(g: &Group, s: &PanelStyle) -> Vec<(String, Rect)> {
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bottom_header_and_resize_target_do_not_overlap() {
+        let group = Group {
+            rect: Rect {
+                x: 30.,
+                y: 12.,
+                w: 300.,
+                h: 200.,
+            },
+            tabs: vec!["a".into()],
+            active: "a".into(),
+            floating: true,
+        };
+        let mut style = PanelStyle::default();
+        style.border.width = 5.;
+        style.header.position = HeaderPosition::Bottom;
+        style.header.height = 65.;
+        let handle = resize_corner(body(group.rect, &style));
+        let header = screen_rect(strip(&group, &style));
+        assert_eq!(handle.y + handle.h, header.y);
+        assert_eq!(handle.x + handle.w, header.x + header.w);
+    }
 }

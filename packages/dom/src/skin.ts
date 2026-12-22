@@ -67,6 +67,16 @@ export class Skin {
     else if (key === 'dropIndicator') this.dismissIndicator = dispose
     else this.parts.push(dispose)
   }
+  observeMenu(menu: HTMLElement, position: () => void) {
+    // React portals and asynchronously loaded content can change the menu's height.
+    const observer = new ResizeObserver(position)
+    observer.observe(menu)
+    const release = this.dismissMenu
+    this.dismissMenu = () => {
+      observer.disconnect()
+      release?.()
+    }
+  }
   closeMenu() {
     this.dismissMenu?.()
     this.dismissMenu = undefined

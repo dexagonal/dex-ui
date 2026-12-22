@@ -114,10 +114,10 @@ impl PanelWindow {
             .child(tools)
     }
 
-    pub(super) fn separator(&self, d: &Divider, b: &Panels) -> Stateful<Div> {
+    pub(super) fn separator(&self, d: &Divider, b: &Panels, scene: &Projection) -> Stateful<Div> {
         let t = b.theme();
         let x = d.axis == Axis::X;
-        let active = matches!(&b.menu,Some((id,Menu::Resize(i))) if id==&self.id&&b.projection(id).is_ok_and(|p|p.dividers.iter().filter(|t|t.enabled).nth(*i)==Some(d)));
+        let active = matches!(&b.menu,Some((id,Menu::Resize(i))) if id==&self.id&&scene.dividers.iter().filter(|t|t.enabled).nth(*i)==Some(d));
         let bar = box_at(screen_rect(d.rect))
             .id(format!("divider-{}", d.path))
             .role(Role::Splitter)
@@ -144,7 +144,7 @@ impl PanelWindow {
             self.start(Handle::Split(d.clone(), Vec::new())),
         )
         .child(
-            self.parts(b, &id).render(
+            self.parts(b, &id, scene).render(
                 Part::Divider,
                 active,
                 &b.t("Resize panels"),
@@ -165,26 +165,20 @@ impl PanelWindow {
             ),
         )
     }
-    pub(super) fn corner(&self, g: &Group, b: &Panels) -> Div {
-        let r = screen_rect(g.rect);
-        box_at(Rect {
-            x: r.x + r.w - 23.,
-            y: r.y + r.h - 23.,
-            w: 23.,
-            h: 23.,
-        })
-        .occlude()
-        .cursor(CursorStyle::ResizeUpLeftDownRight)
-        .text_color(rgb(b.theme().muted))
-        .child("◢")
-        .on_mouse_down(
-            MouseButton::Left,
-            self.start(Handle::Frame {
-                id: g.active.clone(),
-                rect: g.rect,
-                size: true,
-            }),
-        )
+    pub(super) fn corner(&self, g: &Group, body: Rect, b: &Panels) -> Div {
+        box_at(geometry::resize_corner(body))
+            .occlude()
+            .cursor(CursorStyle::ResizeUpLeftDownRight)
+            .text_color(rgb(b.theme().muted))
+            .child("◢")
+            .on_mouse_down(
+                MouseButton::Left,
+                self.start(Handle::Frame {
+                    id: g.active.clone(),
+                    rect: g.rect,
+                    size: true,
+                }),
+            )
     }
     pub(super) fn empty(&self, b: &Panels) -> Div {
         div()
@@ -203,7 +197,7 @@ impl PanelWindow {
                 .bg(rgb(b.theme().surface)),
             )
     }
-    pub(super) fn drag_feedback(&self, b: &Panels) -> Vec<AnyElement> {
+    pub(super) fn drag_feedback(&self, b: &Panels, scene: &Projection) -> Vec<AnyElement> {
         let Some(g) = b.gesture.as_ref() else {
             return vec![];
         };
@@ -217,11 +211,10 @@ impl PanelWindow {
         } else {
             t.warning
         };
-        let tip = if let Handle::Tab(id) | Handle::Frame { id, .. } = &g.handle {
-            format!("{} · {}", b.title(id), dest.label)
-        } else {
-            dest.label.clone()
+        let Some(id) = g.handle.panel() else {
+            return vec![];
         };
+        let tip = { format!("{} · {}", b.title(id), dest.label) };
         let x = (dest.position.x + PAD + 13.)
             .min(self.metrics.get().width - 300.)
             .max(PAD);
@@ -249,8 +242,7 @@ impl PanelWindow {
             .border_color(rgb(accent))
             .rounded(px(a.drop_radius.unwrap_or(t.radius).clamp(0., 128.)))
             .bg(rgb(accent).alpha(a.drop_opacity.unwrap_or(0.15).clamp(0., 1.)));
-        let id = b.active(&self.id);
-        let overlay = box_at(screen_rect(frame)).child(self.parts(b, &id).render(
+        let overlay = box_at(screen_rect(frame)).child(self.parts(b, id, scene).render(
             Part::DropIndicator,
             dest.valid,
             &dest.label,

@@ -128,23 +128,29 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
   row(labels.keys, () => openKeys(s), 'keys')
   const tab = s.tab(id)
   const header = tab?.closest<HTMLElement>('.dx-header')
+  const nav = s.doc.getElementById(host.prefix + id + '-nav')
   const anchor = header?.offsetHeight
     ? (header.querySelector<HTMLElement>('[data-action=menu]') ?? tab)
-    : host.bodies.get(id)
+    : (nav ?? host.bodies.get(id))
   s.popup(menu, id, trigger && !trigger.isConnected ? (anchor ?? undefined) : trigger)
   s.skin.part('menu', menu, id, true, title)
-  const r = anchor?.getBoundingClientRect() ?? s.root.getBoundingClientRect()
-  const bounds = s.root.getBoundingClientRect()
-  menu.style.left =
-    Math.max(
-      2,
-      Math.min(bounds.width - menu.offsetWidth - 2, r.right - bounds.left - menu.offsetWidth),
-    ) + 'px'
-  // A bottom bar opens upward. With no visible bar, align to the panel itself.
-  const below = (header?.offsetHeight ? r.bottom : r.top) + 4
-  const above = r.top - menu.offsetHeight - 4
-  const top = below + menu.offsetHeight > bounds.bottom && above >= bounds.top ? above : below
-  menu.style.top = Math.max(2, Math.min(bounds.height - menu.offsetHeight - 2, top - bounds.top)) + 'px'
+  const position = () => {
+    const bounds = s.root.getBoundingClientRect()
+    const r = anchor?.getBoundingClientRect() ?? bounds
+    const { offsetWidth: width, offsetHeight: height } = menu
+    // A workspace can extend below the fold. Use the visible part for placement.
+    const bottom = Math.min(bounds.bottom, s.win.innerHeight) - 2
+    const top = Math.max(bounds.top, 0) + 2
+    const below = (header?.offsetHeight || anchor === nav ? r.bottom : r.top) + 4
+    const above = r.top - height - 4
+    const y = below + height > bottom && above >= top ? above : below
+    const fit = Math.max(top, Math.min(bottom - height, y))
+    menu.style.left =
+      Math.max(2, Math.min(bounds.width - width - 2, r.right - bounds.left - width)) + 'px'
+    menu.style.top = Math.min(bounds.height - height - 2, fit - bounds.top) + 'px'
+  }
+  position()
+  if (host.appearance?.components?.menu) s.skin.observeMenu(menu, position)
   menuNavigation(s, menu, last)
 }
 

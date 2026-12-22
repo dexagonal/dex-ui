@@ -400,7 +400,7 @@ impl PanelWindow {
         }
     }
 
-    pub(super) fn menu(&self, b: &Panels) -> Option<AnyElement> {
+    pub(super) fn menu(&self, b: &Panels, scene: &Projection) -> Option<AnyElement> {
         let (origin, menu) = b.menu.as_ref()?;
         if origin != &self.id {
             return None;
@@ -496,10 +496,12 @@ impl PanelWindow {
                     cx.notify()
                 })
             });
-        let id = b.active(&self.id);
+        let active = b.active(&self.id);
+        let id = menu.subject(&active);
+        let selected = scene.groups.iter().any(|g| g.active == id);
         let card = self
-            .parts(b, &id)
-            .render(Part::Menu, true, &b.title(&id), card);
+            .parts(b, id, scene)
+            .render(Part::Menu, selected, &b.title(id), card);
         Some(overlay.child(dim).child(card).into_any_element())
     }
 

@@ -1,5 +1,6 @@
 /** Opt-in renderers. Import from @dexagonal/panels-dom/materials. */
 import { limit, type Background, type BackgroundContext } from './appearance.js'
+import { FrameClock } from './timing.js'
 
 export const aurora = `
 precision highp float;
@@ -73,8 +74,11 @@ function program(gl: WebGLRenderingContext, fragment: string) {
 
 function visibility(element: HTMLElement, change: (active: boolean) => void) {
   const doc = element.ownerDocument
-  let visible = false
-  const update = () => change(visible && !doc.hidden)
+  let visible = false,
+    disposed = false
+  const update = () => {
+    if (!disposed) change(visible && !doc.hidden)
+  }
   const observer = new doc.defaultView!.IntersectionObserver(([entry]) => {
     visible = !!entry?.isIntersecting
     update()
@@ -82,6 +86,7 @@ function visibility(element: HTMLElement, change: (active: boolean) => void) {
   observer.observe(element)
   doc.addEventListener('visibilitychange', update)
   return () => {
+    disposed = true
     observer.disconnect()
     doc.removeEventListener('visibilitychange', update)
   }
@@ -120,32 +125,48 @@ export function shaderBackground(options: ShaderOptions = {}): Background {
       return
     }
     element.append(canvas)
-    const frame = 1000 / limit(options.fps, 30, 1, 60),
-      speed = limit(options.speed, 1, 0, 12)
+    const clock = new FrameClock(limit(options.fps, 30, 1, 60))
+    const speed = limit(options.speed, 1, 0, 12)
     let handle = 0,
+      timer = 0,
       t = 0,
-      last = 0,
-      active = false
-    const tick = (stamp: number) => {
-      if (!scene || !active || !speed) return
-      if (stamp - last >= frame - 1) {
-        if (last) t += (speed * Math.min(stamp - last, 100)) / 1000
-        scene.draw(t)
-        last = stamp
-      }
+      active = false,
+      drawn = false
+    const stopLoop = () => {
+      win.cancelAnimationFrame(handle)
+      win.clearTimeout(timer)
+      drawn = false
+      clock.pause()
+    }
+    const schedule = () => {
       handle = win.requestAnimationFrame(tick)
     }
+    const tick = (stamp: number, resize = false) => {
+      if (!scene || !active) return
+      const elapsed = clock.advance(stamp, resize)
+      if (elapsed !== undefined) {
+        t += speed * elapsed
+        scene.draw(t)
+        drawn = true
+      }
+      if (!speed) return
+      const wait = clock.wait(stamp)
+      if (wait > 50) timer = win.setTimeout(schedule, wait - 20)
+      else schedule()
+    }
     const refresh = () => {
-      win.cancelAnimationFrame(handle)
-      last = 0
-      if (!active || !scene) return
+      if (!active || !scene) return stopLoop()
       const { clientWidth: w, clientHeight: h } = element
-      if (!w || !h) return
+      if (!w || !h) return stopLoop()
       const scale = Math.min(1.25, win.devicePixelRatio, 1600 / Math.max(w, h))
-      canvas.width = Math.max(1, Math.round(w * scale))
-      canvas.height = Math.max(1, Math.round(h * scale))
-      scene.draw(t)
-      if (speed) handle = win.requestAnimationFrame(tick)
+      const width = Math.max(1, Math.round(w * scale)),
+        height = Math.max(1, Math.round(h * scale))
+      if (drawn && canvas.width === width && canvas.height === height) return
+      win.cancelAnimationFrame(handle)
+      win.clearTimeout(timer)
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
+      tick(win.performance.now(), true)
     }
     const lost = (e: Event) => {
       e.preventDefault()
@@ -169,7 +190,8 @@ export function shaderBackground(options: ShaderOptions = {}): Background {
     return () => {
       stop()
       resize.disconnect()
-      win.cancelAnimationFrame(handle)
+      active = false
+      stopLoop()
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restore)
       scene?.dispose()

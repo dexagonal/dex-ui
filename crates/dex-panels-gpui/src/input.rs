@@ -17,6 +17,17 @@ pub(super) enum Menu {
     Resize(usize),
     Frame(String),
 }
+impl Menu {
+    pub(super) fn subject<'a>(&'a self, active: &'a str) -> &'a str {
+        match self {
+            Self::Panel(id) | Self::Frame(id) | Self::Rules(id) | Self::Move { panel: id, .. } => {
+                id
+            }
+            _ => active,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum Request {
     Open(Menu),

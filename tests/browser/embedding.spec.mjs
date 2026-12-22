@@ -367,3 +367,84 @@ test('replacing a whole header retains keyboard access and a named panel', async
   await p.keyboard.press('Escape')
   await expect(viewer).toBeFocused()
 })
+
+test('the floating resize target stays clear of a bottom menu and grip', async ({ page }) => {
+  await page.evaluate(() => {
+    window.workspace.setAppearance({
+      defaults: {
+        header: { position: 'bottom', height: 54 },
+        border: { width: 4 },
+        dragHandle: { position: 'right', source: 'handle' },
+      },
+    })
+    window.workspace.invoke('floating', 'Viewer')
+  })
+  const frame = page.locator('.dx-group[data-group=Viewer]')
+  const grip = frame.locator('.dx-grip')
+  const corner = page.locator('.dx-corner[data-for=Viewer]')
+  const r = await corner.boundingBox()
+  expect(r.y + r.height).toBeLessThanOrEqual((await frame.locator('.dx-header').boundingBox()).y + 1)
+  await frame.locator('[data-action=menu]').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const g = await grip.boundingBox()
+  const b = await frame.boundingBox()
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(g.x + g.width / 2 - 36, g.y + g.height / 2 - 20, { steps: 5 })
+  await page.mouse.up()
+  expect((await frame.boundingBox()).x).toBeLessThan(b.x - 22)
+  const c = await corner.boundingBox()
+  await page.mouse.move(c.x + 12, c.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(c.x + 40, c.y + 40, { steps: 5 })
+  await page.mouse.up()
+  expect((await frame.boundingBox()).width).toBeGreaterThan(b.width + 15)
+})
+
+test('replacing a focused header preserves keyboard access to its body', async ({ page }) => {
+  await tab(page, 'Viewer').click()
+  await page.evaluate(() => {
+    window.workspace.setAppearance({
+      components: {
+        header({ element, label }) {
+          element.textContent = label
+        },
+      },
+    })
+  })
+  await expect(panel(page, 'Viewer')).toBeFocused()
+  await page.keyboard.press('Alt+Shift+KeyP')
+  await expect(page.getByRole('menu')).toHaveAttribute('data-owner', 'Viewer')
+  await page.keyboard.press('Escape')
+  await expect(panel(page, 'Viewer')).toBeFocused()
+})
+
+test('a compact app can still place an options menu beside an inactive panel', async ({ page }) => {
+  await page.evaluate(() => window.workspace.setMode('single'))
+  const nav = page.locator('.dx-nav-tab[data-tab=Viewer]')
+  await nav.press('Shift+F10')
+  const r = await page.getByRole('menu').boundingBox()
+  const edge = (await nav.boundingBox()).x
+  expect(r.x + r.width).toBeGreaterThan(edge)
+  await page.keyboard.press('Escape')
+  await expect(nav).toBeFocused()
+})
+
+test('a panel menu opens within the viewport on a scrolling page', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 630 })
+  await page.evaluate(() => {
+    const { workspace, stack, split } = window.Dex
+    const host = window.workspace
+    host.root.style.height = '1400px'
+    host.run({
+      type: 'restore',
+      layout: workspace(split('y', 0.37, stack('logs-tab', 'logs'), stack('Viewer'))),
+    })
+  })
+  const trigger = page.locator('.dx-group[data-group=Viewer] [data-action=menu]')
+  await trigger.click()
+  const bounds = await page.locator('.dx-menu').boundingBox()
+  expect(bounds.y).toBeGreaterThanOrEqual(0)
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(630)
+})

@@ -26,12 +26,13 @@ const source = buildSync({
     }
     const root=createRoot(document.body.appendChild(document.createElement('main')))
     document.querySelector('main').style.cssText='width:960px;height:540px'
-    const render=appearance=>root.render(<StrictMode><Context.Provider value="Panel">
-      <Panels options={options} components={components} store={store} appearance={appearance}>
+    const render=(appearance,parts=components)=>root.render(<StrictMode><Context.Provider value="Panel">
+      <Panels options={options} components={parts} store={store} appearance={appearance}>
         {id=><input aria-label={id} defaultValue={id}/>}
       </Panels>
     </Context.Provider></StrictMode>)
     window.render=render
+    window.replaceHeader=()=>render({}, {Header:({label})=><span className="title">{label}</span>})
     window.stopPanels=()=>root.unmount()
     render({defaults:{tabs:{style:'boxed'}}})
   `,
@@ -82,4 +83,33 @@ test('custom React controls keep context, permissions and menu focus in both win
   await p.evaluate(() => window.stopPanels())
   await expect(p.locator('.dx-surface')).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('a React header without controls returns keyboard focus to the panel', async ({ page }) => {
+  await page.addStyleTag({ path: 'packages/dom/src/style.css' })
+  await page.addScriptTag({ content: source })
+  await expect(tab(page, 'a')).toHaveText('Panel Alpha')
+  await tab(page, 'a').focus()
+  await page.evaluate(() => window.replaceHeader())
+  await expect(group(page, 'a').locator('.title')).toBeVisible()
+  await expect(panel(page, 'a')).toBeFocused()
+})
+
+test('custom menu content can grow after mounting without clipping the last item', async ({ page }) => {
+  await page.addStyleTag({ path: 'packages/dom/src/style.css' })
+  await page.addScriptTag({ content: source })
+  await group(page, 'b').locator('[data-action=menu]').click()
+  await page.locator('.hint').evaluate((el) => {
+    el.style.cssText = 'display:block;height:260px'
+  })
+  await expect
+    .poll(async () =>
+      page
+        .locator('.dx-menu')
+        .evaluate(
+          (el) =>
+            el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1,
+        ),
+    )
+    .toBe(true)
 })

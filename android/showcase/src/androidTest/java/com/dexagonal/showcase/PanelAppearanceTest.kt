@@ -14,6 +14,24 @@ import org.junit.Test
 class PanelAppearanceTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun bottomBarKeepsTheResizeGripClearOfTheMenu() {
+        val store = PanelStore(
+            listOf(Panel("a", "Alpha"), Panel("b", "Beta")),
+            """{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a","b"]},"floats":[]}]}"""
+        )
+        store.float("a")
+        val design = PanelAppearance(defaults = PanelStyle(header = PanelHeader(position = HeaderPosition.Bottom)))
+        ui.setContent { PanelWorkspace(store, Modifier.fillMaxSize(), appearance = design) { Text("Body $it") } }
+        val menu = ui.onNodeWithTag("actions-a").assertIsDisplayed()
+        if (ui.onAllNodesWithTag("switch-a").fetchSemanticsNodes().isEmpty()) {
+            val handle = ui.onNodeWithTag("corner-a").assertIsDisplayed()
+            val bottom = handle.fetchSemanticsNode().boundsInRoot.bottom
+            check(bottom <= menu.fetchSemanticsNode().boundsInRoot.top)
+        }
+        menu.performTouchInput { click() }
+        ui.onNode(isPopup()).assertExists()
+    }
+
     @Test fun keyboardSelectionWithCustomAndHiddenHeaders() {
         val store = PanelStore(
             listOf(Panel("a", "Alpha"), Panel("b", "Beta")),
