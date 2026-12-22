@@ -27,7 +27,8 @@ final class SignalLabUITests: XCTestCase {
         let button = app.buttons["panel-style"]
         XCTAssertTrue(button.waitForExistence(timeout: 8))
         let scope = app.buttons["actions-scope"]
-        XCTAssertTrue(scope.waitForExistence(timeout: 8))
+        XCTAssertTrue(scope.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(scope.label, "Panel actions")
         let spectrum = app.buttons["actions-spectrum"]
         let original = spectrum.exists ? spectrum.frame.midY : nil
         button.tap()

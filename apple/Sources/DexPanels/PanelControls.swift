@@ -75,7 +75,9 @@ extension PanelWorkspace {
                                 actions(id, canPair: canPair)
                             }
                         } label: {
+                            // The menu owns the label. A second accessible icon can intercept its hit test.
                             Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                                .accessibilityHidden(true)
                         }.accessibilityLabel(labels.actions)
                             .accessibilityValue(store.focus == id ? labels.focusedPane : "")
                             .accessibilityIdentifier("actions-" + id)
