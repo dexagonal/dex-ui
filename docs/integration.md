@@ -2,6 +2,8 @@
 
 Start with stable panel IDs and a default layout. Keep the document or stream behind each panel in the app. A panel is a view onto that state. It can switch tabs, change parents, or disappear temporarily while a phone shows another view.
 
+The [appearance guide](appearance.md) covers custom headers, tabs, grips, borders, panel shapes, native controls and materials on every renderer. Appearance belongs to the host. A style change leaves saved layouts and the undo stack alone.
+
 Use the same IDs in the catalog, layout and renderer. The examples below use `plot` and `tools`. Save this as `layout.json` for the native mobile examples.
 
 ```json

@@ -65,7 +65,8 @@ try {
     entry,
     `
 import {PanelStore, workspace, stack, split} from '@dexagonal/panels'
-import {PanelWorkspace} from '@dexagonal/panels-dom'
+import {PanelWorkspace,type Appearance} from '@dexagonal/panels-dom'
+import {shaderBackground} from '@dexagonal/panels-dom/materials'
 import '@dexagonal/panels-dom/style.css'
 import {Panels} from '@dexagonal/panels-react'
 import {createRoot} from 'react-dom/client'
@@ -73,9 +74,10 @@ const layout = workspace(split('x', 0.6, stack('first'), stack('second')))
 const store = new PanelStore(layout, {first: {}, second: {transfer: false}})
 const names = {first: {title: 'First'}, second: {title: 'Second'}}
 const options = {panels: names, allowWindows: false}
+const appearance:Appearance={background:shaderBackground(),defaults:{material:{type:'glass'},shape:{type:'continuous'}},panels:{second:{header:{position:'bottom'}}}}
 const handle = {current:null as PanelWorkspace | null}
 createRoot(document.body).render(
-  <Panels ref={handle} options={options} store={store}>{id => <p>{id}</p>}</Panels>
+  <Panels ref={handle} options={options} store={store} appearance={appearance} components={{Tab:({label})=><strong>{label}</strong>}}>{id => <p>{id}</p>}</Panels>
 )`,
   )
   execFileSync(

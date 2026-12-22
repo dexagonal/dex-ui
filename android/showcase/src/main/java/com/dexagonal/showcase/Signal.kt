@@ -16,6 +16,9 @@ import kotlin.math.sin
 internal object Copy {
     const val brand = "Dex Panels"
     const val lab = "Signal lab"
+    const val standard = "Use standard panels"
+    const val aurora = "Use Aurora panels"
+    const val paper = "Use Paper panels"
     const val theme = "Switch theme"
     const val reset = "Reset signal"
     const val waveform = "Waveform"

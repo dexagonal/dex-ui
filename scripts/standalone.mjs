@@ -33,4 +33,11 @@ for (const [file, source, entry] of [
     .replace(/<script type="module"[^>]+><\/script>/, () => '<script>' + js + '</script>')
   await writeFile(path.join(folder, file + '.html'), result)
   console.log(file, Buffer.byteLength(result), 'bytes')
+  if (source === 'web') {
+    const preview = result.replace(
+      '<html lang="en">',
+      '<html lang="en" data-preview="appearance=aurora&amp;edit">',
+    )
+    await writeFile(path.join(folder, 'Panel appearance.html'), preview)
+  }
 }

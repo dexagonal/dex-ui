@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 dex-panels.workspace = true
-dex-panels-gpui.workspace = true
+dex-panels-gpui = { workspace = true, features = ["shaders"] }
 gpui.workspace = true
 gpui_platform.workspace = true
 serde.workspace = true

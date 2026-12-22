@@ -25,10 +25,10 @@ private struct Drop {
 }
 
 extension PanelWorkspace {
-    @ViewBuilder func freeTitle(_ id: String) -> some View {
+    @ViewBuilder func freeTitle(_ id: String, enabled: Bool) -> some View {
         let area = Rectangle().fill(Color.clear).frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
-        if let p = store.panel(id), p.policy.move, p.policy.drag {
+        if enabled, let p = store.panel(id), p.policy.move, p.policy.drag {
             area.gesture(motion(id)).accessibilityHidden(true)
         } else {
             area
@@ -41,7 +41,7 @@ extension PanelWorkspace {
                 "corner-" + id)
     }
 
-    private func motion(_ id: String, resize: Bool = false) -> some Gesture {
+    func motion(_ id: String, resize: Bool = false) -> some Gesture {
         let revision = store.revision
         return DragGesture(minimumDistance: 6, coordinateSpace: .named(token))
             .updating($titleDrag) { value, drag, _ in
@@ -97,7 +97,10 @@ extension PanelWorkspace {
             let r = group.rect
             var rect = CGRect(x: r.x, y: r.y, width: r.w, height: r.h)
             guard rect.contains(drag.location) else { continue }
-            for tab in group.tabs where tab != drag.id {
+            let style = appearance.resolve(PanelGroup(tabs: group.tabs, active: group.active))
+            guard style.shape.resolved(theme.radius).path(in: rect).contains(drag.location, eoFill: true)
+            else { continue }
+            for tab in group.tabs where tab != drag.id && style.header.position != .hidden {
                 guard let area = tabFrames[tab], area.contains(drag.location) else { continue }
                 let after = drag.location.x > area.midX
                 let x = after ? area.maxX : area.minX
@@ -106,10 +109,15 @@ extension PanelWorkspace {
                     destination: tab, edge: after ? .after : .before)
             }
             guard
-                let other = group.active != drag.id ? group.active : group.tabs.first(where: { $0 != drag.id })
+                let other = group.active != drag.id
+                    ? group.active : group.tabs.first(where: { $0 != drag.id })
             else { return nil }
             let point = CGPoint(x: drag.location.x - r.x, y: drag.location.y - r.y)
-            let edge: PanelEdge = point.y < 44 ? .stack : dropEdge(point, width: r.w, height: r.h)
+            let edge: PanelEdge =
+                style.header.contains(
+                    y: point.y - bounded(style.border.width, 0, 16),
+                    height: r.h - 2 * bounded(style.border.width, 0, 16))
+                ? .stack : dropEdge(point, width: r.w, height: r.h)
             switch edge {
             case .left: rect.size.width *= 0.5
             case .right:
@@ -148,9 +156,16 @@ extension PanelWorkspace {
         let drop = target(drag)
         return ZStack(alignment: .topLeading) {
             if let r = drop?.rect {
-                RoundedRectangle(cornerRadius: theme.radius).fill(theme.accent.opacity(0.13))
-                    .stroke(theme.accent, lineWidth: 2)
-                    .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                let accent = appearance.dropColor ?? theme.accent
+                appearance.part(
+                    .dropIndicator, group: .init(tabs: [drag.id], active: drag.id),
+                    label: store.panel(drag.id)?.title ?? drag.id
+                ) {
+                    RoundedRectangle(cornerRadius: bounded(appearance.dropRadius, theme.radius, 128)).fill(
+                        accent.opacity(bounded(appearance.dropOpacity, 0.13, 1))
+                    )
+                    .stroke(accent, lineWidth: 2)
+                }.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
             }
             let title = store.panel(drag.id)?.title ?? drag.id
             let hint = drop?.destination == nil ? "" : " · " + (labels.edges[drop?.edge ?? .stack] ?? "")

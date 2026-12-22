@@ -53,7 +53,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libfontconfig1-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
             libxcb-xkb-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            mesa-vulkan-drivers xvfb xauth xdotool imagemagick fonts-dejavu-core
+            mesa-vulkan-drivers libvulkan1 xvfb xauth xdotool imagemagick fonts-dejavu-core
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -70,6 +70,14 @@ jobs:
           fi
       - name: Test the engine, native adapter and app
         run: cargo test --locked --release -p dex-panels -p dex-panels-gpui -p dex-showcase
+      - name: Verify that the backdrop shader animates and applies blur on Mesa
+        if: runner.os == 'Linux'
+        run: |
+          export XDG_RUNTIME_DIR VK_DRIVER_FILES
+          XDG_RUNTIME_DIR="$(mktemp -d)"
+          VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -f "$VK_DRIVER_FILES"
+          cargo test --locked --release -p dex-panels -p dex-panels-gpui -p dex-showcase shader_produces -- --ignored
       - name: Build the instrumented app
         run: cargo build --locked --release -p dex-showcase --features smoke
       - name: Exercise native windows, menus, dragging and recovery

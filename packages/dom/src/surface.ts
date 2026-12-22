@@ -5,16 +5,19 @@ import {
   walk,
   type Layout,
   type Projection,
-  type Group,
   type Viewport,
 } from '@dexagonal/panels'
 import type { PanelWorkspace } from './workspace.js'
 import type { Mode } from './options.js'
-import { button, cleanup, el, rect } from './elements.js'
+import { button, cleanup, el } from './elements.js'
 import { measureFrame } from './desktop.js'
-import { addGroup, addDivider, addSwitcher } from './chrome.js'
+import { addSwitcher } from './chrome.js'
+
+import { Skin } from './skin.js'
+import { Frames } from './frames.js'
 
 export class Surface {
+  readonly skin = new Skin(this)
   readonly doc: Document
   readonly win: Window
   readonly chrome: HTMLElement
@@ -33,6 +36,7 @@ export class Surface {
   private beforeFocus: Mode = 'auto'
   private order: string[]
   private previous?: string
+  private frames = new Frames()
   private dispose: (() => void)[] = []
   private timeout?: number
   private focusBack?: HTMLElement
@@ -79,7 +83,9 @@ export class Surface {
       resizeFrame = 0
       this.refreshSize()
     }
-    const observer = new ResizeObserver(() => {
+    // Firefox delivers observations on the owning document's refresh cycle.
+    // The opener can be throttled while its detached window is in use.
+    const observer = new this.doc.defaultView!.ResizeObserver(() => {
       if (!resizeFrame) resizeFrame = this.win.requestAnimationFrame(resize)
     })
     observer.observe(root)
@@ -199,10 +205,12 @@ export class Surface {
     if (id) this.host.bodies.get(id)?.focus({ preventScroll: true })
   }
   tab(id: string) {
-    return this.doc.getElementById(this.host.prefix + id + '-tab')
+    return this.doc.getElementById(this.host.prefix + id + '-tab') ?? this.host.bodies.get(id) ?? null
   }
   focusControl(target: HTMLElement | null) {
     if (!target) return
+    const hidden = target.closest<HTMLElement>('.dx-group[data-header="hidden"]')
+    if (hidden) target = this.host.bodies.get(hidden.dataset.group!) ?? target
     const previous = this.doc.activeElement
     target.focus({ preventScroll: true })
     // Firefox can use the first request to activate a different window.
@@ -231,14 +239,16 @@ export class Surface {
   }
   closeMenu(restore = false) {
     if (!this.menu) return
+    this.skin.closeMenu()
     this.menu.remove()
     this.menu = undefined
     if (this.focusBack?.hasAttribute('aria-haspopup'))
       this.focusBack.setAttribute('aria-expanded', 'false')
-    if (restore) this.focusBack?.focus({ preventScroll: true })
+    if (restore) this.focusControl(this.focusBack ?? null)
     this.focusBack = undefined
   }
   hideMove() {
+    this.skin.clearIndicator()
     this.overlay.hidden = true
     this.ghost.hidden = true
     this.guide.hidden = true
@@ -264,8 +274,9 @@ export class Surface {
     } else this.host.issue('resizeDisabled', this)
   }
   layout(layout: Layout): Projection {
-    const { width: w, height: h, gap } = this.viewport
-    const p = project(layout, this.id, this.viewport, this.host.store.catalog)
+    const viewport = this.viewport
+    const { width: w, height: h, gap } = viewport
+    const p = project(layout, this.id, viewport, this.host.store.catalog)
     const first = p.groups[0]
     if (!p.compact || !first) return p
     let focused = first.tabs.includes(layout.focus)
@@ -319,13 +330,42 @@ export class Surface {
     }
     return p
   }
-  render() {
+  // A change of focus between visible docked panels affects only the active styling.
+  // Custom renderers can read focus from the host, so let them run as usual.
+  private restyleFocus() {
+    const design = this.host.appearance
+    if (this.projection.compact || design?.components || design?.group) return false
+    const id = this.host.store.layout.focus
+    const group = this.projection.groups.find((g) => g.tabs.includes(id))
+    if (group && (group.active !== id || group.floating)) return false
+    if (group) this.previous = id
+    this.frames.highlight(id)
+    return true
+  }
+  repaint(simple: boolean) {
+    this.abortGesture?.()
+    this.skin.configure(this.host.appearance)
+    if (simple && this.frames.updateMaterials(this)) this.closeMenu()
+    else this.render()
+  }
+  render(focusOnly = false) {
     this.closeMenu()
     this.abortGesture?.()
-    this.lastWidth = this.root.clientWidth
-    this.lastHeight = this.root.clientHeight
+    const { clientWidth, clientHeight } = this.root
+    if (
+      focusOnly &&
+      this.lastWidth === clientWidth &&
+      this.lastHeight === clientHeight &&
+      this.restyleFocus()
+    )
+      return
+    this.lastWidth = clientWidth
+    this.lastHeight = clientHeight
     const old = this.doc.activeElement
     const oldId = old?.id
+    const oldGroup = this.chrome.contains(old)
+      ? old?.closest<HTMLElement>('.dx-group')?.dataset.group
+      : undefined
     const list = this.ordered()
     const focus = this.host.store.layout.focus
     if (list.includes(focus) && this.sheet !== focus) this.previous = focus
@@ -335,6 +375,7 @@ export class Surface {
     if (!p.compact || p.groups[1]?.active !== this.sheet) this.sheet = undefined
     this.root.dataset.compact = String(p.compact)
     this.root.dataset.mode = this.mode
+    this.skin.reset()
     this.chrome.replaceChildren()
     if (!p.groups.length) {
       this.chrome.append(el(this.doc, 'p', 'dx-empty', this.labels.empty))
@@ -354,14 +395,18 @@ export class Surface {
         b.dataset.window = this.id
         this.host.options.onVisibility?.(id, !b.hidden, this.id)
       }
-      if (!visible.has(id)) b.setAttribute('aria-label', this.host.view(id).title)
-      else b.removeAttribute('aria-label')
+      // A custom header can omit the tab referenced by aria-labelledby.
+      b.setAttribute('aria-label', this.host.view(id).title)
     }
-    for (const [i, g] of p.groups.entries()) addGroup(this, g, i)
-    for (const divider of p.dividers) addDivider(this, divider)
+    this.frames.build(this, p)
     if (p.compact && this.mode !== 'focus' && list.length) addSwitcher(this, list)
     this.position(p)
-    if (oldId && !old?.isConnected) this.focusControl(this.doc.getElementById(oldId))
+    if (old && !old.isConnected) {
+      const replacement = oldId ? this.doc.getElementById(oldId) : null
+      this.focusControl(
+        replacement ?? (oldGroup === focus ? (this.host.bodies.get(focus) ?? null) : null),
+      )
+    }
     for (const selected of this.chrome.querySelectorAll<HTMLElement>('[aria-selected=true]')) {
       if (
         selected.parentElement &&
@@ -371,26 +416,7 @@ export class Surface {
     }
   }
   position(p: Projection) {
-    const chrome = this.chrome.querySelectorAll<HTMLElement>('.dx-group')
-    const dividers = this.chrome.querySelectorAll<HTMLElement>('.dx-divider')
-    p.groups.forEach((g, i) => this.place(g, chrome[i]!, i))
-    p.dividers.forEach((d, i) => rect(dividers[i]!, d.rect))
-  }
-  private place(g: Group, group: HTMLElement, i: number) {
-    const body = this.host.bodies.get(g.active)!
-    const z = g.floating ? 100 + 3 * i : 0
-    group.style.zIndex = String(z)
-    body.style.zIndex = String(z + 1)
-    rect(group, g.rect)
-    const header = group.firstElementChild as HTMLElement
-    const bar = Math.min(header.offsetHeight, g.rect.h)
-    const { x, y, w, h } = g.rect
-    rect(body, { x: x + 1, y: y + bar + 1, w: Math.max(0, w - 2), h: Math.max(0, h - bar - 2) })
-    const corner = this.chrome.querySelector<HTMLElement>('.dx-corner[data-for="' + g.active + '"]')
-    if (corner) {
-      corner.style.zIndex = String(z + 2)
-      rect(corner, { x: x + w - 24, y: y + h - 24, w: 24, h: 24 })
-    }
+    this.frames.position(p)
   }
   destroy() {
     this.abortGesture?.()
@@ -398,6 +424,8 @@ export class Surface {
     for (const fn of this.dispose.splice(0)) fn()
     this.win.clearTimeout(this.timeout)
     for (const node of this.root.querySelectorAll(':scope > dialog.dx-dialog')) node.remove()
+    this.skin.dispose()
+    this.frames.clear()
     this.chrome.remove()
     this.overlay.remove()
     this.toast.remove()

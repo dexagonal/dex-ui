@@ -20,7 +20,9 @@ internal data class Drop(
 internal class PanelDrag(private val store: PanelStore) {
     private var projection: Projection? = null
     private var density = 1f
-    fun update(dock: Projection?, scale: Float) {
+    private var appearance = PanelAppearance()
+    fun update(dock: Projection?, scale: Float, design: PanelAppearance = PanelAppearance()) {
+        appearance = design
         if (projection !== dock || density != scale) clear()
         projection = dock
         density = scale
@@ -62,7 +64,12 @@ internal class PanelDrag(private val store: PanelStore) {
         }
         if (drag.original != null) return adjustFloat(drag, drag.original)
         val stack = dock.groups.firstOrNull { !it.floating && it.frame.rect().contains(point) } ?: return null
-        for (tab in stack.tabs) {
+        val style = appearance.resolve(PanelGroup(stack.tabs, stack.active))
+        val r = stack.frame.rect()
+        val localX = (point.x - r.left) / density
+        val localY = (point.y - r.top) / density
+        if (!style.shape.contains(localX, localY, stack.frame.width, stack.frame.height)) return null
+        if (style.header.position != HeaderPosition.Hidden) for (tab in stack.tabs) {
             val area = tabs[tab] ?: continue
             if (tab == drag.id || !area.contains(point)) continue
             val after = point.x > area.center.x
@@ -72,11 +79,11 @@ internal class PanelDrag(private val store: PanelStore) {
         }
         val target = if (stack.active != drag.id) stack.active else
             stack.tabs.firstOrNull { it != drag.id } ?: return null
-        val r = stack.frame.rect()
+        val border = style.border.width.bounded(0f,16f).value
         val x = (point.x - r.left) / r.width
         val y = (point.y - r.top) / r.height
         return when {
-            point.y - r.top < 48 * density -> Drop(r, target)
+            style.header.contains(localY - border, stack.frame.height - 2*border) -> Drop(r, target)
             x < 0.24 -> Drop(r.copy(right = r.center.x), target, Edge.Left)
             x > 0.76 -> Drop(r.copy(left = r.center.x), target, Edge.Right)
             y < 0.25 -> Drop(r.copy(bottom = r.center.y), target, Edge.Top)

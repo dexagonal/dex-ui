@@ -6,7 +6,7 @@
 
 [Amaretto Software Labs](https://amarettosoftware.com/) builds Dex UI and [Cobalt Code](https://cobaltcode.ai/).
 
-[Specification](docs/panels.md) · [Implementation plan](docs/plan.md) · [Integration guide](docs/integration.md) · [Test results and limits](docs/verification.md)
+[Specification](docs/panels.md) · [Implementation plan](docs/plan.md) · [Integration guide](docs/integration.md) · [Customisation and materials](docs/appearance.md) · [Test results and limits](docs/verification.md)
 
 ![Signal Lab on the web with five linked panels](docs/images/signal-lab.png)
 
@@ -30,6 +30,14 @@ Open the URL Vite prints. To run offline, use `npm run standalone` and open `dis
 5. Use the same modifiers with **P** to open panel options or **K** to edit shortcuts. Navigate the menu with **↑** and **↓**, choose a command with **Enter** or **Space**, and press **Esc** to return. Use **M** with the modifiers to move the panel itself.
 6. Under **Panel permissions**, turn off **Drag outside to open a window** to keep manual extraction and dragging between existing windows. Turn off **Move between windows** to pin the panel to its window.
 7. On a phone, select another panel in the bottom switcher. Drag the title bar onto a switcher item to change the local order. Use the panel menu to open a second view in a sheet. Larger tablets can show the full dock.
+
+## Change how panels look
+
+Choose **Use Aurora panels** from the palette button in the browser or on mobile. On the desktop, open **Layout** and choose the same preset. The example changes the frame, grip, tabs and materials while keeping the open panels and their data. Switch to **Use Paper panels** to try square borders and a monospaced title. Light and dark mode work with either preset.
+
+In the web showcase, open **Panel appearance** with the brush button. On a phone, choose **More actions** first. Try changing the Scope panel to glass, moving its tabs to the bottom and setting **Drag from** to **Grip only**. Use **Apply to all panels** to copy those choices to every panel or **Reset styles** to restore the current preset.
+
+The [appearance guide](docs/appearance.md) shows how to style a workspace, override one group or panel, add native controls and use an optional shader background. The web example accepts `?appearance=aurora&edit` to open the editor directly. After `npm run standalone`, open `dist/Panel appearance.html` to try the same controls offline.
 
 ## Choose a library
 
@@ -66,6 +74,8 @@ Use stable Rust with Cargo, rustup and a native linker. Run these commands from 
 
 To build locally, use the MSVC Rust toolchain with the Windows SDK on Windows or the [Linux development packages](.github/workflows/desktop.yml) on Ubuntu. Run `cargo run --locked --release -p dex-showcase`.
 
+For headless Linux tests, use a recent Mesa Vulkan software driver. On Debian 12 arm64 with Xvfb, Mesa 22.3.6 opened a blank window. The same executable rendered and passed the interaction tests with Mesa 25.0.7 from Debian backports.
+
 ### macOS
 
 Install Xcode with the macOS SDK and Metal build tools. The desktop showcase uses GPUI. The packaging script creates a locally signed `dist/Signal Lab.app`.
@@ -78,7 +88,7 @@ scripts/macos-app.sh
 
 ### iOS 17 and later
 
-Use an Apple silicon Mac with Xcode, Swift 6 and an iOS Simulator runtime. Build the binary dependency before opening the project. Choose an iPhone or iPad simulator in Xcode and run SignalLab.
+Use an Apple silicon Mac with Xcode, Swift 6, the Metal toolchain and an iOS Simulator runtime. Check the shader compiler with `xcrun metal --version`. Build the binary dependency before opening the project. Choose an iPhone or iPad simulator in Xcode and run SignalLab.
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim

@@ -126,23 +126,37 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     row(labels[action], () => host.invoke(action, id), action)
   if (host.options.onConfigure) row(labels.configure + '…', () => host.options.onConfigure?.(id))
   row(labels.keys, () => openKeys(s), 'keys')
-  const anchor =
-    s.tab(id)?.closest('.dx-header')?.querySelector<HTMLElement>('[data-action=menu]') ?? s.tab(id)
+  const tab = s.tab(id)
+  const header = tab?.closest<HTMLElement>('.dx-header')
+  const nav = s.doc.getElementById(host.prefix + id + '-nav')
+  const anchor = header?.offsetHeight
+    ? (header.querySelector<HTMLElement>('[data-action=menu]') ?? tab)
+    : (nav ?? host.bodies.get(id))
   s.popup(menu, id, trigger && !trigger.isConnected ? (anchor ?? undefined) : trigger)
-  const r = anchor?.getBoundingClientRect() ?? s.root.getBoundingClientRect()
-  const bounds = s.root.getBoundingClientRect()
-  menu.style.left =
-    Math.max(
-      2,
-      Math.min(bounds.width - menu.offsetWidth - 2, r.right - bounds.left - menu.offsetWidth),
-    ) + 'px'
-  menu.style.top =
-    Math.max(2, Math.min(bounds.height - menu.offsetHeight - 2, r.bottom - bounds.top + 4)) + 'px'
+  s.skin.part('menu', menu, id, true, title)
+  const position = () => {
+    const bounds = s.root.getBoundingClientRect()
+    const r = anchor?.getBoundingClientRect() ?? bounds
+    const { offsetWidth: width, offsetHeight: height } = menu
+    // A workspace can extend below the fold. Use the visible part for placement.
+    const bottom = Math.min(bounds.bottom, s.win.innerHeight) - 2
+    const top = Math.max(bounds.top, 0) + 2
+    const below = (header?.offsetHeight || anchor === nav ? r.bottom : r.top) + 4
+    const above = r.top - height - 4
+    const y = below + height > bottom && above >= top ? above : below
+    const fit = Math.max(top, Math.min(bottom - height, y))
+    menu.style.left =
+      Math.max(2, Math.min(bounds.width - width - 2, r.right - bounds.left - width)) + 'px'
+    menu.style.top = Math.min(bounds.height - height - 2, fit - bounds.top) + 'px'
+  }
+  position()
+  if (host.appearance?.components?.menu) s.skin.observeMenu(menu, position)
   menuNavigation(s, menu, last)
 }
 
 function menuNavigation(s: Surface, menu: HTMLElement, last: boolean) {
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
+  const buttons = () => [...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
+  const items = buttons()
   const focus = (index: number) => {
     const item = items[(index + items.length) % items.length]
     if (!item) return
@@ -153,6 +167,7 @@ function menuNavigation(s: Surface, menu: HTMLElement, last: boolean) {
   focus(last ? -1 : 0)
   menu.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+    items.splice(0, items.length, ...buttons())
     const index = items.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement)
     let next: number
     switch (e.key) {

@@ -2,10 +2,6 @@ package com.dexagonal.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.boundsInRoot
@@ -13,8 +9,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -39,14 +33,16 @@ fun PanelWorkspace(
     theme: PanelTheme = panelTheme(),
     labels: PanelText = PanelText(),
     settings: (() -> Unit)? = null,
+    appearance: PanelAppearance = PanelAppearance(),
     content: @Composable (String) -> Unit
 ) {
+    val design = appearance.effective()
     var single by rememberSaveable { mutableStateOf(false) }
     var pair by rememberSaveable { mutableStateOf<String?>(null) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var pairAnchor by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(store.focus, pair) { if (store.focus != pair) pairAnchor = store.focus }
-    val tabs = remember(store) { store.order.associateWith { FocusRequester() } }
+    val tabs = remember(store) { mutableMapOf<String, FocusRequester>() }
     var requestedTab by remember(store) { mutableStateOf<String?>(null) }
     val requester = remember { FocusRequester() }
     val drag = remember(store) { PanelDrag(store) }
@@ -66,14 +62,15 @@ fun PanelWorkspace(
             if (wide) store.project(width.value, height.value, theme.gap.value) else null
         }
         val dock = projection?.takeIf { !it.compact && !single && pair == null }
-        SideEffect { drag.update(dock, scale) }
+        SideEffect { drag.update(dock, scale, design) }
+        val backdrop = workspaceBackground(design)
         val first = if (store.focus == pair) pairAnchor ?: store.focus else store.focus
         val second = pair?.takeIf { id ->
             id != first && compare && id in store.order && first in store.order &&
                 store.panel(id).policy.minWidth + store.panel(first).policy.minWidth + theme.gap.value <= width.value
         }
         val panes = dock?.paneOrder ?: if (second != null) listOf(first, second) else listOf(store.focus)
-        val host = Host(store, theme, labels, compare, wide, dock != null, drag, content, panes, tabs,
+        val host = Host(store, theme, labels, design, backdrop, compare, wide, dock != null, drag, content, panes, tabs,
             focusTab = { id -> store.select(id); requestedTab = id },
             show = { single = it; pair = null },
             compare = { active, other -> store.select(active); pairAnchor = active; pair = other },
@@ -88,7 +85,8 @@ fun PanelWorkspace(
                 val id = requestedTab ?: return@LaunchedEffect
                 if (id == store.focus) {
                     inputMode.requestInputMode(InputMode.Keyboard)
-                    tabs.getValue(id).requestFocus()
+                    // Replacing a whole header can remove the library's tab.
+                    (tabs[id] ?: requester).requestFocus()
                 }
                 requestedTab = null
             }
@@ -113,13 +111,15 @@ internal class Host(
     val store: PanelStore,
     val theme: PanelTheme,
     val labels: PanelText,
+    val appearance: PanelAppearance,
+    val backdrop: Backdrop?,
     val canPair: Boolean,
     val wide: Boolean,
     val docked: Boolean,
     val drag: PanelDrag,
     val content: @Composable (String) -> Unit,
     val panes: List<String>,
-    val tabs: Map<String, FocusRequester>,
+    val tabs: MutableMap<String, FocusRequester>,
     val focusTab: (String) -> Unit,
     val show: (Boolean) -> Unit,
     val compare: (String, String) -> Unit,
@@ -140,19 +140,9 @@ private fun Modifier.position(frame: Frame) = absoluteOffset(frame.x.dp, frame.y
 private fun Dock(host: Host, projection: Projection) {
     Box(Modifier.fillMaxSize()) {
         for (group in projection.groups) key(group.active) {
-            if (group.floating) {
-                val id = group.active
-                Box(Modifier.position(group.frame).shadow(9.dp, RoundedCornerShape(host.theme.radius)).zIndex(4f)) {
-                    PanelCard(host, group.tabs, id, false, Modifier.fillMaxSize())
-                    if (host.store.panel(id).policy.resize) {
-                        Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
-                            .panelMotion(host, id, Handle.Corner).testTag("corner-$id")
-                            .semantics { contentDescription = host.labels.resize }, contentAlignment = Alignment.Center) {
-                            Text("↘", color = host.theme.accent)
-                        }
-                    }
-                }
-            } else PanelCard(host, group.tabs, group.active, false, Modifier.position(group.frame))
+            val frame = Modifier.position(group.frame)
+            PanelCard(host, group.tabs, group.active, false,
+                if (group.floating) frame.zIndex(4f) else frame, floating = group.floating)
         }
         for (split in projection.dividers) key(split.path) {
             ResizeHandle(host, split.horizontal, split.offset, split.low, split.high,

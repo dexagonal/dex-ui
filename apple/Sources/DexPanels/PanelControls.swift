@@ -1,126 +1,155 @@
 import SwiftUI
 
 extension PanelWorkspace {
-    func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool) -> some View {
-        VStack(spacing: 0) {
+    func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool, floating: Bool = false)
+        -> some View
+    {
+        let group = PanelGroup(tabs: tabs, active: active, floating: floating, compact: compact)
+        let style = effectiveAppearance.resolve(group)
+        let h = style.header
+        return VStack(spacing: 0) {
+            if h.position == .top {
+                header(group, h, canPair)
+                Divider()
+            }
+            panelBody(active, headerHidden: h.position == .hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottomTrailing) {
+                    if floating, store.panel(active)?.policy.resize == true {
+                        resizeCorner(active)
+                    }
+                }
+            if h.position == .bottom {
+                Divider()
+                header(group, h, canPair)
+            }
+        }
+        .modifier(
+            PanelSurface(
+                group: group, appearance: effectiveAppearance, style: style, theme: theme,
+                focused: store.focus == active, dragging: titleDrag?.id == active, motion: motion))
+    }
+
+    @ViewBuilder private func panelBody(_ id: String, headerHidden: Bool) -> some View {
+        let view = content(id).id(id)
+        if headerHidden {
+            view.focusable().focused($keyboardPane, equals: id)
+        } else {
+            view
+        }
+    }
+
+    private func header(_ group: PanelGroup, _ h: PanelHeader, _ canPair: Bool) -> some View {
+        let id = group.active
+        let title = store.panel(id)?.title ?? id
+        return appearance.part(.header, group: group, label: title) {
             HStack(spacing: 0) {
+                if h.grip == .left { grip(group, h) }
                 GeometryReader { available in
-                    let width = min(tabWidths[active] ?? available.size.width, available.size.width)
+                    let width = min(tabWidths[id] ?? available.size.width, available.size.width)
                     HStack(spacing: 0) {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(tabs, id: \.self) { id in
-                                    if let panel = store.panel(id) {
-                                        handle(panel, active: id == active, compact: compact)
-                                    }
+                            HStack(spacing: bounded(h.tabGap, 8, 50)) {
+                                ForEach(group.tabs, id: \.self) { tab in
+                                    if let panel = store.panel(tab) { handle(panel, group) }
                                 }
                             }.onGeometryChange(for: CGFloat.self) {
                                 $0.size.width
                             } action: {
-                                tabWidths[active] = $0
+                                tabWidths[id] = $0
                             }
                         }.frame(width: width)
-                        freeTitle(active)
-                    }
-                }.frame(height: 44)
-                if store.canUndo && compact {
-                    Button(action: store.undo) {
-                        Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel(labels.undo).accessibilityIdentifier("undo-layout")
-                }
-                Menu {
-                    actions(active, canPair: canPair)
-                } label: {
-                    Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(labels.actions)
-                .accessibilityValue(store.focus == active ? labels.focusedPane : "")
-                .accessibilityIdentifier("actions-" + active)
-            }.padding(.leading, 12).background(theme.surface)
-                .overlay(alignment: .bottom) {
-                    if store.focus == active && paneOrder.count > 1 {
-                        Rectangle().fill(theme.accent).frame(height: 2).allowsHitTesting(false)
+                        freeTitle(id, enabled: h.drag.titleEnabled)
                     }
                 }
-            Divider()
-            content(active).id(active).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.background(theme.surface).clipShape(RoundedRectangle(cornerRadius: theme.radius))
+                appearance.part(.actions, group: group, label: labels.actions) {
+                    HStack(spacing: 0) {
+                        if store.canUndo && group.compact {
+                            Button(action: store.undo) {
+                                Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel(labels.undo).accessibilityIdentifier("undo-layout")
+                        }
+                        Menu {
+                            appearance.part(.menu, group: group, label: labels.actions) {
+                                actions(id, canPair: canPair)
+                            }
+                        } label: {
+                            // The menu owns the label. A second accessible icon can intercept its hit test.
+                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                                .accessibilityHidden(true)
+                        }.accessibilityLabel(labels.actions)
+                            .accessibilityValue(store.focus == id ? labels.focusedPane : "")
+                            .accessibilityIdentifier("actions-" + id)
+                    }
+                }
+                if h.grip == .right { grip(group, h) }
+            }.padding(.leading, bounded(h.padding, 12, 80))
+        }.frame(height: h.extent).background(h.background ?? .clear)
+            .overlay(alignment: h.position == .bottom ? .top : .bottom) {
+                if store.focus == id && paneOrder.count > 1 {
+                    Rectangle().fill(theme.accent).frame(height: 2).allowsHitTesting(false)
+                }
+            }
     }
 
-    @ViewBuilder
-    func handle(_ panel: Panel, active: Bool, compact: Bool) -> some View {
+    @ViewBuilder private func grip(_ group: PanelGroup, _ h: PanelHeader) -> some View {
+        let id = group.active
+        if let policy = store.panel(id)?.policy, policy.move, policy.drag, h.drag.handleEnabled {
+            appearance.part(.dragHandle, group: group, label: labels.titleBar) {
+                Image(systemName: "line.3.horizontal").foregroundStyle(theme.muted)
+            }.frame(width: 44, height: 44).contentShape(Rectangle()).gesture(motion(id))
+                .accessibilityLabel(labels.titleBar).accessibilityIdentifier("grip-" + id)
+        }
+    }
+
+    @ViewBuilder private func handle(_ panel: Panel, _ group: PanelGroup) -> some View {
         let space = token
+        let id = panel.id
+        let active = id == group.active
+        let h = appearance.resolve(group, id: id).header
         let label = Button {
-            if !compact || pair != nil { store.select(panel.id) }
+            if !group.compact || pair != nil { store.select(id) }
         } label: {
-            Label(panel.title, systemImage: panel.icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(active ? theme.accent : theme.muted)
-                .frame(minHeight: 44)
-        }.accessibilityAddTraits(active ? .isSelected : [])
+            appearance.part(.tab, group: group, id: id, label: panel.title) {
+                Label(panel.title, systemImage: panel.icon)
+            }.font(h.font).foregroundStyle(
+                active ? (h.color ?? theme.accent) : (h.inactive ?? theme.muted)
+            )
+            .padding(.horizontal, bounded(h.tabPadding, 0, 60))
+            .frame(minHeight: 36)
+            .background {
+                if active { tabSelection(h) }
+            }.frame(minHeight: 44)
+        }.accessibilityLabel(panel.title).accessibilityAddTraits(active ? .isSelected : [])
         Group {
-            if panel.policy.drag && panel.policy.move {
-                label.simultaneousGesture(holdAndDrag(panel.id))
+            if panel.policy.drag && panel.policy.move && h.drag.tabsEnabled {
+                label.simultaneousGesture(holdAndDrag(id))
             } else {
                 label
             }
         }
-        .focused($keyboardPane, equals: panel.id)
-        .accessibilityIdentifier("tab-" + panel.id)
+        .focused($keyboardPane, equals: id)
+        .accessibilityIdentifier("tab-" + id)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(space))
         } action: {
-            tabFrames[panel.id] = $0
+            tabFrames[id] = $0
         }
+        .onDisappear { tabFrames.removeValue(forKey: id) }
     }
 
-    var switcher: some View {
-        let space = token
-        let visible = store.order.count > 5 ? Array(store.order.prefix(4)) : store.order
-        return HStack(spacing: 0) {
-            ForEach(visible, id: \.self) { id in
-                if let p = store.panel(id) {
-                    switchButton(p)
-                        .onDisappear { switchFrames.removeValue(forKey: id) }
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .named(space))
-                        } action: {
-                            switchFrames[id] = $0
-                        }
-                }
+    @ViewBuilder private func tabSelection(_ h: PanelHeader) -> some View {
+        let color = h.selection ?? theme.accent.opacity(0.12)
+        switch h.tabStyle {
+        case .plain: EmptyView()
+        case .pill: Capsule().fill(color)
+        case .boxed: RoundedRectangle(cornerRadius: 6).fill(color).stroke(theme.accent, lineWidth: 1)
+        case .underline:
+            VStack {
+                Spacer()
+                theme.accent.frame(height: 2)
             }
-            if store.order.count > 5 {
-                Menu {
-                    ForEach(store.order.dropFirst(4), id: \.self) { id in
-                        Button(store.panel(id)?.title ?? id) { store.select(id) }
-                    }
-                } label: {
-                    Label(labels.more, systemImage: "ellipsis").labelStyle(.iconOnly).frame(
-                        minWidth: 44, minHeight: 44)
-                }
-            }
-        }.padding(.vertical, 5).background(theme.surface).overlay(alignment: .top) { Divider() }
-    }
-
-    @ViewBuilder
-    private func switchButton(_ panel: Panel) -> some View {
-        let selected = panel.id == store.focus
-        let b = Button {
-            store.select(panel.id)
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: panel.icon).font(.system(size: 18, weight: .medium))
-                Text(panel.title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
-            }.frame(maxWidth: .infinity, minHeight: 49)
-                .foregroundStyle(selected ? theme.accent : theme.muted)
-                .background(
-                    selected ? theme.accent.opacity(0.10) : .clear, in: .rect(cornerRadius: theme.radius))
-        }.accessibilityIdentifier("switch-" + panel.id).accessibilityAddTraits(selected ? .isSelected : [])
-        if panel.policy.move && panel.policy.drag {
-            b.simultaneousGesture(holdAndDrag(panel.id))
-        } else {
-            b
         }
     }
 }

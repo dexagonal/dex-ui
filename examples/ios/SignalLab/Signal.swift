@@ -5,7 +5,12 @@ enum Copy {
     static let brand = "Dex Panels"
     static let lab = "Signal lab"
     static let reset = "Reset signal"
+    static let standard = "Use standard panels"
+    static let aurora = "Use Aurora panels"
+    static let paper = "Use Paper panels"
     static let theme = "Switch theme"
+    static let light = "Light"
+    static let dark = "Dark"
     static let waveform = "Waveform"
     static let frequency = "Frequency"
     static let blend = "Overtones"
@@ -89,7 +94,8 @@ struct Wave: View {
                     path.addLine(to: .init(x: x, y: h))
                     path.move(to: .init(x: 0, y: y))
                     path.addLine(to: .init(x: w, y: y))
-                    context.stroke(path, with: .color(.secondary.opacity(i == 5 ? 0.4 : 0.17)), lineWidth: 0.7)
+                    context.stroke(
+                        path, with: .color(.secondary.opacity(i == 5 ? 0.4 : 0.17)), lineWidth: 0.7)
                 }
             }
             let sample = signal.oscillator()

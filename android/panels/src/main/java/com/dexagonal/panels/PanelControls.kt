@@ -1,86 +1,142 @@
 package com.dexagonal.panels
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Register only focus targets actually composed by the host's header. */
 @Composable
-internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: Boolean, modifier: Modifier) {
-    val t = host.theme
-    Column(modifier.clip(RoundedCornerShape(t.radius)).background(t.surface)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f)) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    for (id in tabs) key(id) {
-                        val panel = host.store.panel(id)
-                        val color = if (id == active) t.accent else t.muted
-                        TextButton(onClick = { if (!compact || host.panes.size > 1) host.store.select(id) },
-                            modifier = Modifier.heightIn(min = 48.dp).focusRequester(host.tabs.getValue(id))
-                                .panelMotion(host, id, Handle.Tab)
-                                .testTag("tab-$id").semantics { selected = active == id; role = Role.Tab }) {
-                            panel.icon?.let { it(color); Spacer(Modifier.width(6.dp)) }
-                            Text(panel.title, color = color, fontWeight = FontWeight.SemiBold)
-                        }
+private fun Modifier.panelFocus(host: Host, id: String): Modifier {
+    val targets = host.tabs
+    val target = remember { FocusRequester() }
+    DisposableEffect(targets, id, target) {
+        targets[id] = target
+        onDispose { if (targets[id] === target) targets.remove(id) }
+    }
+    return focusRequester(target)
+}
+
+@Composable
+internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: Boolean, modifier: Modifier,
+                       floating: Boolean = false) {
+    val group = PanelGroup(tabs, active, compact, floating)
+    val style = host.appearance.resolve(group)
+    val position = style.header.position
+    val focused = host.panes.size > 1 && active == host.store.focus
+    val line = if (focused) host.theme.accent else host.theme.muted.copy(alpha = 0.18f)
+    PanelSurface(host, group, style, modifier) {
+        Column(Modifier.fillMaxSize()) {
+            if (position == HeaderPosition.Top) {
+                Header(host, group, style.header)
+                HorizontalDivider(color = line)
+            }
+            val focus = if (position == HeaderPosition.Hidden)
+                Modifier.panelFocus(host, active).focusable().semantics {
+                    contentDescription = host.store.panel(active).title
+                }
+                else Modifier
+            Box(Modifier.weight(1f).fillMaxWidth().then(focus)) {
+                key(active) { host.content(active) }
+                if (floating && host.store.panel(active).policy.resize) {
+                    Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
+                        .panelMotion(host, active, Handle.Corner).testTag("corner-$active")
+                        .semantics { contentDescription = host.labels.resize }, contentAlignment = Alignment.Center) {
+                        Text("↘", color = host.theme.accent)
                     }
                 }
-                Spacer(Modifier.weight(1f).height(48.dp).testTag("title-$active")
-                    .panelMotion(host, active, Handle.Title))
             }
-            if (host.store.canUndo && compact) {
-                IconButton(onClick = host.store::undo, modifier = Modifier.semantics { contentDescription = host.labels.undo }) {
-                    Text("↶", color = t.foreground, fontSize = 21.sp)
-                }
+            if (position == HeaderPosition.Bottom) {
+                HorizontalDivider(color = line)
+                Header(host, group, style.header)
             }
-            Actions(host, active)
         }
-        val focused = host.panes.size > 1 && active == host.store.focus
-        HorizontalDivider(color = if (focused) t.accent else t.muted.copy(alpha = 0.18f))
-        Box(Modifier.fillMaxSize()) { key(active) { host.content(active) } }
     }
 }
 
 @Composable
-internal fun PanelSwitcher(host: Host) {
-    val store = host.store
-    val t = host.theme
-    BoxWithConstraints(Modifier.fillMaxWidth().background(t.surface)) {
-        val itemWidth = (maxWidth / store.order.size).coerceAtLeast(64.dp)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 5.dp)) {
-            for (id in store.order) key(id) {
-                val p = store.panel(id)
-                val color = if (id == store.focus) t.accent else t.muted
-                Surface(
-                    onClick = { store.select(id) },
-                    color = if (id == store.focus) t.accent.copy(alpha = 0.10f) else Color.Transparent,
-                    shape = RoundedCornerShape(t.radius),
-                    modifier = Modifier.width(itemWidth).heightIn(min = 56.dp)
-                        .panelMotion(host, id, Handle.Switch).testTag("switch-$id").semantics {
-                            selected = id == store.focus
-                            role = Role.Tab
-                        }
-                ) {
-                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        p.icon?.invoke(color)
-                        Spacer(Modifier.height(4.dp))
-                        Text(p.title, color = color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Header(host: Host, group: PanelGroup, h: PanelHeader) {
+    val id = group.active
+    Box(Modifier.fillMaxWidth().height(h.extent).background(h.background ?: Color.Transparent)) {
+        host.appearance.Part(PanelPart.Header, group, label = host.store.panel(id).title) {
+            Row(Modifier.fillMaxSize().padding(horizontal = h.padding.bounded(0f,80f)),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (h.grip == Grip.Left) HandleGrip(host,group,h)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(h.tabGap.bounded(0f,50f))) {
+                        for (tab in group.tabs) key(tab) { PanelTab(host, group, tab) }
                     }
+                    Spacer(Modifier.weight(1f).fillMaxHeight().testTag("title-$id")
+                        .panelMotion(host, id, Handle.Title, h.drag.titleEnabled))
                 }
+                host.appearance.Part(PanelPart.Actions, group, label = host.labels.actions) {
+                    if (host.store.canUndo && group.compact) {
+                        IconButton(onClick = host.store::undo,
+                            modifier = Modifier.semantics { contentDescription = host.labels.undo }) {
+                            Text("↶", color = host.theme.foreground, fontSize = 21.sp)
+                        }
+                    }
+                    Actions(host, group)
+                }
+                if (h.grip == Grip.Right) HandleGrip(host,group,h)
             }
         }
+    }
+}
+
+@Composable
+private fun HandleGrip(host: Host, group: PanelGroup, h: PanelHeader) {
+    val id = group.active
+    val policy = host.store.panel(id).policy
+    if (!policy.move || !policy.drag || !h.drag.handleEnabled) return
+    Box(Modifier.size(48.dp).panelMotion(host, id, Handle.Title).testTag("grip-$id")
+        .semantics { contentDescription = host.labels.drag }, contentAlignment = Alignment.Center) {
+        host.appearance.Part(PanelPart.DragHandle,group,label = host.labels.drag) {
+            Text("⠿", color = host.theme.muted)
+        }
+    }
+}
+
+@Composable
+private fun PanelTab(host: Host, group: PanelGroup, id: String) {
+    val panel = host.store.panel(id)
+    val h = host.appearance.resolve(group,id).header
+    val active = id == group.active
+    val color = if (active) h.color ?: host.theme.accent else h.inactive ?: host.theme.muted
+    val fill = h.selection ?: host.theme.accent.copy(alpha = 0.12f)
+    val shape = RoundedCornerShape(if (h.tabStyle == TabStyle.Pill) 28.dp else 6.dp)
+    val highlighted = active && (h.tabStyle == TabStyle.Pill || h.tabStyle == TabStyle.Boxed)
+    Box(contentAlignment = Alignment.BottomCenter) {
+        TextButton(
+            onClick = { if (!group.compact || host.panes.size > 1) host.store.select(id) },
+            shape = shape,
+            border = if (active && h.tabStyle == TabStyle.Boxed) BorderStroke(1.dp, color) else null,
+            colors = ButtonDefaults.textButtonColors(containerColor = if (highlighted) fill else Color.Transparent),
+            contentPadding = PaddingValues(horizontal = h.tabPadding.bounded(12f,60f)),
+            modifier = Modifier.heightIn(min = 48.dp).panelFocus(host, id)
+                .panelMotion(host, id, Handle.Tab, h.drag.tabsEnabled)
+                .testTag("tab-$id").semantics {
+                    if (host.appearance.component != null) contentDescription = panel.title
+                    selected = active
+                    role = Role.Tab
+                }
+        ) {
+            host.appearance.Part(PanelPart.Tab, group, id, panel.title) {
+                panel.icon?.let { it(color); Spacer(Modifier.width(6.dp)) }
+                Text(panel.title, color = color, style = LocalTextStyle.current.merge(h.textStyle))
+            }
+        }
+        if (active && h.tabStyle == TabStyle.Underline) Box(Modifier.size(40.dp,2.dp).background(color))
     }
 }

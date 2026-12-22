@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance.js'
 import { PanelError, PanelStore, owner, tabs, type Command, type Layout } from '@dexagonal/panels'
 import { cleanup, el, uuid } from './elements.js'
 import { english, type Issue, type Labels, type Mode, type PanelOptions, type Theme } from './options.js'
@@ -17,6 +18,7 @@ export class PanelWorkspace {
   private cleanups: (() => void)[] = []
   private shortcuts: Keymap
   private theme: Theme
+  private design?: Appearance
   private closing = false
   private serial = 0
   private interval?: number
@@ -26,6 +28,7 @@ export class PanelWorkspace {
     readonly store: PanelStore,
     readonly options: PanelOptions,
   ) {
+    this.design = options.appearance
     this.labels = { ...english, ...options.labels }
     this.shortcuts = keymap(options.keymap)
     this.theme = options.theme ?? 'auto'
@@ -48,7 +51,7 @@ export class PanelWorkspace {
       }
       this.attach(root, 'main', this.labels.main)
       this.cleanups.push(
-        store.subscribe(() => this.sync()),
+        store.subscribe(({ reason }) => this.sync(reason === 'focus')),
         cleanup(this.main.win, 'pagehide', (event) => {
           this.moves.cancel()
           // A cached page keeps its JS heap. Reattach the actual containers before losing their hosts.
@@ -107,6 +110,16 @@ export class PanelWorkspace {
   }
   getSurface(id: string) {
     return this.windows.get(owner(this.store.layout, id).id)!
+  }
+  get appearance() {
+    return this.design
+  }
+  /** Repaint every open window without remounting panel content or editing the layout. */
+  setAppearance(next?: Appearance) {
+    this.moves.cancel()
+    const simple = !this.design?.components && !next?.components && !this.design?.group && !next?.group
+    this.design = next
+    for (const surface of this.windows.values()) surface.repaint(simple)
   }
   setTheme(next: Theme) {
     this.theme = next
@@ -299,6 +312,13 @@ export class PanelWorkspace {
       if (k.startsWith('--dx-')) root.style.setProperty(k, v)
     const s = new Surface(this, root, id, name)
     this.windows.set(id, s)
+    try {
+      s.skin.configure(this.design)
+    } catch (error) {
+      s.destroy()
+      this.windows.delete(id)
+      throw error
+    }
     return s
   }
   private popup(id: string, placement?: Placement) {
@@ -319,6 +339,10 @@ export class PanelWorkspace {
         doc.head.append(doc.importNode(style, true))
       }
       const root = el(doc, 'div', 'dx-satellite')
+      // Before the copied stylesheets load, measuring the frames as part of their own
+      // container would double its height on each resize. Reserve the viewport instead.
+      root.style.contain = 'size'
+      root.style.containIntrinsicHeight = '100dvh'
       doc.body.className = 'dx-popout'
       doc.body.append(root)
       const s = this.attach(root, id, name)
@@ -360,7 +384,7 @@ export class PanelWorkspace {
   private closeChildren() {
     for (const s of this.windows.values()) if (s.id !== 'main') this.remove(s)
   }
-  private sync() {
+  private sync(focusOnly = false) {
     const { layout } = this.store
     const orphan = layout.windows.find((w) => !this.windows.has(w.id))
     if (orphan) {
@@ -374,7 +398,7 @@ export class PanelWorkspace {
         const body = this.bodies.get(id)!
         if (body.parentElement !== s.root) s.root.append(body)
       }
-      s.render()
+      s.render(focusOnly)
     }
     for (const s of this.windows.values()) if (!layout.windows.some((w) => w.id === s.id)) this.remove(s)
   }

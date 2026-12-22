@@ -1,6 +1,17 @@
 //! Native, application-owned GPUI panels. Commands and documents come from dex-panels.
+mod appearance;
+mod background;
+mod material;
+#[cfg(feature = "shaders")]
+mod shader;
+mod shape;
+pub use appearance::*;
+#[cfg(feature = "shaders")]
+pub use shader::Shader;
+pub use shape::Shape;
 mod chrome;
 mod geometry;
+mod header;
 mod input;
 mod menus;
 mod options;

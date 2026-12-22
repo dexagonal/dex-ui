@@ -835,3 +835,24 @@ main {
     overflow: auto;
   }
 }
+
+.dx-surface:has(.dx-group[data-material])
+  .dx-body
+  > :is(.lab-library, .lab-controls, .lab-scope, .lab-spectrum, .lab-notes) {
+  background: transparent;
+}
+.lab-status {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.lab-grip {
+  width: 8px;
+  height: 16px;
+  border-inline: 2px solid currentColor;
+  transform: skew(-10deg);
+  border-radius: 1px;
+}

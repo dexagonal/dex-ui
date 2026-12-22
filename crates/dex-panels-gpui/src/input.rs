@@ -17,6 +17,17 @@ pub(super) enum Menu {
     Resize(usize),
     Frame(String),
 }
+impl Menu {
+    pub(super) fn subject<'a>(&'a self, active: &'a str) -> &'a str {
+        match self {
+            Self::Panel(id) | Self::Frame(id) | Self::Rules(id) | Self::Move { panel: id, .. } => {
+                id
+            }
+            _ => active,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum Request {
     Open(Menu),
@@ -25,6 +36,7 @@ pub(super) enum Request {
     Command(Command),
     Zoom(String),
     Theme,
+    Appearance(usize),
     Toggle(String, Rule),
     Defaults,
     Confirm,
@@ -126,6 +138,12 @@ impl Panels {
                     w.zoom = !w.zoom
                 }
                 self.menu = None
+            }
+            Request::Appearance(index) => {
+                self.menu = None;
+                if let Some((_, a)) = self.options.appearances.get(index) {
+                    self.set_appearance(a.clone(), cx)
+                }
             }
             Request::Theme => {
                 self.menu = None;

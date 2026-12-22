@@ -44,7 +44,16 @@ Exit when browser tests exercise two windows, input continuity, permissions, com
 
 Exit when the sample launches, modifies a signal, rearranges panels, creates a new native window, transfers content and recovers after closing it.
 
-## 5. Verify the collection as a consumer
+## 5. Add panel customisation to every renderer
+
+- Resolve style rules at the app, workspace, group and panel levels. Keep the operating system's native controls and offer component callbacks for the header, tabs, grip, actions, menu, divider, drop indicator and panel surface.
+- Use the same geometry for the header, tab insertion and drop targets. Apply drag and resize permissions even when an app replaces the controls.
+- Share one background across panels in each window. Support tinted, frosted and app-drawn materials, shape-aware outlines and optional GPU effects. Keep solid colours and static artwork available when effects are disabled.
+- Show the same presets on desktop, mobile and web. Give developers a [live editor](../examples/web/src/appearanceEditor.tsx) that calls the public React API.
+
+Exit when a style change preserves a draft, window ownership, layout and keyboard access. Check reduced motion, reduced transparency, missing GPU support and cleanup after changing styles.
+
+## 6. Verify the collection as a consumer
 
 - Build packages in isolation. Inspect archive contents for paths, project data, secrets, cache files and development dependencies. Keep registry publishing separate from building local packages.
 - Add CI jobs and local commands for the contract, web, native library, desktop and both mobile builds. Record exact versions of tools used for reproducibility. Test packaging as well as local workspace resolution.

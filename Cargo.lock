@@ -1292,6 +1292,9 @@ dependencies = [
  "core-graphics",
  "dex-panels",
  "gpui",
+ "image",
+ "pollster 0.4.0",
+ "wgpu",
 ]
 
 [[package]]

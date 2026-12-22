@@ -121,6 +121,32 @@ impl Probe {
         self.board
             .update(cx, |b, cx| b.dispatch(command, cx).unwrap());
     }
+    fn watch_active_tab(&self, cx: &mut App) -> Rc<std::cell::Cell<bool>> {
+        let seen = Rc::new(std::cell::Cell::new(false));
+        let flag = seen.clone();
+        let mut style = appearance::aurora();
+        let draw = style.component.take().expect("custom component");
+        style.component = Some(Rc::new(move |part, child| {
+            if part.part == dex_panels_gpui::Part::Tab && part.id == "notes" && part.selected {
+                flag.set(true);
+            }
+            draw(part, child)
+        }));
+        self.board.update(cx, |b, cx| b.set_appearance(style, cx));
+        seen
+    }
+
+    fn styled_tabs(&self, cx: &mut App) {
+        let group = self.rect("spectrum", cx);
+        let bottom = group.y + group.h - 24.;
+        for (x, id) in [(180., "notes"), (55., "spectrum")] {
+            let at = (group.x + x, bottom);
+            self.mouse("main", at, Mouse::Down, cx);
+            self.mouse("main", at, Mouse::Up, cx);
+            assert_eq!(self.board.read(cx).layout().focus, id);
+        }
+        self.edit(Command::Focus { id: "scope".into() }, cx);
+    }
     fn basic_input(&self, cx: &mut App) {
         self.capture("main", "Desktop", cx);
         let p = (125., 334.);
@@ -474,6 +500,31 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         directory,
     };
     cx.spawn(async move|cx|{
+        frame(cx).await;
+        let original=cx.update(|cx|test.board.read(cx).layout().clone());
+        let seen = cx.update(|cx|test.watch_active_tab(cx));
+        for _ in 0..4 { frame(cx).await; }
+        cx.update(|cx|test.capture("main","Desktop Aurora",cx));
+        frame(cx).await;
+        cx.update(|cx|{
+            test.capture("main","Desktop Aurora later",cx);
+            assert!(!seen.get());
+            test.edit(Command::Focus { id: "notes".into() }, cx);
+        });
+        frame(cx).await;
+        assert!(seen.get(), "An animated background must still refresh the selected tab");
+        cx.update(|cx|test.edit(Command::Focus { id: "spectrum".into() }, cx));
+        frame(cx).await;
+        cx.update(|cx|{
+            test.styled_tabs(cx);
+            test.board.update(cx,|b,cx|b.set_appearance(appearance::paper(),cx));
+        });
+        frame(cx).await;
+        cx.update(|cx|{
+            test.capture("main","Desktop Paper",cx);
+            test.board.update(cx,|b,cx|b.set_appearance(Default::default(),cx));
+            assert_eq!(test.board.read(cx).layout(),&original);
+        });
         frame(cx).await;
         cx.update(|cx|test.basic_input(cx));
         frame(cx).await;

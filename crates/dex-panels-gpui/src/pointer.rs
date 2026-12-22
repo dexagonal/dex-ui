@@ -1,12 +1,20 @@
 use super::*;
 use dex_panels::{Axis, Divider, Rect, Viewport, Zone};
-use geometry::{HEADER, tab_slots};
+use geometry::{strip, tab_slots};
 
 #[derive(Clone)]
 pub(super) enum Handle {
     Tab(String),
     Split(Divider, Vec<f64>),
     Frame { id: String, rect: Rect, size: bool },
+}
+impl Handle {
+    pub(super) fn panel(&self) -> Option<&str> {
+        match self {
+            Self::Frame { id, .. } | Self::Tab(id) => Some(id),
+            Self::Split(..) => None,
+        }
+    }
 }
 #[derive(Clone)]
 pub(super) struct Target {
@@ -34,7 +42,13 @@ struct DropSite {
     line: Option<Rect>,
 }
 
-fn locate(p: &Projection, v: Viewport, id: &str, q: Position) -> Option<DropSite> {
+fn locate(
+    p: &Projection,
+    v: Viewport,
+    id: &str,
+    q: Position,
+    appearance: &Appearance,
+) -> Option<DropSite> {
     if q.x < 0. || q.y < 0. || q.x > v.width || q.y > v.height {
         return None;
     }
@@ -42,8 +56,13 @@ fn locate(p: &Projection, v: Viewport, id: &str, q: Position) -> Option<DropSite
         if group.rect.zone(q.x, q.y).is_none() {
             continue;
         }
-        if q.y - group.rect.y < HEADER {
-            for (tab, r) in tab_slots(group) {
+        let style = appearance.resolve(group, &group.active);
+        let bar = strip(group, &style);
+        if !style.shape.contains(group.rect, q) {
+            return None;
+        }
+        if bar.h > 0. && bar.zone(q.x, q.y).is_some() {
+            for (tab, r) in tab_slots(group, &style) {
                 if tab != id && r.zone(q.x, q.y).is_some() {
                     let after = q.x > r.x + r.w / 2.;
                     return Some(DropSite {
@@ -205,7 +224,7 @@ impl Panels {
             valid: false,
             label: self.t("Choose a different destination"),
         };
-        let Some(site) = locate(&p, v, id, q) else {
+        let Some(site) = locate(&p, v, id, q, self.appearance()) else {
             return Some((target, None));
         };
         let command = Command::Place {
@@ -406,11 +425,25 @@ mod tests {
             }],
             dividers: vec![],
         };
-        let hit = |x, y| locate(&p, v, "c", Position { x, y }).unwrap();
+        let hit = |x, y| locate(&p, v, "c", Position { x, y }, &Appearance::default()).unwrap();
         assert_eq!(hit(30., 15.).zone, Zone::Before);
         assert!(hit(116., 15.).line.is_some());
         assert_eq!(hit(430., 400.).zone, Zone::Stack);
         assert_eq!(hit(96., 220.).target, Some("b".into()));
         assert_eq!(hit(3., 220.).target, None);
+        let mut a = Appearance::default();
+        a.defaults.header.position = HeaderPosition::Bottom;
+        a.defaults.header.height = 52.;
+        a.defaults.shape = Shape::Chamfer([28.; 4]);
+        let hit = |x, y| locate(&p, v, "c", Position { x, y }, &a);
+        assert!(hit(2., 2.).is_none());
+        assert_eq!(hit(30., 615.).unwrap().zone, Zone::Before);
+        assert_ne!(hit(30., 15.).unwrap().zone, Zone::Before);
+        let rect = geometry::body(p.groups[0].rect, &a.defaults);
+        assert_eq!(rect.y, geometry::TOP + 1.);
+        assert_eq!(rect.h, 596.);
+        a.defaults.header.position = HeaderPosition::Hidden;
+        assert!(tab_slots(&p.groups[0], &a.defaults).is_empty());
+        assert_eq!(geometry::body(p.groups[0].rect, &a.defaults).h, 648.);
     }
 }

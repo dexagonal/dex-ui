@@ -15,6 +15,48 @@ final class SignalLabUITests: XCTestCase {
         app.typeKey(.shift, modifierFlags: [])
     }
 
+    private func capture(_ name: String, in app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testPanelStylesAndActions() {
+        let app = start()
+        let button = app.buttons["panel-style"]
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        let scope = app.buttons["actions-scope"]
+        XCTAssertTrue(scope.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(scope.label, "Panel actions")
+        let spectrum = app.buttons["actions-spectrum"]
+        let original = spectrum.exists ? spectrum.frame.midY : nil
+        button.tap()
+        let grip = app.images["grip-scope"]
+        XCTAssertTrue(grip.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        if let original {
+            XCTAssertGreaterThan(spectrum.frame.midY, original + 44)
+        }
+        capture("Aurora", in: app)
+        let theme = app.buttons["Switch theme"]
+        XCTAssertEqual(theme.value as? String, "Light")
+        theme.tap()
+        let dark = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "Dark"), object: theme)
+        XCTAssertEqual(XCTWaiter.wait(for: [dark], timeout: 5), .completed)
+        XCTAssertTrue(scope.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture("Aurora dark", in: app)
+        scope.tap()
+        XCTAssertTrue(app.buttons["Open in sheet"].waitForExistence(timeout: 4))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.82)).tap()
+        button.tap()
+        XCTAssertTrue(grip.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(scope.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        capture("Paper", in: app)
+        button.tap()
+        XCTAssertEqual(button.label, "Use Aurora panels")
+    }
+
     func testDragFromBlankTitleAndUndo() {
         let app = start()
         let menu = app.buttons["actions-scope"]

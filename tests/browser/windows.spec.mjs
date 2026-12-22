@@ -54,6 +54,54 @@ async function cross(a, id, b, to, x, y, fromTitle = false) {
   if (!a.isClosed()) await session.detach()
   if (!b.isClosed()) await remote.detach()
 }
+test('a pop-out stays within its viewport while styles are unavailable', async ({ lab: p }) => {
+  const win = await child(p, 'scope')
+  const root = win.locator('.dx-satellite')
+  await expect(root).toHaveCSS('position', 'relative')
+  const samples = await root.evaluate(async (root) => {
+    // Reproduce the gap before the popup's copied stylesheets apply, even on a warm cache.
+    const styles = [...document.styleSheets].filter((sheet) => !sheet.disabled)
+    const heights = []
+    try {
+      for (const sheet of styles) sheet.disabled = true
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise(requestAnimationFrame)
+        heights.push(root.clientHeight)
+      }
+    } finally {
+      for (const sheet of styles) sheet.disabled = false
+    }
+    return { heights, viewport: innerHeight }
+  })
+  for (const height of samples.heights) {
+    expect(height).toBeGreaterThan(0)
+    expect(height).toBeLessThanOrEqual(samples.viewport)
+  }
+  await expect.poll(() => root.evaluate((el) => innerHeight - el.clientHeight)).toBe(20)
+  await win.close()
+})
+
+test('a detached panel tracks its own window through successive resizes', async ({ lab: p }) => {
+  const win = await child(p, 'scope')
+  for (const [width, height] of [
+    [810, 720],
+    [980, 854],
+    [825, 625],
+  ]) {
+    await win.setViewportSize({ width, height })
+    await expect
+      .poll(() =>
+        win.evaluate(() => {
+          const root = document.querySelector('.dx-satellite')
+          const frame = root.querySelector('.dx-group')
+          return [root.clientWidth, root.clientHeight, frame.offsetWidth, frame.offsetHeight]
+        }),
+      )
+      .toEqual([width - 20, height - 20, width - 20, height - 20])
+  }
+  await win.close()
+})
+
 test('real pop-outs share state, combine, move by menu and recover a draft when closed', async ({
   lab: p,
 }) => {

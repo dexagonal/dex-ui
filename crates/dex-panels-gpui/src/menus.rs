@@ -119,6 +119,9 @@ impl MenuRows<'_> {
             rows.push(Row::action(b, Action::Gather, &current))
         }
         rows.push(Row::action(b, Action::Keys, &current));
+        for (index, (name, _)) in b.options.appearances.iter().enumerate() {
+            rows.push(Row::new(b.t(name), Request::Appearance(index)));
+        }
         rows.push(Row::new(
             b.t(if b.dark() {
                 "Use light theme"
@@ -397,7 +400,7 @@ impl PanelWindow {
         }
     }
 
-    pub(super) fn menu(&self, b: &Panels) -> Option<AnyElement> {
+    pub(super) fn menu(&self, b: &Panels, scene: &Projection) -> Option<AnyElement> {
         let (origin, menu) = b.menu.as_ref()?;
         if origin != &self.id {
             return None;
@@ -493,6 +496,12 @@ impl PanelWindow {
                     cx.notify()
                 })
             });
+        let active = b.active(&self.id);
+        let id = menu.subject(&active);
+        let selected = scene.groups.iter().any(|g| g.active == id);
+        let card = self
+            .parts(b, id, scene)
+            .render(Part::Menu, selected, &b.title(id), card);
         Some(overlay.child(dim).child(card).into_any_element())
     }
 
