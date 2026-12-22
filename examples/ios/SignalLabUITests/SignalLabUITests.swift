@@ -31,19 +31,26 @@ final class SignalLabUITests: XCTestCase {
         let spectrum = app.buttons["actions-spectrum"]
         let original = spectrum.exists ? spectrum.frame.midY : nil
         button.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["grip-scope"].waitForExistence(timeout: 4))
+        let grip = app.images["grip-scope"]
+        XCTAssertTrue(grip.wait(for: \.isHittable, toEqual: true, timeout: 4))
         if let original {
             XCTAssertGreaterThan(spectrum.frame.midY, original + 44)
         }
         capture("Aurora", in: app)
-        app.buttons["Switch theme"].tap()
+        let theme = app.buttons["Switch theme"]
+        XCTAssertEqual(theme.value as? String, "Light")
+        theme.tap()
+        let dark = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "Dark"), object: theme)
+        XCTAssertEqual(XCTWaiter.wait(for: [dark], timeout: 5), .completed)
+        XCTAssertTrue(scope.wait(for: \.isHittable, toEqual: true, timeout: 5))
         capture("Aurora dark", in: app)
         scope.tap()
         XCTAssertTrue(app.buttons["Open in sheet"].waitForExistence(timeout: 4))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.82)).tap()
         button.tap()
-        XCTAssertFalse(app.descendants(matching: .any)["grip-scope"].exists)
-        XCTAssertTrue(scope.isHittable)
+        XCTAssertTrue(grip.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(scope.wait(for: \.isHittable, toEqual: true, timeout: 4))
         capture("Paper", in: app)
         button.tap()
         XCTAssertEqual(button.label, "Use Aurora panels")

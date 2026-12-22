@@ -9,6 +9,8 @@ enum Copy {
     static let aurora = "Use Aurora panels"
     static let paper = "Use Paper panels"
     static let theme = "Switch theme"
+    static let light = "Light"
+    static let dark = "Dark"
     static let waveform = "Waveform"
     static let frequency = "Frequency"
     static let blend = "Overtones"

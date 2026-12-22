@@ -89,6 +89,7 @@ struct SignalLab: View {
                 } label: {
                     Image(systemName: dark ? "sun.max" : "moon").frame(width: 44, height: 44)
                 }.accessibilityLabel(Copy.theme)
+                    .accessibilityValue(dark ? Copy.dark : Copy.light)
                 Button {
                     showingSettings = true
                 } label: {
@@ -177,7 +178,7 @@ private enum LabStyle {
             a.component = { context, child in
                 if context.part == .dragHandle {
                     return AnyView(
-                        Image(systemName: "line.2.horizontal.decrease").rotationEffect(.degrees(-60)))
+                        Image(systemName: "equal").font(.headline).rotationEffect(.degrees(-60)))
                 }
                 if context.part == .tab && context.selected && !context.group.compact {
                     return AnyView(
