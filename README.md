@@ -1,4 +1,4 @@
-# <img src="docs/images/dex-ui.svg" width="34" height="34" alt="Dex UI logo" align="absmiddle"> Dex UI
+# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="docs/images/dex-ui.svg"><img src="docs/images/dex-ui-static.svg" width="34" height="34" alt="Dex UI logo" align="absmiddle"></picture> Dex UI
 
 [Website](https://ui.dexagonal.com/) · [Playground](https://ui.dexagonal.com/playground/) · [Documentation](https://ui.dexagonal.com/docs/) · [MIT license](LICENSE)
 
