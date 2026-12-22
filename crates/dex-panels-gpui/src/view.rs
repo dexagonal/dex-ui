@@ -123,9 +123,7 @@ impl PanelWindow {
             let screen = metrics.get().origin + Position::from(event.position);
             board.update(cx, |b, cx| {
                 if let Handle::Tab(panel) = &handle
-                    && b.catalog()
-                        .get(panel)
-                        .is_some_and(|p| !p.drag || !p.movable)
+                    && b.store.policy(panel).is_some_and(|p| !p.drag || !p.movable)
                 {
                     b.perform(Command::Focus { id: panel.clone() }, cx);
                     return;
@@ -216,6 +214,7 @@ impl PanelWindow {
         let state = self.panels.read(cx);
         let factory = state.options.content.clone();
         let info = PanelFrame {
+            source: state.layout().source(&id).into(),
             id: id.clone(),
             window: self.id.clone(),
             body: r,
@@ -315,11 +314,11 @@ impl PanelWindow {
         }
         for group in &scene.groups {
             let board = self.panels.read(cx);
-            let style = board.appearance().resolve(group, &group.active);
+            let style = board.style(group, &group.active);
             let frame = body(group.rect, &style);
             root = root.child(self.group(group, board, scene.compact, &style));
             root = root.child(self.content(group.active.clone(), frame, style, window, cx));
-            if group.floating && self.panels.read(cx).catalog()[&group.active].resize {
+            if group.floating && self.panels.read(cx).policy(&group.active).resize {
                 root = root.child(self.corner(group, frame, self.panels.read(cx)));
             }
         }

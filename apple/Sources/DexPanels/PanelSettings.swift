@@ -17,7 +17,7 @@ public struct PanelSettings: View {
         self.labels = labels
         self.editPolicies = editPolicies
         self.initial = initial
-        _selected = State(initialValue: store.focus)
+        _selected = State(initialValue: store.source(store.focus))
     }
 
     public var body: some View {
@@ -26,11 +26,13 @@ public struct PanelSettings: View {
                 if editPolicies {
                     Section(labels.policies) {
                         Picker(labels.current, selection: $selected) {
-                            ForEach(store.panels) { p in Text(p.title).tag(p.id) }
+                            ForEach(store.registered) { p in Text(p.title).tag(p.id) }
                         }
                         flag(labels.move, \.move)
                         flag(labels.drag, \.drag)
                         flag(labels.resize, \.resize)
+                        flag(labels.split, \.split)
+                        flag(labels.clone, \.clone)
                         flag(labels.floating, \.float)
                     }
                 }

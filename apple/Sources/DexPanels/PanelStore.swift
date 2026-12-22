@@ -19,14 +19,14 @@ public final class PanelStore: ObservableObject {
     public var canUndo: Bool { !history.isEmpty }
 
     public init(panels: [Panel], layout: Data) throws {
-        self.panels = panels
+        guard panels.allSatisfy({ $0.id == $0.source }) else { throw PanelError.invalidDocument }
         let c = try Core.catalog(panels)
         catalog = c
         guard let input = try JSONSerialization.jsonObject(with: layout) as? [String: Any] else {
             throw PanelError.invalidDocument
         }
         let original = input["layout"] as? [String: Any] ?? input
-        let result = try Core.send(["layout": original, "catalog": c])
+        let result = try Core.send(["layout": original, "catalog": c, "importing": true])
         guard var doc = result["layout"] as? [String: Any], let selected = doc["focus"] as? String,
             let windows = doc["windows"] as? [[String: Any]]
         else { throw PanelError.invalidDocument }
@@ -42,7 +42,9 @@ public final class PanelStore: ObservableObject {
         }
         document = doc
         focus = selected
-        let defaults = panels.map(\.id)
+        let views = Self.views(panels, in: doc)
+        self.panels = views
+        let defaults = views.map(\.id)
         let saved = input["order"] as? [String] ?? []
         order = saved.sorted() == defaults.sorted() ? saved : defaults
     }
@@ -55,19 +57,23 @@ public final class PanelStore: ObservableObject {
 
     public func panel(_ id: String) -> Panel? { panels.first { $0.id == id } }
 
+    public func source(_ id: String) -> String { panel(id)?.source ?? id }
+
+    public var registered: [Panel] { panels.filter { $0.id == $0.source } }
+
     public var policies: [String: PanelPolicy] {
-        Dictionary(uniqueKeysWithValues: panels.map { ($0.id, $0.policy) })
+        Dictionary(uniqueKeysWithValues: registered.map { ($0.id, $0.policy) })
     }
 
     /// Policies are set by the application, never loaded from untrusted layout JSON.
     public func configure(_ rules: [String: PanelPolicy]) throws {
-        guard rules.keys.allSatisfy({ panel($0) != nil }) else { throw PanelError.invalidDocument }
-        let views = panels.map {
+        guard rules.keys.allSatisfy({ panel($0)?.source == $0 }) else { throw PanelError.invalidDocument }
+        let views = registered.map {
             Panel($0.id, title: $0.title, icon: $0.icon, policy: rules[$0.id] ?? $0.policy)
         }
         let next = try Core.catalog(views)
         _ = try Core.send(["layout": document, "catalog": next])
-        panels = views
+        panels = Self.views(views, in: document)
         catalog = next
         history.removeAll()
         future.removeAll()
@@ -119,6 +125,7 @@ public final class PanelStore: ObservableObject {
         future.append((document, order))
         document = last.0
         order = last.1
+        syncViews()
         commit()
     }
 
@@ -127,6 +134,7 @@ public final class PanelStore: ObservableObject {
         history.append((document, order))
         document = next.0
         order = next.1
+        syncViews()
         commit()
     }
 
@@ -138,10 +146,11 @@ public final class PanelStore: ObservableObject {
         guard let windows = replacement["windows"] as? [Any], windows.count == 1 else {
             throw PanelError.invalidDocument
         }
-        let nextOrder = input["order"] as? [String] ?? panels.map(\.id)
-        guard nextOrder.sorted() == order.sorted(),
+        let expected = Self.views(registered, in: replacement).map(\.id)
+        let nextOrder = input["order"] as? [String] ?? expected
+        guard nextOrder.sorted() == expected.sorted(),
             !order.enumerated().contains(where: {
-                nextOrder[$0.offset] != $0.element && panel($0.element)?.policy.move == false
+                panel($0.element)?.policy.move == false && nextOrder.firstIndex(of: $0.element) != $0.offset
             })
         else { throw PanelError.invalidDocument }
         send(["type": "restore", "layout": replacement], replacingOrder: nextOrder)
@@ -181,13 +190,16 @@ public final class PanelStore: ObservableObject {
         send(["type": "resize", "window": "main", "path": path, "ratio": ratio])
     }
 
-    private func send(_ command: [String: Any], remember edit: Bool = true, replacingOrder: [String]? = nil) {
+    func send(_ command: [String: Any], remember edit: Bool = true, replacingOrder: [String]? = nil) {
         do {
             let result = try Core.send(["layout": document, "catalog": catalog, "command": command])
             guard let next = result["layout"] as? [String: Any] else { throw PanelError.invalidDocument }
             if edit { remember() }
             if let replacingOrder { order = replacingOrder }
             document = next
+            if let type = command["type"] as? String, ["split", "clone", "closeCopy", "restore"].contains(type) {
+                syncViews(after: command["id"] as? String)
+            }
             commit()
         } catch { lastError = error as? PanelError ?? .invalidDocument }
     }
@@ -196,6 +208,18 @@ public final class PanelStore: ObservableObject {
         future.removeAll()
         history.append((document, order))
         if history.count > 32 { history.removeFirst() }
+    }
+
+    private func syncViews(after origin: String? = nil) {
+        let views = Self.views(registered, in: document)
+        guard views.map(\.id) != panels.map(\.id) else { return }
+        panels = views
+        let ids = Set(views.map(\.id))
+        guard Set(order) != ids else { return }
+        var next = order.filter { ids.contains($0) }
+        let at = origin.flatMap { next.firstIndex(of: $0) }.map { $0 + 1 } ?? next.count
+        next.insert(contentsOf: ids.subtracting(next).sorted(), at: at)
+        order = next
     }
 
     private func commit() {

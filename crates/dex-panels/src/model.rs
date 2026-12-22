@@ -20,6 +20,8 @@ pub enum Error {
     ResizeDisabled,
     TransferDisabled,
     FloatDisabled,
+    SplitDisabled,
+    CloneDisabled,
     Stale,
 }
 
@@ -34,6 +36,11 @@ pub struct Policy {
     pub transfer: bool,
     pub float: bool,
     pub resize: bool,
+    /// Create a second view in a new pane.
+    pub split: bool,
+    /// Create a second view as a tab. Serialized as `clone`.
+    #[serde(rename = "clone")]
+    pub clone_tab: bool,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -45,6 +52,8 @@ impl Default for Policy {
             transfer: true,
             float: true,
             resize: true,
+            split: false,
+            clone_tab: false,
         }
     }
 }
@@ -55,6 +64,23 @@ pub struct Layout {
     pub version: u8,
     pub focus: String,
     pub windows: Vec<Surface>,
+    /// Only extra views are recorded. The source always names a registered panel.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub copies: BTreeMap<String, PanelCopy>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CopyKind {
+    Split,
+    Clone,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelCopy {
+    pub source: String,
+    pub kind: CopyKind,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +143,16 @@ pub enum Zone {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Command {
+    Split {
+        id: String,
+        axis: Axis,
+    },
+    Clone {
+        id: String,
+    },
+    CloseCopy {
+        id: String,
+    },
     Focus {
         id: String,
     },
@@ -235,6 +271,7 @@ impl Layout {
         Self {
             version: 1,
             focus: focus.to_owned(),
+            copies: BTreeMap::new(),
             windows: vec![Surface {
                 id: MAIN.to_owned(),
                 root: Some(root),

@@ -13,10 +13,13 @@ data class PanelPolicy(
     val resize: Boolean = true,
     val float: Boolean = true,
     val minWidth: Int = 168,
-    val minHeight: Int = 120
+    val minHeight: Int = 120,
+    val split: Boolean = false,
+    val clone: Boolean = false
 ) {
     internal fun json() = JSONObject().put("move", move).put("drag", drag)
         .put("transfer", transfer).put("resize", resize).put("float", float)
+        .put("split", split).put("clone", clone)
         .put("minWidth", minWidth).put("minHeight", minHeight)
 
     companion object {
@@ -29,23 +32,37 @@ data class PanelPolicy(
             return obj.keys().asSequence().associate { id ->
                 val p = obj.getJSONObject(id)
                 id to PanelPolicy(p.getBoolean("move"), p.getBoolean("drag"), p.getBoolean("transfer"),
-                    p.getBoolean("resize"), p.getBoolean("float"), p.getInt("minWidth"), p.getInt("minHeight"))
+                    p.getBoolean("resize"), p.getBoolean("float"), p.getInt("minWidth"), p.getInt("minHeight"),
+                    p.getBoolean("split"), p.getBoolean("clone"))
             }
         }
     }
 }
 
-class Panel(
+class Panel private constructor(
     val id: String,
     val title: String,
-    val policy: PanelPolicy = PanelPolicy(),
-    val icon: (@Composable (Color) -> Unit)? = null
-)
+    val policy: PanelPolicy,
+    val source: String,
+    val icon: (@Composable (Color) -> Unit)?
+) {
+    constructor(id: String, title: String, policy: PanelPolicy = PanelPolicy(),
+                icon: (@Composable (Color) -> Unit)? = null) : this(id, title, policy, id, icon)
+
+    internal constructor(id: String, panel: Panel) :
+        this(id, panel.title + " · " + id.substringAfterLast('.'), panel.policy, panel.id, panel.icon)
+}
 
 enum class Edge { Left, Right, Top, Bottom, Stack, Before, After }
+enum class PanelAxis { X, Y }
 
 data class PanelText(
     val actions: String = "Panel actions",
+    val split: String = "Split into a new pane",
+    val splitRight: String = "Split right",
+    val splitBelow: String = "Split below",
+    val clone: String = "Clone as tab",
+    val closeCopy: String = "Close copy",
     val compare: String = "Compare",
     val openSheet: String = "Open in sheet",
     val full: String = "Full layout",

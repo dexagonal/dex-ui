@@ -25,7 +25,7 @@ pub struct PanelStore {
 
 impl PanelStore {
     pub fn new(state: Layout, policies: Catalog) -> Result<Self> {
-        state.validate(&policies)?;
+        state.validate_import(&policies)?;
         Ok(Self {
             state,
             policies,
@@ -48,6 +48,9 @@ impl PanelStore {
     }
     pub fn catalog(&self) -> &Catalog {
         &self.policies
+    }
+    pub fn policy(&self, id: &str) -> Option<&Policy> {
+        self.policies.get(self.state.source(id))
     }
     pub fn revision(&self) -> u64 {
         self.revision

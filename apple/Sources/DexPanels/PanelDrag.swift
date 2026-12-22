@@ -97,7 +97,7 @@ extension PanelWorkspace {
             let r = group.rect
             var rect = CGRect(x: r.x, y: r.y, width: r.w, height: r.h)
             guard rect.contains(drag.location) else { continue }
-            let style = appearance.resolve(PanelGroup(tabs: group.tabs, active: group.active))
+            let style = appearance.resolve(PanelGroup(tabs: group.tabs, active: group.active), id: store.source(group.active))
             guard style.shape.resolved(theme.radius).path(in: rect).contains(drag.location, eoFill: true)
             else { continue }
             for tab in group.tabs where tab != drag.id && style.header.position != .hidden {

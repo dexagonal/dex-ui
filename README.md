@@ -31,6 +31,24 @@ Open the URL Vite prints. To run offline, use `npm run standalone` and open `dis
 6. Under **Panel permissions**, turn off **Drag outside to open a window** to keep manual extraction and dragging between existing windows. Turn off **Move between windows** to pin the panel to its window.
 7. On a phone, select another panel in the bottom switcher. Drag the title bar onto a switcher item to change the local order. Use the panel menu to open a second view in a sheet. Larger tablets can show the full dock.
 
+## Open another view
+
+Open **Notes** in Signal Lab and choose **Split right**. In the new pane, choose **Split below** or **Clone as tab**. Type in one editor and watch the same note update in the others. **Close copy** removes just that view. In **Panel permissions**, you can allow splits while disabling tab clones, or the reverse.
+
+```ts
+import { PanelStore, stack, workspace } from '@dexagonal/panels'
+
+const store = new PanelStore(workspace(stack('notes')), {
+  notes: { split: true, clone: true },
+})
+const right = store.split('notes', 'x')
+const below = store.split(right, 'y')
+const tab = store.clone(below)
+store.closeCopy(tab)
+```
+
+Both permissions default to off. Enable them for panels whose content can appear in more than one place. Dex Panels owns the view IDs and layout history. Your app decides which data to share. See [view state and permissions](docs/integration.md#split-and-clone-panels) for DOM, React, GPUI, SwiftUI and Compose.
+
 ## Change how panels look
 
 Choose **Use Aurora panels** from the palette button in the browser or on mobile. On the desktop, open **Layout** and choose the same preset. The example changes the frame, grip, tabs and materials while keeping the open panels and their data. Switch to **Use Paper panels** to try square borders and a monospaced title. Light and dark mode work with either preset.

@@ -55,19 +55,23 @@ impl Panels {
     pub fn catalog(&self) -> &Catalog {
         self.store.catalog()
     }
+    fn policy(&self, id: &str) -> &dex_panels::Policy {
+        &self.catalog()[self.layout().source(id)]
+    }
     pub fn tear_off_disabled(&self) -> &std::collections::BTreeSet<String> {
         &self.options.tear_off_disabled
     }
     pub fn can_tear_off(&self, id: &str) -> bool {
         self.options.allow_windows
             && self.options.allow_tear_off
-            && !self.tear_off_disabled().contains(id)
+            && !self.tear_off_disabled().contains(self.layout().source(id))
             && self
-                .catalog()
-                .get(id)
+                .store
+                .policy(id)
                 .is_some_and(|p| p.movable && p.drag && p.transfer)
     }
     pub fn set_tear_off(&mut self, id: &str, allowed: bool, cx: &mut Context<Self>) -> Result<()> {
+        let id = self.store.layout().source(id);
         if !self.catalog().contains_key(id) {
             return Err(Error::UnknownPanel);
         }
@@ -127,11 +131,17 @@ impl Panels {
         (self.options.translate)(label)
     }
     fn title(&self, id: &str) -> String {
-        self.options
+        let source = self.layout().source(id);
+        let title = self
+            .options
             .titles
-            .get(id)
-            .cloned()
-            .unwrap_or_else(|| id.to_owned())
+            .get(source)
+            .map_or(source, String::as_str);
+        if id == source {
+            title.to_owned()
+        } else {
+            format!("{title} · {}", id.rsplit('.').next().unwrap_or(id))
+        }
     }
     fn changed(&self, cx: &mut Context<Self>) {
         (self.options.on_change)(self);
@@ -162,6 +172,8 @@ impl Panels {
             Error::TransferDisabled => "This panel stays in this window.",
             Error::ResizeDisabled => "Resizing is disabled.",
             Error::FloatDisabled => "This panel cannot float.",
+            Error::SplitDisabled => "Splitting is disabled for this panel.",
+            Error::CloneDisabled => "Cloning is disabled for this panel.",
             Error::Stale => "The layout changed. Start the move again.",
             _ => "This placement is unavailable.",
         };
@@ -254,6 +266,11 @@ impl Panels {
 
     fn commit(&mut self, edit: &Edit, rev: u64, cx: &mut Context<Self>) -> Result<()> {
         self.store.dispatch(edit, rev)?;
+        if let Edit::Run(Command::Split { id, .. }) = edit
+            && let Some(host) = self.hosts.get_mut(&self.store.layout().owner(id)?.id)
+        {
+            host.zoom = false;
+        }
         if matches!(edit, Edit::Run(Command::Restore { .. })) {
             for window in self.hosts.values_mut() {
                 window.zoom = false;

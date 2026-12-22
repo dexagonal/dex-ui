@@ -38,7 +38,12 @@ fn benchmark_backdrop() {
         for i in 0..220 {
             let start = Instant::now();
             let frame = gpu
-                .draw(&params(&scene, bounds, &a, i as f32 / 24.))
+                .draw(&params(
+                    &scene,
+                    bounds,
+                    |g| a.resolve(g, &g.active),
+                    i as f32 / 24.,
+                ))
                 .unwrap();
             std::hint::black_box(frame);
             if i >= 20 {

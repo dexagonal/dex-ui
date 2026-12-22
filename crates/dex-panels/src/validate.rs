@@ -63,9 +63,17 @@ impl Layout {
         }
         if self.windows.first().is_none_or(|w| w.id != MAIN)
             || catalog.is_empty()
-            || catalog.len() > 512
+            || catalog.len() + self.copies.len() > 512
         {
             return Err(Error::Invalid);
+        }
+        for (id, copy) in &self.copies {
+            if !valid_id(id) || catalog.contains_key(id) {
+                return Err(Error::Invalid);
+            }
+            if !catalog.contains_key(&copy.source) {
+                return Err(Error::UnknownPanel);
+            }
         }
         let mut ids = BTreeSet::new();
         let mut windows = BTreeSet::new();
@@ -85,7 +93,7 @@ impl Layout {
                 }
             }
             for id in w.panels() {
-                let policy = catalog.get(id).ok_or(Error::UnknownPanel)?;
+                let policy = catalog.get(self.source(id)).ok_or(Error::UnknownPanel)?;
                 if !valid_id(id)
                     || ![policy.min_width, policy.min_height]
                         .iter()
@@ -98,7 +106,7 @@ impl Layout {
                 }
             }
         }
-        if ids.len() != catalog.len() {
+        if ids.len() != catalog.len() + self.copies.len() {
             return Err(Error::Missing);
         }
         let w = self.owner(&self.focus)?;

@@ -33,6 +33,8 @@ export interface Layout {
   version: 1
   focus: string
   windows: Surface[]
+  /** Extra views only. Their source is always a registered panel. */
+  copies?: Record<string, { source: string; kind: 'split' | 'clone' }>
 }
 export interface Policy {
   minWidth?: number
@@ -41,10 +43,17 @@ export interface Policy {
   drag?: boolean
   resize?: boolean
   float?: boolean
+  /** Opt in to opening another view in a new pane. */
+  split?: boolean
+  /** Opt in to opening another view as a tab. */
+  clone?: boolean
   transfer?: boolean
 }
 export type Catalog = Readonly<Record<string, Policy>>
 export type Command =
+  | { type: 'split'; id: string; axis: Axis }
+  | { type: 'clone'; id: string }
+  | { type: 'closeCopy'; id: string }
   | { type: 'focus'; id: string }
   | { type: 'place'; id: string; window: string; target?: string | null; zone: Zone; drag?: boolean }
   | { type: 'float' | 'frame'; id: string; frame: Rect; drag?: boolean }
@@ -67,6 +76,8 @@ export type Failure =
   | 'resizeDisabled'
   | 'transferDisabled'
   | 'floatDisabled'
+  | 'splitDisabled'
+  | 'cloneDisabled'
   | 'stale'
 
 export class PanelError extends Error {
@@ -83,6 +94,10 @@ export function stack(...tabs: string[]): Stack {
   const active = tabs[0]
   check(active)
   return { kind: 'stack', tabs, active }
+}
+export function sourceId(layout: Layout, id: string) {
+  const views = layout.copies
+  return views && Object.hasOwn(views, id) ? views[id]!.source : id
 }
 export function split(axis: Axis, ratio: number, first: Node, second: Node, link?: string): Split {
   return { kind: 'split', axis, ratio, first, second, ...(link ? { link } : {}) }

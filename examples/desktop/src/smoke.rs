@@ -63,16 +63,16 @@ impl Probe {
             })
             .unwrap();
     }
-    fn key(&self, id: &str, key: &'static str, cx: &mut App) {
+    fn dispatch_key(&self, id: &str, key: &'static str, cx: &mut App) -> bool {
         self.host(id, cx)
             .update(cx, |_, window, cx| {
                 window.draw(cx).clear(cx);
-                assert!(
-                    window.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx),
-                    "unhandled {key}"
-                );
+                window.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx)
             })
-            .unwrap();
+            .unwrap()
+    }
+    fn key(&self, id: &str, key: &'static str, cx: &mut App) {
+        assert!(self.dispatch_key(id, key, cx), "unhandled {key}");
     }
     fn mouse(&self, id: &str, p: XY, kind: Mouse, cx: &mut App) {
         self.host(id, cx)
@@ -186,6 +186,62 @@ impl Probe {
         );
         self.key("main", "alt-shift-z", cx);
         eprintln!("Verified native preset, slider, separator, targeted resize and keyboard undo.");
+    }
+    fn copies(&self, cx: &mut App) {
+        self.edit(Command::Focus { id: "notes".into() }, cx);
+        self.key("main", "alt-shift-l", cx);
+        self.key("main", "alt-shift-d", cx);
+        self.key("main", "alt-shift-c", cx);
+        let b = self.board.read(cx);
+        assert_eq!(b.layout().focus, "notes.4");
+        assert_eq!(b.layout().source("notes.4"), "notes");
+        assert_eq!(b.layout().copies.len(), 3);
+        self.capture("main", "Desktop split and clone", cx);
+        let editor = self.model.editors.borrow()["notes.4"].clone();
+        self.host("main", cx)
+            .update(cx, |_, window, cx| {
+                editor.update(cx, |input, cx| input.replace_all("One draft", window, cx));
+            })
+            .unwrap();
+    }
+    fn close_copies(&self, cx: &mut App) {
+        self.key("main", "alt-shift-x", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "notes.3");
+        self.key("main", "alt-shift-z", cx);
+        assert_eq!(self.board.read(cx).layout().focus, "notes.4");
+        self.key("main", "alt-shift-y", cx);
+        for key in ["alt-shift-p", "end", "up", "space", "s", "enter"] {
+            self.key("main", key, cx);
+        }
+        let board = self.board.read(cx);
+        assert!(!board.catalog()["notes"].split);
+        assert!(board.catalog()["notes"].clone_tab);
+        assert!(board.catalog()["scope"].split);
+        assert!(!self.dispatch_key("main", "alt-shift-l", cx));
+        for key in ["space", "c", "enter"] {
+            self.key("main", key, cx);
+        }
+        assert!(self.board.read(cx).catalog()["notes"].split);
+        assert!(!self.board.read(cx).catalog()["notes"].clone_tab);
+        assert!(!self.dispatch_key("main", "alt-shift-c", cx));
+        self.key("main", "space", cx);
+        self.key("main", "escape", cx);
+        for id in ["notes.3", "notes.2"] {
+            self.edit(Command::CloseCopy { id: id.into() }, cx);
+        }
+        let b = self.board.read(cx);
+        assert!(b.layout().copies.is_empty());
+        let editors = self.model.editors.borrow();
+        assert_eq!(editors.len(), 1);
+        assert_eq!(editors["notes"].read(cx).value().as_ref(), "One draft");
+        drop(editors);
+        self.edit(
+            Command::Focus {
+                id: "spectrum".into(),
+            },
+            cx,
+        );
+        eprintln!("Verified split, nested split, clone, shared draft, undo, redo and close.");
     }
     fn menu_input(&self, cx: &mut App) {
         self.edit(Command::Focus { id: "scope".into() }, cx);
@@ -336,11 +392,11 @@ impl Probe {
         eprintln!("Verified native pane focus round trip across windows.");
         self.edit(Command::Focus { id: "notes".into() }, cx);
         self.capture("main", "Desktop editor", cx);
-        let editor = self.model.editor.borrow().clone().expect("mounted editor");
+        let editor = self.model.editors.borrow()["notes"].clone();
         self.host("main", cx)
             .update(cx, |_, window, cx| {
                 editor.update(cx, |input, cx| {
-                    input.set_value("Unsent signal note", window, cx)
+                    input.replace_all("Unsent signal note", window, cx)
                 });
                 window.resize(size(px(708.), px(480.)));
             })
@@ -439,9 +495,9 @@ impl Probe {
             .unwrap();
     }
     fn check_draft(&self, cx: &App) {
-        let editor = self.model.editor.borrow();
+        let editor = self.model.editors.borrow();
         assert_eq!(
-            editor.as_ref().unwrap().read(cx).value().as_ref(),
+            editor["notes"].read(cx).value().as_ref(),
             "Unsent signal note"
         );
     }
@@ -464,6 +520,43 @@ impl Probe {
         assert!(board.window("window-4").is_none());
         assert_eq!(board.layout().windows[0].floats[0].id, "scope");
         self.check_draft(cx);
+    }
+    fn tear_off_copy(&self, cx: &mut App) {
+        self.edit(
+            Command::Restore {
+                layout: data::studio(),
+            },
+            cx,
+        );
+        self.edit(Command::Focus { id: "notes".into() }, cx);
+        self.key("main", "alt-shift-l", cx);
+        let r = self.rect("notes.2", cx);
+        let outside = (self.metrics("main", cx).width + 90., 310.);
+        self.drag("main", (r.x + 42., r.y + 18.), outside, cx);
+        assert!(self.board.read(cx).busy());
+    }
+    fn copies_in_popout(&self, cx: &mut App) {
+        let b = self.board.read(cx);
+        let window = b.layout().owner("notes.2").unwrap().id.clone();
+        assert_ne!(window, "main");
+        assert_eq!(b.layout().owner("notes").unwrap().id, "main");
+        self.key(&window, "alt-shift-d", cx);
+        self.key(&window, "alt-shift-c", cx);
+        let b = self.board.read(cx);
+        assert_eq!(b.layout().owner("notes.4").unwrap().id, window);
+        assert_eq!(b.layout().source("notes.4"), "notes");
+        self.capture(&window, "Desktop detached copies", cx);
+        for _ in 0..3 {
+            self.key(&window, "alt-shift-x", cx);
+        }
+        let b = self.board.read(cx);
+        assert!(b.window(&window).is_none());
+        assert_eq!(b.layout().focus, "notes");
+        assert!(b.layout().copies.is_empty());
+        self.check_draft(cx);
+        eprintln!(
+            "Verified tear-off of a copy, split and clone in that window, and closing its last view."
+        );
     }
     fn recovered(&self, cx: &mut App) {
         let b = self.board.read(cx);
@@ -528,6 +621,10 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx|test.basic_input(cx));
         frame(cx).await;
+        cx.update(|cx|test.copies(cx));
+        frame(cx).await;
+        cx.update(|cx|test.close_copies(cx));
+        frame(cx).await;
         cx.update(|cx|test.menu_input(cx));
         cx.update(|cx|test.cycle_floats(cx));
         frame(cx).await;
@@ -548,8 +645,12 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
             test.floating_tear_off(cx);
         });
         frame(cx).await;
+        cx.update(|cx|test.undo_tear_off(cx));
+        frame(cx).await;
+        cx.update(|cx|test.tear_off_copy(cx));
+        frame(cx).await;
         cx.update(|cx| {
-            test.undo_tear_off(cx);
+            test.copies_in_popout(cx);
             std::fs::write(test.directory.join("passed.txt"), "All native interactions passed.\n")
                 .expect("record completed smoke run");
             eprintln!("Passed native tear-off, floating title, undo, cross-window drag, policy enforcement and draft recovery.");

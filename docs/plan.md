@@ -4,6 +4,7 @@
 
 ## 1. Freeze a portable contract
 
+- Register each source once. Give each new pane or tab a separate view ID, keep its source in the layout and check the source’s current split and clone permissions independently. Replay creation, removal, history and window transfers through both engines.
 - Put the versioned window tree and representative workspaces in fixtures. Use a single 5-panel signal editor across web, desktop, iPhone, iPad and Android so changes are easy to compare. Include an unrelated headless example with no sample IDs.
 - Build a pure Rust library for native platforms. Keep GPUI, SwiftUI, Android and product-specific types out. Use a small TypeScript equivalent for the web to avoid a WebAssembly loader and JSON calls during browser input. The cost is two implementations of the same rules. Gate changes on shared command traces and geometry checks.
 - Define deterministic commands for focus, relative placement, floating frame updates, split adjustment, extraction, gather, loss recovery and whole-layout replacement. Test invalid and stale destinations before wiring input.

@@ -10,6 +10,8 @@ struct Request {
     command: Option<Command>,
     viewport: Option<Viewport>,
     window: Option<String>,
+    #[serde(default)]
+    importing: bool,
 }
 
 #[derive(Serialize)]
@@ -29,11 +31,16 @@ fn evaluate(request: &[u8]) -> Result<Reply, Error> {
         command,
         viewport,
         window,
+        importing,
     } = serde_json::from_slice(request).map_err(|_| Error::Invalid)?;
     let layout = if let Some(cmd) = command {
         layout.apply(&cmd, &catalog)?
     } else {
-        layout.validate(&catalog)?;
+        if importing {
+            layout.validate_import(&catalog)?
+        } else {
+            layout.validate(&catalog)?
+        }
         layout
     };
     let projection = viewport

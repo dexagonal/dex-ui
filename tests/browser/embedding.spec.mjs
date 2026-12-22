@@ -521,3 +521,56 @@ test('changing only a material reuses controls and clears stale filters', async 
     '',
   )
 })
+
+test('each DOM copy mounts and releases exactly once per lifetime and inherits its source style', async ({
+  page,
+}) => {
+  const result = await page.evaluate(() => {
+    window.workspace.destroy()
+    const { PanelStore, stack, workspace, PanelWorkspace } = window.Dex
+    const store = new PanelStore(workspace(stack('editor')), { editor: { split: true, clone: true } })
+    const events = []
+    const host = new PanelWorkspace(document.querySelector('main'), store, {
+      panels: {
+        editor: {
+          title: 'Editor',
+          mount(body, id, from) {
+            events.push('mount ' + id + (from ? ' from ' + from : ''))
+            body.textContent = id
+            return () => events.push('release ' + id)
+          },
+        },
+      },
+      appearance: { panels: { editor: { header: { position: 'bottom' } } } },
+      allowTearOff: (id) => id !== 'editor',
+    })
+    const original = host.bodies.get('editor')
+    const copy = store.split('editor', 'x')
+    const group = host.main.projection.groups[1]
+    const header = host.main.skin.resolve(group).header.position
+    const tearOff = host.canTearOff(copy)
+    const tab = store.clone(copy)
+    store.closeCopy(tab)
+    host.history('undo')
+    host.history('redo')
+    store.closeCopy(copy)
+    const stable = original === host.bodies.get('editor')
+    host.destroy()
+    return { events, header, tearOff, stable }
+  })
+  expect(result).toEqual({
+    events: [
+      'mount editor',
+      'mount editor.2 from editor',
+      'mount editor.3 from editor.2',
+      'release editor.3',
+      'mount editor.3',
+      'release editor.3',
+      'release editor.2',
+      'release editor',
+    ],
+    header: 'bottom',
+    tearOff: false,
+    stable: true,
+  })
+})

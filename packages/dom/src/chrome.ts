@@ -45,7 +45,7 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
     next.click()
     doc.getElementById(next.id)?.focus()
   })
-  const policy = host.store.catalog[id]!
+  const policy = host.store.policy(id)!
   const g = group ?? s.projection.groups.find((g) => g.tabs.includes(id)) ?? s.projection.groups[0]!
   const style = s.skin.resolve(g, id)
   const source = style.dragHandle?.source ?? 'all'
@@ -59,7 +59,7 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
 export function addGroup(s: Surface, g: Group, index: number) {
   const { doc, host, labels } = s,
     id = g.active
-  const policy = host.store.catalog[id]!
+  const policy = host.store.policy(id)!
   const group = el(doc, 'div', 'dx-group')
   group.dataset.group = id
   group.dataset.floating = String(g.floating)

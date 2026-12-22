@@ -64,7 +64,7 @@ internal class PanelDrag(private val store: PanelStore) {
         }
         if (drag.original != null) return adjustFloat(drag, drag.original)
         val stack = dock.groups.firstOrNull { !it.floating && it.frame.rect().contains(point) } ?: return null
-        val style = appearance.resolve(PanelGroup(stack.tabs, stack.active))
+        val style = appearance.resolve(PanelGroup(stack.tabs, stack.active), store.source(stack.active))
         val r = stack.frame.rect()
         val localX = (point.x - r.left) / density
         val localY = (point.y - r.top) / density

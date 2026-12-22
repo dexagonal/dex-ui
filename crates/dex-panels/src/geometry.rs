@@ -161,7 +161,7 @@ impl Node {
         }
     }
 
-    fn minimum(&self, axis: Axis, c: &Catalog, gap: f64) -> f64 {
+    fn minimum(&self, axis: Axis, c: &Rules<'_>, gap: f64) -> f64 {
         match self {
             Self::Stack { tabs, .. } => tabs
                 .iter()
@@ -190,7 +190,7 @@ impl Node {
         }
     }
 
-    fn arrange(&self, out: &mut Projection, r: Rect, path: &str, gap: f64, c: &Catalog) {
+    fn arrange(&self, out: &mut Projection, r: Rect, path: &str, gap: f64, c: &Rules<'_>) {
         match self {
             Self::Stack { tabs, active } => out.groups.push(Group {
                 rect: r,
@@ -231,6 +231,10 @@ impl Node {
 impl Layout {
     pub fn project(&self, window: &str, v: Viewport, c: &Catalog) -> Result<Projection> {
         self.validate(c)?;
+        let c = &Rules {
+            layout: self,
+            base: c,
+        };
         if ![v.width, v.height, v.gap]
             .iter()
             .all(|n| n.is_finite() && *n >= 0. && *n <= 1e7)

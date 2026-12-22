@@ -5,7 +5,8 @@ import androidx.compose.ui.input.key.*
 import org.json.JSONObject
 
 enum class PanelAction {
-    Previous, Next, PreviousPane, NextPane, Undo, Redo, Earlier, Later, Settings;
+    Previous, Next, PreviousPane, NextPane, Undo, Redo, Earlier, Later, Settings,
+    SplitRight, SplitBelow, Clone, CloseCopy;
 
     internal fun label(text: PanelText) = when (this) {
         Previous -> text.previous
@@ -17,6 +18,10 @@ enum class PanelAction {
         Earlier -> text.earlier
         Later -> text.later
         Settings -> text.settings
+        SplitRight -> text.splitRight
+        SplitBelow -> text.splitBelow
+        Clone -> text.clone
+        CloseCopy -> text.closeCopy
     }
 }
 
@@ -53,7 +58,9 @@ data class PanelBindings(val values: Map<PanelAction, PanelChord> = mapOf(
     PanelAction.PreviousPane to PanelChord("↑"), PanelAction.NextPane to PanelChord("↓"),
     PanelAction.Undo to PanelChord("z"), PanelAction.Redo to PanelChord("y"),
     PanelAction.Earlier to PanelChord("b"), PanelAction.Later to PanelChord("a"),
-    PanelAction.Settings to PanelChord("k")
+    PanelAction.Settings to PanelChord("k"),
+    PanelAction.SplitRight to PanelChord("l"), PanelAction.SplitBelow to PanelChord("d"),
+    PanelAction.Clone to PanelChord("c"), PanelAction.CloseCopy to PanelChord("x")
 )) {
     val valid get() = values.values.all { it.key in PanelChord.keys } && values.values.distinct().size == values.size
 
@@ -90,6 +97,11 @@ internal fun Host.handleKey(event: KeyEvent, settings: (() -> Unit)?): Boolean {
         PanelAction.Earlier -> store.reorder(store.focus, index - 1)
         PanelAction.Later -> store.reorder(store.focus, index + 1)
         PanelAction.Settings -> settings?.invoke() ?: return false
+        PanelAction.SplitRight, PanelAction.SplitBelow, PanelAction.Clone, PanelAction.CloseCopy -> {
+            if (action !in store.viewActions(store.focus)) return false
+            if (event.nativeKeyEvent.repeatCount > 0) return true
+            if (editView(action, store.focus)) focusTab(store.focus)
+        }
     }
     return true
 }

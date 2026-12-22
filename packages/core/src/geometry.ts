@@ -13,6 +13,7 @@ import {
   type Zone,
 } from './model.js'
 import { validate } from './validate.js'
+import { viewPolicies } from './copies.js'
 
 export interface Viewport {
   width: number
@@ -129,6 +130,7 @@ function synchronize(dividers: Divider[]) {
 
 export function project(s: Layout, window: string, v: Viewport, c: Catalog): Projection {
   validate(s, c)
+  c = viewPolicies(s, c)
   const { width: w, height: h, gap } = v
   check([w, h, gap].every((n) => Number.isFinite(n) && n >= 0 && n <= 1e7))
   const scene = surface(s, window),

@@ -28,7 +28,7 @@ export class Skin {
     let style = this.styles.get(id)
     if (!style) {
       const host = this.s.host
-      style = resolveAppearance(host.appearance, g, id, host.view(id).appearance)
+      style = resolveAppearance(host.appearance, g, host.store.source(id), host.view(id).appearance)
       this.styles.set(id, style)
     }
     return style

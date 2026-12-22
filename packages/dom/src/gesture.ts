@@ -132,7 +132,7 @@ export function splitter(s: Surface, b: HTMLElement, d: Divider) {
 
 export function floatControl(s: Surface, b: HTMLElement, id: string, original: Rect, size: boolean) {
   const { width: w, height: h } = s.viewport
-  const policy = s.host.store.catalog[id]!
+  const policy = s.host.store.policy(id)!
   const frame = s.state.floats.find((f) => f.id === id)!.frame
   const snap = (n: number, extent: number) => {
     const choices = [0, extent / 2, extent]

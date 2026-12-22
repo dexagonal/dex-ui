@@ -178,7 +178,7 @@ export class Surface {
     return id && this.ordered().includes(id) ? id : this.active()
   }
   reorder(id: string, target: string, after = false) {
-    if (this.host.store.catalog[id]?.move === false || !this.ordered().includes(id)) return
+    if (this.host.store.policy(id)?.move === false || !this.ordered().includes(id)) return
     const list = this.ordered().filter((t) => t !== id)
     const i = list.indexOf(target)
     if (i < 0) return
@@ -303,8 +303,8 @@ export class Surface {
       this.companion && this.companion !== focused && first.tabs.includes(this.companion)
         ? this.companion
         : first.tabs.find((t) => t !== focused)
-    const min = (id: string) => this.host.store.catalog[id]?.minWidth ?? 168
-    const minH = (id: string) => this.host.store.catalog[id]?.minHeight ?? 120
+    const min = (id: string) => this.host.store.policy(id)?.minWidth ?? 168
+    const minH = (id: string) => this.host.store.policy(id)?.minHeight ?? 120
     if (
       this.mode === 'compare' &&
       other &&

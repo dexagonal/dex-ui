@@ -20,7 +20,13 @@ impl Layout {
     pub fn apply(&self, cmd: &Command, policies: &Catalog) -> Result<Self> {
         self.validate(policies)?;
         let mut next = self.clone();
-        next.execute(cmd, policies)?;
+        next.execute(
+            cmd,
+            &Rules {
+                layout: self,
+                base: policies,
+            },
+        )?;
         next.windows
             .retain(|w| w.id == MAIN || w.root.is_some() || !w.floats.is_empty());
         next.validate(policies)?;
@@ -34,7 +40,7 @@ impl Layout {
             .ok_or(Error::UnknownWindow)
     }
 
-    fn take(&mut self, id: &str, window: &str, drag: bool, c: &Catalog) -> Result<()> {
+    fn take(&mut self, id: &str, window: &str, drag: bool, c: &Rules<'_>) -> Result<()> {
         let w = self
             .windows
             .iter_mut()
@@ -46,7 +52,7 @@ impl Layout {
         Ok(())
     }
 
-    fn set_focus(&mut self, id: &str) -> Result<()> {
+    pub(crate) fn set_focus(&mut self, id: &str) -> Result<()> {
         let w = self
             .windows
             .iter_mut()
@@ -62,7 +68,7 @@ impl Layout {
         Ok(())
     }
 
-    fn set_frame(&mut self, id: &str, rect: Rect, drag: bool, c: &Catalog) -> Result<()> {
+    fn set_frame(&mut self, id: &str, rect: Rect, drag: bool, c: &Rules<'_>) -> Result<()> {
         let f = self
             .windows
             .iter_mut()
@@ -79,7 +85,7 @@ impl Layout {
         self.set_focus(id)
     }
 
-    fn gather(&mut self, c: &Catalog) -> Result<()> {
+    fn gather(&mut self, c: &Rules<'_>) -> Result<()> {
         while self.windows.len() > 1 {
             let other = self.windows.remove(1);
             for id in other.panels() {
@@ -92,8 +98,16 @@ impl Layout {
 
     fn restore(&mut self, layout: &Layout, c: &Catalog) -> Result<()> {
         layout.validate(c)?;
-        for (id, p) in c {
-            let old = self.owner(id)?;
+        layout.check_added_copies(c, Some(self))?;
+        for id in layout.windows.iter().flat_map(Surface::panels) {
+            let source = layout.source(id);
+            let p = &c[source];
+            let original = if layout.copies.contains_key(id) && !self.copies.contains_key(id) {
+                source
+            } else {
+                id
+            };
+            let old = self.owner(original)?;
             let new = layout.owner(id)?;
             if old.id != new.id {
                 p.check(false, true)?;
@@ -105,8 +119,8 @@ impl Layout {
                 return Err(Error::ResizeDisabled);
             }
             if !p.float
-                && new.floats.iter().any(|f| f.id == *id)
-                && !old.floats.iter().any(|f| f.id == *id)
+                && new.floats.iter().any(|f| f.id == id)
+                && !old.floats.iter().any(|f| f.id == id)
             {
                 return Err(Error::FloatDisabled);
             }
@@ -115,8 +129,11 @@ impl Layout {
         Ok(())
     }
 
-    fn execute(&mut self, cmd: &Command, c: &Catalog) -> Result<()> {
+    fn execute(&mut self, cmd: &Command, c: &Rules<'_>) -> Result<()> {
         match cmd {
+            Command::Clone { id } => self.add_copy(id, None, c)?,
+            Command::Split { id, axis } => self.add_copy(id, Some(*axis), c)?,
+            Command::CloseCopy { id } => self.close_copy(id)?,
             Command::Focus { id } => self.set_focus(id)?,
             Command::Place {
                 id,
@@ -184,7 +201,7 @@ impl Layout {
                 self.windows[0].absorb(other, &self.focus);
             }
             Command::Gather => self.gather(c)?,
-            Command::Restore { layout } => self.restore(layout, c)?,
+            Command::Restore { layout } => self.restore(layout, c.base)?,
         }
         Ok(())
     }

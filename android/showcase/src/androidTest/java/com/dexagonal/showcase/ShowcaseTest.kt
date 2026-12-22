@@ -56,6 +56,35 @@ class ShowcaseTest {
 
     private fun compact() = ui.onAllNodesWithTag("switch-library").fetchSemanticsNodes().isNotEmpty()
 
+    @Test fun repeatedCopiesAndShortcuts() {
+        fun menu(id: String) = ui.onNodeWithTag("actions-$id")
+        fun choose(id: String, label: String) {
+            menu(id).performClick()
+            ui.onNodeWithText(label).performClick()
+        }
+        choose("scope", "Split right")
+        choose("scope.2", "Split below")
+        choose("scope.3", "Clone as tab")
+        menu("scope.4").assertIsDisplayed()
+        activity.recreate()
+        ui.waitForIdle()
+        choose("scope.4", "Close copy")
+        menu("scope.3").assertIsDisplayed()
+        press(Key.C)
+        menu("scope.4").assertIsDisplayed()
+        press(Key.X)
+        menu("scope.3").assertIsDisplayed()
+        choose("scope.3", "Close copy")
+        ui.onNodeWithTag("settings").performClick()
+        ui.onNode(hasText("Split into a new pane") and isToggleable()).performClick().assertIsOff()
+        ui.onNodeWithText("Done").performClick()
+        menu("scope.2").performClick()
+        ui.onNodeWithText("Split right").assertDoesNotExist()
+        ui.onNodeWithText("Clone as tab").assertIsDisplayed()
+        ui.onNodeWithText("Close copy").performClick()
+        menu("scope").assertIsDisplayed()
+    }
+
     @Test fun materialStylesKeepControlsAndPolicyIntact() {
         val style = ui.onNodeWithTag("panel-style")
         val spectrum = ui.onAllNodesWithTag("actions-spectrum")

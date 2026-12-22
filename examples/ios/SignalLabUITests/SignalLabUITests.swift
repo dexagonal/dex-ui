@@ -22,6 +22,51 @@ final class SignalLabUITests: XCTestCase {
         add(attachment)
     }
 
+    func testRepeatedPanelCopies() {
+        let app = start()
+        func button(_ id: String) -> XCUIElement {
+            let menu = app.buttons["actions-" + id]
+            XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 8), id)
+            return menu
+        }
+        func choose(_ id: String, _ label: String) {
+            button(id).tap()
+            let action = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 4), label)
+            action.tap()
+        }
+        choose("scope", "Split right")
+        choose("scope.2", "Split below")
+        choose("scope.3", "Clone as tab")
+        _ = button("scope.4")
+        capture("Nested panel copies", in: app)
+        app.terminate()
+        app.launch()
+        choose("scope.4", "Close copy")
+        _ = button("scope.3")
+        connectKeyboard(app)
+        let modifiers: XCUIElement.KeyModifierFlags = [.alternate, .shift]
+        app.typeKey("c", modifierFlags: modifiers)
+        _ = button("scope.4")
+        app.typeKey("x", modifierFlags: modifiers)
+        _ = button("scope.3")
+        choose("scope.3", "Close copy")
+        _ = button("scope.2")
+        app.buttons["settings"].tap()
+        let split = app.switches["Split into a new pane"].firstMatch
+        XCTAssertTrue(split.waitForExistence(timeout: 5))
+        split.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(split.value as? String, "0")
+        app.buttons["Done"].firstMatch.tap()
+        button("scope.2").tap()
+        let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close copy'")).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Split right'")).firstMatch.exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clone as tab'")).firstMatch.exists)
+        close.tap()
+        _ = button("scope")
+    }
+
     func testPanelStylesAndActions() {
         let app = start()
         let button = app.buttons["panel-style"]

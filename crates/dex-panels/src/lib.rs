@@ -1,5 +1,7 @@
 //! Dex Panels layout document, commands and view projection.
 mod command;
+mod copies;
+use copies::Rules;
 mod edit;
 mod geometry;
 mod model;

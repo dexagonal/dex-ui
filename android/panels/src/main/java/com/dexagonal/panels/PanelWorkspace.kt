@@ -25,7 +25,10 @@ fun panelTheme(): PanelTheme {
         colors.onSurfaceVariant, colors.primary)
 }
 
-/** Host content is application-owned. Keep drafts and active resources keyed by ID. */
+/** The current panel instance. Use as the key for independent view state. */
+val LocalPanelViewId = staticCompositionLocalOf<String> { error("No active panel") }
+
+/** The content factory receives the registered source ID, including for copies. */
 @Composable
 fun PanelWorkspace(
     store: PanelStore,
@@ -41,7 +44,11 @@ fun PanelWorkspace(
     var pair by rememberSaveable { mutableStateOf<String?>(null) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var pairAnchor by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(store.focus, pair) { if (store.focus != pair) pairAnchor = store.focus }
+    LaunchedEffect(store.focus, store.order, pair) {
+        if (pair !in store.order) pair = null
+        if (sheet !in store.order) sheet = null
+        if (store.focus != pair) pairAnchor = store.focus
+    }
     val tabs = remember(store) { mutableMapOf<String, FocusRequester>() }
     var requestedTab by remember(store) { mutableStateOf<String?>(null) }
     val requester = remember { FocusRequester() }
@@ -71,7 +78,7 @@ fun PanelWorkspace(
         }
         val panes = dock?.paneOrder ?: if (second != null) listOf(first, second) else listOf(store.focus)
         val host = Host(store, theme, labels, design, backdrop, compare, wide, dock != null, drag, content, panes, tabs,
-            focusTab = { id -> store.select(id); requestedTab = id },
+            focusTab = { id -> if (store.focus != id) store.select(id); requestedTab = id },
             show = { single = it; pair = null },
             compare = { active, other -> store.select(active); pairAnchor = active; pair = other },
             inspect = { sheet = it })
@@ -102,7 +109,7 @@ fun PanelWorkspace(
                 }
             }
             DragLayer(host)
-            sheet?.let { id -> PanelSheet(host, id) { sheet = null } }
+            sheet?.takeIf { it in store.order }?.let { id -> PanelSheet(host, id) { sheet = null } }
         }
     }
 }
@@ -125,6 +132,13 @@ internal class Host(
     val compare: (String, String) -> Unit,
     val inspect: (String) -> Unit
 ) {
+    @Composable
+    fun Body(id: String) {
+        key(id) {
+            CompositionLocalProvider(LocalPanelViewId provides id) { content(store.source(id)) }
+        }
+    }
+
     fun focusPane(from: String, next: Boolean): Boolean {
         val index = panes.indexOf(from)
         if (panes.size < 2 || index < 0) return false

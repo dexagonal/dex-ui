@@ -5,6 +5,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PanelStoreTest {
+    @Test fun copiesShareSourceAndPermissionsAcrossHistoryAndReload() {
+        val rules = PanelPolicy(split = true, clone = true)
+        val panels = listOf(Panel("a", "A", rules), Panel("b", "B"))
+        val source = """{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a","b"]},"floats":[]}]}"""
+        val store = PanelStore(panels, source)
+        assertNull(store.clone("b"))
+        assertEquals("cloneDisabled", store.lastError)
+        assertEquals("a.2", store.split("a", PanelAxis.X))
+        assertEquals("a.3", store.split("a.2", PanelAxis.Y))
+        assertEquals("a.4", store.clone("a.3"))
+        assertEquals(listOf("a", "a.2", "a.3", "a.4", "b"), store.order)
+        assertEquals("A · 4", store.panel("a.4").title)
+        assertEquals("a", store.source("a.4"))
+        assertEquals(2, store.policies.size)
+        val snapshot = store.snapshot()
+        val loaded = PanelStore(panels, snapshot)
+        assertEquals(store.order, loaded.order)
+        assertEquals("a.4", loaded.focus)
+        assertTrue(loaded.closeCopy("a.4"))
+        assertEquals("a.3", loaded.focus)
+        loaded.undo()
+        assertEquals("a", loaded.source("a.4"))
+        loaded.redo()
+        assertEquals(listOf("a", "a.2", "a.3", "b"), loaded.order)
+        assertTrue(loaded.restore(source))
+        assertEquals(2, loaded.panels.size)
+        assertTrue(loaded.restore(snapshot))
+        assertEquals(store.order, loaded.order)
+        loaded.configure(mapOf("a" to rules.copy(clone = false)))
+        assertNull(loaded.clone("a.4"))
+        assertEquals("cloneDisabled", loaded.lastError)
+        assertEquals("a.5", loaded.split("a.4", PanelAxis.X))
+        loaded.configure(mapOf("a" to rules.copy(split = false)))
+        assertNull(loaded.split("a.5", PanelAxis.Y))
+        assertEquals("splitDisabled", loaded.lastError)
+        assertNotNull(loaded.clone("a.5"))
+        assertTrue(runCatching { PanelStore(loaded.registered, snapshot) }.isFailure)
+    }
+
     @Test fun nativeLayoutAndPolicy() {
         val panels = listOf(Panel("a","A",PanelPolicy(drag=false)), Panel("b","B"))
         val source = """{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a","b"]},"floats":[]}]}"""

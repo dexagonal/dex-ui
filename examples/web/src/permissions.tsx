@@ -53,8 +53,8 @@ export const Permissions = forwardRef<Configure, Props>(function Permissions(
           <input
             type="checkbox"
             role="switch"
-            checked={rules[key] !== false}
-            disabled={key !== 'move' && key !== 'resize' && rules.move === false}
+            checked={key === 'split' || key === 'clone' ? !!rules[key] : rules[key] !== false}
+            disabled={['drag', 'transfer', 'float'].includes(key) && rules.move === false}
             onChange={(e) =>
               store.configure({ ...store.catalog, [id]: { ...rules, [key]: e.target.checked } })
             }

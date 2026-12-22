@@ -7,15 +7,24 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Clone)]
 pub struct Lab {
     pub signal: Rc<Cell<Signal>>,
-    pub editor: Rc<RefCell<Option<Entity<TextareaState>>>>,
+    pub editors: Rc<RefCell<BTreeMap<String, Entity<TextareaState>>>>,
+    draft: Rc<RefCell<String>>,
     storage: Storage,
     plots: Plots,
-    drag: Rc<Cell<Option<usize>>>,
+    drag: Rc<Cell<Option<SliderDrag>>>,
+}
+
+#[derive(Clone, Copy)]
+struct SliderDrag {
+    index: usize,
+    x: f32,
+    width: f32,
 }
 
 impl Lab {
@@ -26,9 +35,10 @@ impl Lab {
             .unwrap_or_else(|| Signal::preset(0));
         Self {
             signal: Rc::new(Cell::new(signal)),
+            draft: Rc::new(RefCell::new(storage.read("notes.json").unwrap_or_default())),
             storage,
             plots: Plots::new(),
-            editor: Default::default(),
+            editors: Default::default(),
             drag: Default::default(),
         }
     }
@@ -39,7 +49,7 @@ impl Lab {
     }
     pub fn render(&self, frame: PanelFrame, window: &mut Window, cx: &mut App) -> AnyElement {
         let s = self.signal.get();
-        match frame.id.as_str() {
+        match frame.source.as_str() {
             "library" => self.library(s, &frame),
             "scope" => self.plots.scope(s, &frame),
             "spectrum" => spectrum(s, &frame),
@@ -214,7 +224,11 @@ impl Lab {
                     .cursor_pointer()
                     .focus_visible(move |style| style.bg(rgb(t.selection)))
                     .on_mouse_down(MouseButton::Left, move |e, _, cx| {
-                        model.drag.set(Some(i));
+                        model.drag.set(Some(SliderDrag {
+                            index: i,
+                            x,
+                            width: w,
+                        }));
                         model.set_param(i, (f32::from(e.position.x) - x) / w, cx);
                     })
                     .on_key_down(move |e, _, cx| {
@@ -271,10 +285,10 @@ impl Lab {
             .py(px(20.))
             .children(fields)
             .child(reset)
-            .child(self.track(x, w))
+            .child(self.track())
             .into_any_element()
     }
-    fn track(&self, x: f32, w: f32) -> AnyElement {
+    fn track(&self) -> AnyElement {
         let model = self.clone();
         canvas(
             |_, _, _| (),
@@ -282,7 +296,11 @@ impl Lab {
                 let source = model.clone();
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                     if phase.capture()
-                        && let Some(i) = source.drag.get()
+                        && let Some(SliderDrag {
+                            index: i,
+                            x,
+                            width: w,
+                        }) = source.drag.get()
                     {
                         if e.pressed_button == Some(MouseButton::Left) {
                             source.set_param(i, (f32::from(e.position.x) - x) / w, cx)
@@ -294,7 +312,11 @@ impl Lab {
                 window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
                     if phase.capture()
                         && e.button == MouseButton::Left
-                        && let Some(i) = model.drag.take()
+                        && let Some(SliderDrag {
+                            index: i,
+                            x,
+                            width: w,
+                        }) = model.drag.take()
                     {
                         model.set_param(i, (f32::from(e.position.x) - x) / w, cx);
                         model.storage.save("signal.json", &model.signal.get());
@@ -308,26 +330,36 @@ impl Lab {
     }
     fn notes(&self, s: Signal, f: &PanelFrame, window: &mut Window, cx: &mut App) -> AnyElement {
         let t = f.theme;
-        let mut editor = self.editor.borrow_mut();
-        let state = editor.get_or_insert_with(|| {
-            let draft = self
-                .storage
-                .read::<String>("notes.json")
-                .unwrap_or_default();
+        let mut editors = self.editors.borrow_mut();
+        let state = editors.entry(f.id.clone()).or_insert_with(|| {
+            let draft = self.draft.clone();
             let state = cx.new(|cx| {
                 TextareaState::new(window, cx)
                     .placeholder("Add a note about this signal.")
-                    .default_value(draft)
+                    .default_value(draft.borrow().clone())
             });
             let files = self.storage.clone();
             cx.subscribe(&state, move |input, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    files.save("notes.json", &input.read(cx).value().to_string())
+                    let text = input.read(cx).value().to_string();
+                    files.save("notes.json", &text);
+                    *draft.borrow_mut() = text;
+                    cx.refresh_windows();
                 }
             })
             .detach();
             state
         });
+        let draft = self.draft.borrow();
+        if state.read(cx).value().as_ref() != draft.as_str() {
+            state.update(cx, |input, cx| {
+                let selections = input.selections();
+                let scroll = input.scroll_offset();
+                input.set_value(draft.clone(), window, cx);
+                input.set_selections(selections, cx);
+                input.set_scroll_offset(scroll, cx);
+            });
+        }
         div()
             .size_full()
             .p_3()

@@ -7,8 +7,8 @@ export interface PanelView {
   title: string
   /** Return a fresh icon in the receiving document. */
   icon?: (document: Document) => Node
-  /** Runs once for this workspace. The same container follows the panel across windows. */
-  mount: (container: HTMLElement) => void | (() => void)
+  /** Runs once per view. Return a cleanup function for when this view closes. */
+  mount: (container: HTMLElement, viewId: string, copiedFrom?: string) => void | (() => void)
 }
 export type Theme = 'light' | 'dark' | 'auto'
 export type Mode = 'auto' | 'single' | 'compare' | 'focus'
@@ -28,6 +28,7 @@ export interface PanelOptions {
   onMode?: (mode: Mode, windowId: string) => void
   onOrder?: (order: string[], windowId: string) => void
   onVisibility?: (id: string, visible: boolean, windowId: string) => void
+  onViewsChange?: (views: ReadonlyMap<string, HTMLElement>) => void
   order?: string[]
   allowWindows?: boolean
   /** Allow dragging a panel outside all desktop windows to open a new one. Defaults to true. */
@@ -43,6 +44,10 @@ export const english = {
   nextPane: 'Next pane',
   move: 'Move panel',
   resize: 'Resize panels',
+  splitRight: 'Split right',
+  splitBelow: 'Split below',
+  clone: 'Clone as tab',
+  closeCopy: 'Close copy',
   floating: 'Float or dock',
   extract: 'Open in new window',
   tearOff: 'Release to open a new window',
@@ -104,6 +109,8 @@ export const english = {
   dragDisabled: 'Dragging is disabled for this panel.',
   transferDisabled: 'This panel stays in its current window.',
   floatDisabled: 'This panel cannot float.',
+  splitDisabled: 'Splitting is disabled for this panel.',
+  cloneDisabled: 'Cloning is disabled for this panel.',
   stale: 'The layout changed. Start the move again.',
   unavailable: 'This action is unavailable here.',
   conflict: 'Another action uses these keys.',

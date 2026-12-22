@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Mini, Scope, Spectrum, tint } from './graphs.js'
 import { Icon, type PanelID } from './icons.js'
 import { load, persistent, save } from './storage.js'
@@ -144,11 +144,15 @@ function Controls({ signal, set }: Instrument) {
   )
 }
 
+const savedNote = load('notes', '')
+let draft = typeof savedNote === 'string' ? savedNote : ''
+const readers = new Set<() => void>()
+function subscribeNote(read: () => void) {
+  readers.add(read)
+  return () => readers.delete(read)
+}
 function Notes({ title }: { title: string }) {
-  const [note, setNote] = useState(() => {
-    const v = load('notes', '')
-    return typeof v === 'string' ? v : ''
-  })
+  const note = useSyncExternalStore(subscribeNote, () => draft)
   return (
     <div className="lab-notes">
       <strong>{title}</strong>
@@ -157,8 +161,9 @@ function Notes({ title }: { title: string }) {
         placeholder={text.note}
         value={note}
         onChange={(e) => {
-          setNote(e.target.value)
-          save('notes', e.target.value)
+          draft = e.target.value
+          save('notes', draft)
+          for (const read of readers) read()
         }}
       />
       <small>

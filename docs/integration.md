@@ -39,7 +39,7 @@ For React, include `"$LIB/dexagonal-panels-react-0.1.0.tgz"` in the same install
 import { PanelStore, split, stack, workspace } from '@dexagonal/panels'
 
 const rules = {
-  plot: { minWidth: 240, minHeight: 160 },
+  plot: { minWidth: 240, minHeight: 160, split: true, clone: true },
   tools: { transfer: false, minWidth: 192 },
 }
 const initial = workspace(split('x', 0.65, stack('plot'), stack('tools')), 'plot')
@@ -122,7 +122,7 @@ use dex_panels::{Axis, Catalog, Command, Layout, Node, PanelStore, Policy};
 
 fn monitor() -> dex_panels::Result<PanelStore> {
     let rules = Catalog::from([
-        ("plot".into(), Policy { min_width: 240., min_height: 160., ..Policy::default() }),
+        ("plot".into(), Policy { min_width: 240., min_height: 160., split: true, clone_tab: true, ..Policy::default() }),
         ("tools".into(), Policy { transfer: false, min_width: 192., ..Policy::default() }),
     ]);
     let root = Node::split(Axis::X, 0.65, Node::stack("plot"), Node::stack("tools"));
@@ -169,10 +169,13 @@ import SwiftUI
 
 @MainActor
 func makeMonitor(layout: Data) throws -> PanelStore {
+    var plot = PanelPolicy()
+    plot.split = true
+    plot.clone = true
     var policy = PanelPolicy()
     policy.transfer = false
     return try PanelStore(panels: [
-        Panel("plot", title: "Plot", icon: "waveform"),
+        Panel("plot", title: "Plot", icon: "waveform", policy: plot),
         Panel("tools", title: "Tools", icon: "slider.horizontal.3", policy: policy)
     ], layout: layout)
 }
@@ -214,7 +217,10 @@ import androidx.compose.runtime.*
 import com.dexagonal.panels.*
 
 fun makeMonitor(layout: String, save: (String) -> Unit) = PanelStore(
-    listOf(Panel("plot", "Plot"), Panel("tools", "Tools", PanelPolicy(transfer = false))),
+    listOf(
+        Panel("plot", "Plot", PanelPolicy(split = true, clone = true)),
+        Panel("tools", "Tools", PanelPolicy(transfer = false))
+    ),
     layout, save
 )
 
@@ -230,6 +236,35 @@ fun Monitor(store: PanelStore) {
 
 Hold the store in a retained model or remember it and restore a saved snapshot after recreation. Provide `PanelTheme` and `PanelText` for brand and locale. Use `onPreferences` for keymap and policy changes. See the [Android showcase](../android/showcase).
 
+## Split and clone panels
+
+Register a panel once. Its policy controls which commands can create more views. Set `split` to offer **Split right** and **Split below**. Set `clone` to offer **Clone as tab**. Rust names this field `clone_tab` and serializes it as `clone`. Each permission works independently of the other and of dragging, moving and resizing. Dragging an existing view to a dock edge still uses the move rules.
+
+| Action | Web | Rust command | Swift | Kotlin |
+| --- | --- | --- | --- | --- |
+| Split right | `store.split(id, 'x')` | `Command::Split { id, axis: Axis::X }` | `store.split(id, axis: .x)` | `store.split(id, PanelAxis.X)` |
+| Split below | `store.split(id, 'y')` | `Command::Split { id, axis: Axis::Y }` | `store.split(id, axis: .y)` | `store.split(id, PanelAxis.Y)` |
+| Clone as tab | `store.clone(id)` | `Command::Clone { id }` | `store.clone(id)` | `store.clone(id)` |
+| Close copy | `store.closeCopy(id)` | `Command::CloseCopy { id }` | `store.closeCopy(id)` | `store.closeCopy(id)` |
+
+Hold **⌥⇧** on Apple platforms or **Alt + Shift** on Windows, Linux and Android. Press **L** to split right, **D** to split below, **C** to clone as a tab or **X** to close a copy. All four bindings can be changed. When an action is unavailable on the focused view, its key stays available to the host app.
+
+Split and clone return the new view ID on web and mobile. Mobile returns `nil` or `null` on failure and records `lastError`. Rust callers can read `store.layout().focus` after a successful dispatch. In a live GPUI workspace, send the command through `Panels::dispatch`. In the DOM or React host, use `host.invoke('splitRight', id)`, `'splitBelow'`, `'clone'` or `'closeCopy'` to also move keyboard focus.
+
+Use the registered ID to look up a shared resource and the view ID for local state such as scroll position. Treat both IDs as opaque. An ID can be reused after a view closes.
+
+| Renderer | How to render a copy |
+| --- | --- |
+| DOM | `mount(container, viewId, copiedFrom)` runs once per live view. Create fresh elements. Return a cleanup function to release listeners and subscriptions. `copiedFrom` identifies the immediate view when splitting or cloning and is absent on load or undo. |
+| React | The child function receives `(source, viewId)`. Each portal is keyed by view ID. Keep shared data in a common model. |
+| GPUI | Match `frame.source` to choose the content. Key editor entities by `frame.id` and release them when a view leaves the layout. |
+| SwiftUI | A single content argument remains the registered ID. Use `{ source, viewID in … }` for separate view state. |
+| Compose | The content argument is the registered ID. Read `LocalPanelViewId.current` in the composable to get the instance ID. |
+
+Copies can split or clone again. Every generation uses the original panel’s current permissions, minimum size and appearance. Dock a floating panel before creating another view. A split affects only the selected tab group. A narrow screen shows the focused copy in the switcher and keeps the full split tree for wider screens. Closing a copy selects a neighbouring tab or pane and removes an empty secondary window.
+
+Layout snapshots record the extra views under `copies`. Keep drafts and application data in your own model. Existing views remain usable after you disable creation. On import the store checks each copy against the host policy. When a user preference limits only future creation, load the saved layout with the host's allowed capabilities, then apply those preferences with `configure`.
+
 ## Layout, preferences and permissions
 
 | Setting | How to use it |
@@ -239,9 +274,11 @@ Hold the store in a retained model or remember it and restore a saved snapshot a
 | `transfer` | Keep a panel in its current logical window. It may still move within that window. |
 | `resize` | Lock manual sizing of a float or affected dividers, including when a protected tab is inactive. |
 | `float` | Disallow floating a docked panel. |
+| `split` | Allow another view in a new pane to the right or below. |
+| `clone` | Allow another view as a neighbouring tab. |
 | `minWidth`, `minHeight` | Set minimum sizes in logical units. Use CSS pixels, points or dp. |
 
-All five operations default to allowed. Dimensions default to 168 by 120. To keep Tools docked in the main window, include it there in the initial document and disable both transfer and floating. Disable movement and resizing too for a locked placement. A viewport change still triggers adaptive reflow. A locked panel is never stranded when its host closes.
+Split and clone default to off. Move, drag, transfer, resize and float default to on. Dimensions default to 168 by 120. To keep Tools docked in the main window, include it there in the initial document and disable both transfer and floating. Disable movement and resizing too for a locked placement. A viewport change still triggers adaptive reflow. A locked panel is never stranded when its host closes.
 
 The application owns the catalog. Compute the intersection of host rules and any user preferences before calling `configure`. Use a full replacement catalog on web and Rust. A policy change clears layout history. The samples opt into editing permissions to demonstrate the feature. Leave the editor off for mandatory rules. Validate imported documents against the desired starting placement before constructing the store. A policy describes future operations. It cannot infer where a panel was supposed to start.
 

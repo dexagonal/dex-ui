@@ -26,7 +26,7 @@ internal fun PanelSwitcher(host: Host) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 5.dp)) {
             for (id in store.order) key(id) {
                 val p = store.panel(id)
-                val h = host.appearance.resolve(group, id).header
+                val h = host.appearance.resolve(group, p.source).header
                 val color = if (id == store.focus) h.color ?: t.accent else h.inactive ?: t.muted
                 Surface(
                     onClick = { store.select(id) },

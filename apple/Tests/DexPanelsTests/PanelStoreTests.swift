@@ -6,6 +6,57 @@ final class PanelStoreTests: XCTestCase {
     let source = Data(
         #"{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a","b"]},"floats":[]}]}"#
             .utf8)
+    @MainActor func testCopiesSharePermissionsAndSurviveHistoryAndReload() throws {
+        var rules = PanelPolicy()
+        rules.split = true
+        rules.clone = true
+        let panels = [Panel("a", title: "A", icon: "star", policy: rules), Panel("b", title: "B", icon: "plus")]
+        let store = try PanelStore(panels: panels, layout: source)
+        XCTAssertFalse(store.allows(.closeCopy, for: "a"))
+        XCTAssertFalse(store.allows(.splitBelow, for: "b"))
+        XCTAssertNil(store.clone("b"))
+        XCTAssertEqual(store.lastError, .rejected("cloneDisabled"))
+        XCTAssertEqual(store.split("a", axis: .x), "a.2")
+        XCTAssertEqual(store.split("a.2", axis: .y), "a.3")
+        XCTAssertEqual(store.clone("a.3"), "a.4")
+        XCTAssertEqual(store.order, ["a", "a.2", "a.3", "a.4", "b"])
+        XCTAssertEqual(store.panel("a.4")?.title, "A · 4")
+        XCTAssertEqual(store.panel("a.4")?.icon, "star")
+        XCTAssertEqual(store.source("a.4"), "a")
+        XCTAssertEqual(store.policies.count, 2)
+        XCTAssertEqual(store.project(CGSize(width: 960, height: 700), gap: 12)?.groups.count, 3)
+        let saved = try store.snapshot()
+        let reloaded = try PanelStore(panels: panels, layout: saved)
+        XCTAssertEqual(reloaded.order, store.order)
+        XCTAssertEqual(reloaded.focus, "a.4")
+        reloaded.closeCopy("a.4")
+        XCTAssertNil(reloaded.panel("a.4"))
+        XCTAssertEqual(reloaded.focus, "a.3")
+        reloaded.undo()
+        XCTAssertEqual(reloaded.panel("a.4")?.source, "a")
+        reloaded.redo()
+        XCTAssertEqual(reloaded.order, ["a", "a.2", "a.3", "b"])
+        try reloaded.restore(source)
+        XCTAssertEqual(reloaded.panels.count, 2)
+        try reloaded.restore(saved)
+        XCTAssertEqual(reloaded.order, store.order)
+        rules.clone = false
+        try reloaded.configure(["a": rules])
+        XCTAssertFalse(reloaded.allows(.clone, for: "a.4"))
+        XCTAssertTrue(reloaded.allows(.closeCopy, for: "a.4"))
+        XCTAssertTrue(reloaded.allows(.splitRight, for: "a.4"))
+        XCTAssertNil(reloaded.clone("a.4"))
+        XCTAssertEqual(reloaded.lastError, .rejected("cloneDisabled"))
+        XCTAssertEqual(reloaded.split("a.4", axis: .x), "a.5")
+        rules.split = false
+        rules.clone = true
+        try reloaded.configure(["a": rules])
+        XCTAssertNil(reloaded.split("a.5", axis: .y))
+        XCTAssertEqual(reloaded.lastError, .rejected("splitDisabled"))
+        XCTAssertNotNil(reloaded.clone("a.5"))
+        XCTAssertThrowsError(try PanelStore(panels: reloaded.registered, layout: saved))
+    }
+
     @MainActor func testDockAndRestore() throws {
         let panels = [Panel("a", title: "A", icon: "star"), Panel("b", title: "B", icon: "plus")]
         let store = try PanelStore(panels: panels, layout: source)

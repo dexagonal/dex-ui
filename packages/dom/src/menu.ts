@@ -1,4 +1,4 @@
-import { owner, type Zone } from '@dexagonal/panels'
+import { owner, type PanelStore, type Zone } from '@dexagonal/panels'
 import { button, el, symbol } from './elements.js'
 import {
   actions,
@@ -60,10 +60,25 @@ export function refreshShortcuts(s: Surface, keys: Keymap) {
     b.textContent = display(keys[b.dataset.key as Action]) || s.labels.unbound
 }
 
+export function allowsViewAction(store: PanelStore, action: Action, id?: string) {
+  switch (action) {
+    case 'splitRight':
+    case 'splitBelow':
+    case 'clone': {
+      if (!id || !store.policy(id)?.[action === 'clone' ? 'clone' : 'split']) return false
+      return !owner(store.layout, id).floats.some((f) => f.id === id)
+    }
+    case 'closeCopy':
+      return !!id && store.source(id) !== id
+    default:
+      return true
+  }
+}
+
 export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = false) {
   s.refreshSize()
   const { doc, host, labels } = s
-  const p = host.store.catalog[id]!,
+  const p = host.store.policy(id)!,
     current = owner(host.store.layout, id)
   const menu = el(doc, 'div', 'dx-menu')
   menu.setAttribute('role', 'menu')
@@ -111,6 +126,8 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     }
   }
   if (host.windows.size > 1) row(labels.gather, () => host.invoke('gather', id), 'gather')
+  for (const key of ['splitRight', 'splitBelow', 'clone', 'closeCopy'] as const)
+    if (allowsViewAction(host.store, key, id)) row(labels[key], () => host.invoke(key, id), key)
   menu.append(el(doc, 'hr', ''))
   row(s.mode === 'focus' ? labels.restore : labels.maximize, () => s.toggleFocus(id))
   if (s.mode !== 'auto') row(labels.auto, () => s.setMode('auto'))
@@ -124,7 +141,8 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
   menu.append(el(doc, 'hr', ''))
   for (const action of ['previousPane', 'nextPane'] as const)
     row(labels[action], () => host.invoke(action, id), action)
-  if (host.options.onConfigure) row(labels.configure + '…', () => host.options.onConfigure?.(id))
+  if (host.options.onConfigure)
+    row(labels.configure + '…', () => host.options.onConfigure?.(host.store.source(id)))
   row(labels.keys, () => openKeys(s), 'keys')
   const tab = s.tab(id)
   const header = tab?.closest<HTMLElement>('.dx-header')
@@ -221,8 +239,8 @@ export function chooseCompanion(s: Surface, id: string, compare = false) {
     b.textContent = title
     if (compare)
       b.disabled =
-        (host.store.catalog[id]?.minWidth ?? 168) +
-          (host.store.catalog[other]?.minWidth ?? 168) +
+        (host.store.policy(id)?.minWidth ?? 168) +
+          (host.store.policy(other)?.minWidth ?? 168) +
           s.viewport.gap >
         s.viewport.width
     node.append(b)
@@ -269,7 +287,7 @@ export function openDestination(s: Surface, id: string) {
   if (list.length) node.append(el(doc, 'span', 'dx-hint', labels.targetLabel), select, choices)
   else node.append(el(doc, 'span', 'dx-hint', labels.unavailable))
   redraw()
-  if (host.supportsWindows && host.store.catalog[id]?.transfer !== false) {
+  if (host.supportsWindows && host.store.policy(id)?.transfer !== false) {
     const b = button(doc, labels.extract, 'dx-row dx-highlight', () => {
       node.close()
       host.invoke('extract', id)

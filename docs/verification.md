@@ -4,6 +4,17 @@
 
 The checks below ran against the standalone libraries and examples. Signal Lab uses a shared signal model, a notes editor and five panels. Scratchpad uses three plain DOM views. Neither requires accounts, services or product data. The [specification](panels.md) describes the intended contract. This report separates the checks run so far from the remaining release work.
 
+## Split and clone checks on 22 December 2026
+
+The [copy trace](../crates/dex-panels/tests/fixtures/copies.json) runs the same 25 operations in Rust and TypeScript. Both engines check the resulting layouts, projections, focus and rejected commands against the same snapshots. Additional tests cover ID collisions, depth limits, policy changes, saved layouts and closing a copy in its own window.
+
+| Target | Result |
+| --- | --- |
+| DOM and React | 25 unit tests and 195 browser tests passed. Nine browser-specific cases were skipped. All [copy tests](../tests/browser/copies.spec.mjs) passed in Chromium, Firefox and WebKit. A separate React app compiled using the three local packages. React, DOM, core and CSS together measured 27,893 bytes gzip. |
+| GPUI | macOS and Linux on ARM64 passed the native interaction suite. It tears off a Notes copy, splits and clones it in the new window, closes every copy and checks the original draft and focus. Windows x64 release and test executables cross-compiled. Windows execution remains a CI check. |
+| SwiftUI | 11 package tests passed. All seven UI tests passed on both iPhone and iPad simulators. A separate showcase built for an ARM64 device and simulator with the packaged Swift library. |
+| Compose | All 11 instrumented tests passed on Android phone and tablet emulator layouts. A separate build using the release AAR passed the same 11 tests on the phone emulator. |
+
 ## Review and performance checks on 22 December 2026
 
 The web renderer writes panel bounds together, measures the affected headers and then places the bodies. Selecting an already visible docked panel can reuse its controls. A material-only change also reuses controls when the layout has single tabs and uses the built-in controls. Changes to geometry, grouped tabs and custom parts still take the full rendering path.

@@ -87,7 +87,7 @@ impl Node {
         Ok(())
     }
 
-    pub(crate) fn resizable(&self, policies: &Catalog) -> bool {
+    pub(crate) fn resizable(&self, policies: &Rules<'_>) -> bool {
         match self {
             Self::Stack { tabs, .. } => tabs.iter().all(|t| policies[t].resize),
             Self::Split { first, second, .. } => {
@@ -101,7 +101,7 @@ impl Node {
         path: Option<&str>,
         group: Option<&str>,
         value: f64,
-        policies: &Catalog,
+        policies: &Rules<'_>,
     ) -> Result<()> {
         let Self::Split { link, .. } = self else {
             return Ok(());

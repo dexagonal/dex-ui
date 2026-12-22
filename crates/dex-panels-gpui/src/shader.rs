@@ -1,5 +1,7 @@
 //! Optional WGSL renderer. One bounded worker per visible window. The UI never waits for GPU readback.
-use crate::{Appearance, Shape};
+#[cfg(test)]
+use crate::Appearance;
+use crate::{PanelStyle, Shape};
 use dex_panels::{Projection, Rect};
 use gpui::{AnyElement, ObjectFit, RenderImage, img, prelude::*};
 use image::{Frame, RgbaImage};
@@ -76,7 +78,7 @@ impl Worker {
         &mut self,
         scene: &Projection,
         bounds: Rect,
-        a: &Appearance,
+        resolve: impl Fn(&dex_panels::Group) -> PanelStyle,
         time: f32,
         fps: u8,
     ) -> Option<AnyElement> {
@@ -100,7 +102,10 @@ impl Worker {
         if time + 0.0005 >= due
             && !self.pending
             && !self.failed
-            && self.input.try_send(params(scene, bounds, a, time)).is_ok()
+            && self
+                .input
+                .try_send(params(scene, bounds, resolve, time))
+                .is_ok()
         {
             self.pending = true;
             self.next_request = Some((
@@ -120,10 +125,15 @@ impl Worker {
         })
     }
 }
-fn params(scene: &Projection, bounds: Rect, a: &Appearance, time: f32) -> Vec<u8> {
+fn params(
+    scene: &Projection,
+    bounds: Rect,
+    resolve: impl Fn(&dex_panels::Group) -> PanelStyle,
+    time: f32,
+) -> Vec<u8> {
     let mut vectors = vec![[time, bounds.w as f32, bounds.h as f32, 0.]];
     for g in scene.groups.iter().rev() {
-        let s = a.resolve(g, &g.active);
+        let s = resolve(g);
         let m = s.material;
         if !m.frosted() {
             continue;
@@ -274,7 +284,15 @@ mod tests {
             dividers: vec![],
         };
         let a = Appearance::default();
-        let mut frame = |time| worker.frame(&scene, Rect::default(), &a, time, 20);
+        let mut frame = |time| {
+            worker.frame(
+                &scene,
+                Rect::default(),
+                |g| a.resolve(g, &g.active),
+                time,
+                20,
+            )
+        };
         assert!(frame(0.).is_none());
         assert!(requests.try_recv().is_ok());
         let reply = || {
