@@ -54,6 +54,27 @@ async function cross(a, id, b, to, x, y, fromTitle = false) {
   if (!a.isClosed()) await session.detach()
   if (!b.isClosed()) await remote.detach()
 }
+test('a detached panel tracks its own window through successive resizes', async ({ lab: p }) => {
+  const win = await child(p, 'scope')
+  for (const [width, height] of [
+    [810, 720],
+    [980, 854],
+    [825, 625],
+  ]) {
+    await win.setViewportSize({ width, height })
+    await expect
+      .poll(() =>
+        win.evaluate(() => {
+          const root = document.querySelector('.dx-satellite')
+          const frame = root.querySelector('.dx-group')
+          return [root.clientWidth, root.clientHeight, frame.offsetWidth, frame.offsetHeight]
+        }),
+      )
+      .toEqual([width - 20, height - 20, width - 20, height - 20])
+  }
+  await win.close()
+})
+
 test('real pop-outs share state, combine, move by menu and recover a draft when closed', async ({
   lab: p,
 }) => {

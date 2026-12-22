@@ -83,7 +83,9 @@ export class Surface {
       resizeFrame = 0
       this.refreshSize()
     }
-    const observer = new ResizeObserver(() => {
+    // Firefox delivers observations on the owning document's refresh cycle.
+    // The opener can be throttled while its detached window is in use.
+    const observer = new this.doc.defaultView!.ResizeObserver(() => {
       if (!resizeFrame) resizeFrame = this.win.requestAnimationFrame(resize)
     })
     observer.observe(root)
