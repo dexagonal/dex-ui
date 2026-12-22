@@ -1,8 +1,10 @@
-# Dex UI
+# <img src="docs/images/dex-ui.svg" width="34" height="34" alt="Dex UI logo" align="absmiddle"> Dex UI
 
-[Playground](https://ui.dexagonal.com/playground/) · [Documentation](https://ui.dexagonal.com/docs/) · [MIT license](LICENSE)
+[Website](https://ui.dexagonal.com/) · [Playground](https://ui.dexagonal.com/playground/) · [Documentation](https://ui.dexagonal.com/docs/) · [MIT license](LICENSE)
 
 **Dex Panels** lets people arrange live views in tabs, split panes, floating panels and separate windows. Apps supply the content and decide which actions each panel allows. Phones show a switcher without overwriting the desktop layout.
+
+[Amaretto Software Labs](https://amarettosoftware.com/) builds Dex UI and [Cobalt Code](https://cobaltcode.ai/).
 
 [Specification](docs/panels.md) · [Implementation plan](docs/plan.md) · [Integration guide](docs/integration.md) · [Test results and limits](docs/verification.md)
 

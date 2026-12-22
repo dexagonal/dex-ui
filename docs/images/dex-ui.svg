@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <title>Dex UI</title>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      /* Make room for the lower panel before docking it across both columns. */
+      path, rect {
+        transform-box: fill-box;
+        animation: dex-column 1.65s cubic-bezier(0.45, 0, 0.18, 1) both;
+      }
+      rect:first-of-type {
+        transform-origin: right bottom;
+        animation-name: dex-row;
+      }
+      rect:last-of-type {
+        transform-origin: center;
+        animation-name: dex-tile;
+      }
+    }
+    @keyframes dex-column {
+      0%,
+      100% {
+        transform: none;
+      }
+      21%,
+      79% {
+        transform: scaleY(0.44);
+      }
+    }
+    @keyframes dex-row {
+      0%,
+      19%,
+      81%,
+      100% {
+        transform: none;
+      }
+      41%,
+      59% {
+        transform: scaleX(2.06);
+      }
+    }
+    @keyframes dex-tile {
+      0%,
+      100% {
+        transform: none;
+      }
+      16% {
+        transform: translate(2px, -2px) scale(0.82);
+      }
+      39%,
+      61% {
+        transform: translate(-1.5px, 0.5px) scale(1.06, 0.94);
+      }
+      84% {
+        transform: translate(2px, -2px) scale(0.82);
+      }
+    }
+  </style>
+  <path fill="#6045f5" d="M2 7a4 4 0 0 1 4-4h9a2 2 0 0 1 2 2v30a2 2 0 0 1-2 2H6a4 4 0 0 1-4-4Z"/>
+  <rect x="20" y="21" width="17" height="16" rx="3.5" fill="#6045f5"/>
+  <rect x="22" y="2" width="16" height="16" rx="3.5" fill="#977dff"/>
+</svg>
