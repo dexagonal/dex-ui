@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
     private fun SignalLab(store: PanelStore, initial: String) {
         var settings by remember { mutableStateOf(false) }
         val labels = remember { PanelText() }
+        var style by remember { mutableStateOf(LabStyle.Standard) }
+        val appearance = remember(style) { style.appearance() }
         var dark by remember { mutableStateOf(prefs.getBoolean("dark",false)) }
         var signal by remember { mutableStateOf(loadSignal()) }
         var notes by remember { mutableStateOf(prefs.getString("notes","") ?: "") }
@@ -69,6 +71,10 @@ class MainActivity : ComponentActivity() {
                         Text(Copy.brand,fontWeight=FontWeight.Bold,fontSize=18.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(Copy.lab,modifier=Modifier.weight(1f),fontSize=14.sp,color=colors.onSurfaceVariant)
+                        IconButton({ style = style.next }, Modifier.testTag("panel-style")
+                            .semantics { contentDescription = style.next.label }) {
+                            Text("◈",color = colors.primary,fontSize = 23.sp)
+                        }
                         IconButton({ dark = !dark; prefs.edit { putBoolean("dark", dark) } },
                             Modifier.semantics { contentDescription = Copy.theme }) {
                             Text(if (dark) "☀" else "◐",color=colors.primary,fontSize=21.sp)
@@ -79,7 +85,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (settings) PanelSettings(store, labels, editPolicies = true, initial = initial) { settings = false }
-                    PanelWorkspace(store, Modifier.fillMaxSize(), labels = labels, settings = { settings = true }) { id ->
+                    PanelWorkspace(store, Modifier.fillMaxSize(), labels = labels, settings = { settings = true }, appearance = appearance) { id ->
                         when(id) {
                             "library" -> Library(signal) { signal=it; saveSignal(it) }
                             "scope" -> Scope(signal)

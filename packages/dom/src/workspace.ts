@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance.js'
 import { PanelError, PanelStore, owner, tabs, type Command, type Layout } from '@dexagonal/panels'
 import { cleanup, el, uuid } from './elements.js'
 import { english, type Issue, type Labels, type Mode, type PanelOptions, type Theme } from './options.js'
@@ -17,6 +18,7 @@ export class PanelWorkspace {
   private cleanups: (() => void)[] = []
   private shortcuts: Keymap
   private theme: Theme
+  private design?: Appearance
   private closing = false
   private serial = 0
   private interval?: number
@@ -26,6 +28,7 @@ export class PanelWorkspace {
     readonly store: PanelStore,
     readonly options: PanelOptions,
   ) {
+    this.design = options.appearance
     this.labels = { ...english, ...options.labels }
     this.shortcuts = keymap(options.keymap)
     this.theme = options.theme ?? 'auto'
@@ -107,6 +110,19 @@ export class PanelWorkspace {
   }
   getSurface(id: string) {
     return this.windows.get(owner(this.store.layout, id).id)!
+  }
+  get appearance() {
+    return this.design
+  }
+  /** Repaint every open window without remounting panel content or editing the layout. */
+  setAppearance(next?: Appearance) {
+    this.moves.cancel()
+    this.design = next
+    for (const surface of this.windows.values()) {
+      surface.abortGesture?.()
+      surface.skin.configure(next)
+      surface.render()
+    }
   }
   setTheme(next: Theme) {
     this.theme = next
@@ -299,6 +315,13 @@ export class PanelWorkspace {
       if (k.startsWith('--dx-')) root.style.setProperty(k, v)
     const s = new Surface(this, root, id, name)
     this.windows.set(id, s)
+    try {
+      s.skin.configure(this.design)
+    } catch (error) {
+      s.destroy()
+      this.windows.delete(id)
+      throw error
+    }
     return s
   }
   private popup(id: string, placement?: Placement) {

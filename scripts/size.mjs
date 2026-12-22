@@ -6,6 +6,7 @@ for (const [name, entry] of Object.entries({
   dom: '@dexagonal/panels-dom',
   react: '@dexagonal/panels-react',
   styles: '@dexagonal/panels-dom/style.css',
+  optionalBackgrounds: '@dexagonal/panels-dom/materials',
 })) {
   const output = await build({
     entryPoints: [entry],

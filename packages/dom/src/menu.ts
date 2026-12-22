@@ -126,9 +126,13 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     row(labels[action], () => host.invoke(action, id), action)
   if (host.options.onConfigure) row(labels.configure + '…', () => host.options.onConfigure?.(id))
   row(labels.keys, () => openKeys(s), 'keys')
-  const anchor =
-    s.tab(id)?.closest('.dx-header')?.querySelector<HTMLElement>('[data-action=menu]') ?? s.tab(id)
+  const tab = s.tab(id)
+  const header = tab?.closest<HTMLElement>('.dx-header')
+  const anchor = header?.offsetHeight
+    ? (header.querySelector<HTMLElement>('[data-action=menu]') ?? tab)
+    : host.bodies.get(id)
   s.popup(menu, id, trigger && !trigger.isConnected ? (anchor ?? undefined) : trigger)
+  s.skin.part('menu', menu, id, true, title)
   const r = anchor?.getBoundingClientRect() ?? s.root.getBoundingClientRect()
   const bounds = s.root.getBoundingClientRect()
   menu.style.left =
@@ -136,13 +140,17 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
       2,
       Math.min(bounds.width - menu.offsetWidth - 2, r.right - bounds.left - menu.offsetWidth),
     ) + 'px'
-  menu.style.top =
-    Math.max(2, Math.min(bounds.height - menu.offsetHeight - 2, r.bottom - bounds.top + 4)) + 'px'
+  // A bottom bar opens upward. With no visible bar, align to the panel itself.
+  const below = (header?.offsetHeight ? r.bottom : r.top) + 4
+  const above = r.top - menu.offsetHeight - 4
+  const top = below + menu.offsetHeight > bounds.bottom && above >= bounds.top ? above : below
+  menu.style.top = Math.max(2, Math.min(bounds.height - menu.offsetHeight - 2, top - bounds.top)) + 'px'
   menuNavigation(s, menu, last)
 }
 
 function menuNavigation(s: Surface, menu: HTMLElement, last: boolean) {
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
+  const buttons = () => [...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
+  const items = buttons()
   const focus = (index: number) => {
     const item = items[(index + items.length) % items.length]
     if (!item) return
@@ -153,6 +161,7 @@ function menuNavigation(s: Surface, menu: HTMLElement, last: boolean) {
   focus(last ? -1 : 0)
   menu.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+    items.splice(0, items.length, ...buttons())
     const index = items.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement)
     let next: number
     switch (e.key) {

@@ -121,6 +121,17 @@ impl Probe {
         self.board
             .update(cx, |b, cx| b.dispatch(command, cx).unwrap());
     }
+    fn styled_tabs(&self, cx: &mut App) {
+        let group = self.rect("spectrum", cx);
+        let bottom = group.y + group.h - 24.;
+        for (x, id) in [(180., "notes"), (55., "spectrum")] {
+            let at = (group.x + x, bottom);
+            self.mouse("main", at, Mouse::Down, cx);
+            self.mouse("main", at, Mouse::Up, cx);
+            assert_eq!(self.board.read(cx).layout().focus, id);
+        }
+        self.edit(Command::Focus { id: "scope".into() }, cx);
+    }
     fn basic_input(&self, cx: &mut App) {
         self.capture("main", "Desktop", cx);
         let p = (125., 334.);
@@ -474,6 +485,23 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         directory,
     };
     cx.spawn(async move|cx|{
+        frame(cx).await;
+        let original=cx.update(|cx|test.board.read(cx).layout().clone());
+        cx.update(|cx|test.board.update(cx,|b,cx|b.set_appearance(appearance::aurora(),cx)));
+        for _ in 0..4 { frame(cx).await; }
+        cx.update(|cx|test.capture("main","Desktop Aurora",cx));
+        frame(cx).await;
+        cx.update(|cx|{
+            test.capture("main","Desktop Aurora later",cx);
+            test.styled_tabs(cx);
+            test.board.update(cx,|b,cx|b.set_appearance(appearance::paper(),cx));
+        });
+        frame(cx).await;
+        cx.update(|cx|{
+            test.capture("main","Desktop Paper",cx);
+            test.board.update(cx,|b,cx|b.set_appearance(Default::default(),cx));
+            assert_eq!(test.board.read(cx).layout(),&original);
+        });
         frame(cx).await;
         cx.update(|cx|test.basic_input(cx));
         frame(cx).await;

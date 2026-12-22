@@ -3,7 +3,7 @@ use gpui::{App, Pixels, Point, Window};
 
 pub const TOP: f64 = 60.;
 pub const PAD: f64 = 12.;
-pub const HEADER: f64 = 40.;
+use crate::{HeaderPosition, PanelStyle};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Position {
@@ -114,12 +114,35 @@ pub(super) fn display_offset(_: gpui::DisplayId) -> Position {
     Position::default()
 }
 
-pub fn body(r: Rect) -> Rect {
+pub fn body(r: Rect, s: &PanelStyle) -> Rect {
+    let edge = f64::from(s.border.width);
+    let height = s.header_height().min((r.h - 2. * edge).max(0.));
     Rect {
-        x: r.x + PAD + 1.,
-        y: r.y + TOP + HEADER,
-        w: (r.w - 2.).max(0.),
-        h: (r.h - HEADER - 1.).max(0.),
+        x: r.x + PAD + edge,
+        y: r.y
+            + TOP
+            + edge
+            + if s.header.position == HeaderPosition::Top {
+                height
+            } else {
+                0.
+            },
+        w: (r.w - 2. * edge).max(0.),
+        h: (r.h - height - 2. * edge).max(0.),
+    }
+}
+pub fn strip(g: &Group, s: &PanelStyle) -> Rect {
+    let edge = f64::from(s.border.width);
+    let h = s.header_height().min((g.rect.h - 2. * edge).max(0.));
+    Rect {
+        x: g.rect.x + edge,
+        y: if s.header.position == HeaderPosition::Bottom {
+            g.rect.y + g.rect.h - h - edge
+        } else {
+            g.rect.y + edge
+        },
+        w: (g.rect.w - 2. * edge).max(0.),
+        h,
     }
 }
 pub fn screen_rect(mut r: Rect) -> Rect {
@@ -129,17 +152,25 @@ pub fn screen_rect(mut r: Rect) -> Rect {
 }
 
 /// Keep the active tab in the available strip. The panel picker also lists any overflow.
-pub fn tab_slots(g: &Group) -> Vec<(String, Rect)> {
-    let reserve = if g.rect.w < 255. { 48. } else { 79. };
-    let width = (g.rect.w - reserve).max(1.);
-    let count = ((width / 87.).floor() as usize).max(1).min(g.tabs.len());
+pub fn tab_slots(g: &Group, s: &PanelStyle) -> Vec<(String, Rect)> {
+    let strip = strip(g, s);
+    if strip.h <= 0. {
+        return Vec::new();
+    }
+    let pad = s.header.padding as f64;
+    let gap = s.header.tab_gap as f64;
+    let reserve = if g.rect.w < 255. { 36. } else { 70. };
+    let width = (strip.w - reserve - pad * 2.).max(1.);
+    let count = ((width / (87. + gap)).floor() as usize)
+        .max(1)
+        .min(g.tabs.len());
     let active = g
         .tabs
         .iter()
         .position(|id| id == &g.active)
         .unwrap_or_default();
     let start = (active + 1).saturating_sub(count);
-    let extent = (width / count as f64).min(135.);
+    let extent = ((width - gap * (count - 1) as f64) / count as f64).clamp(1., 135.);
     g.tabs
         .iter()
         .skip(start)
@@ -149,10 +180,10 @@ pub fn tab_slots(g: &Group) -> Vec<(String, Rect)> {
             (
                 id.clone(),
                 Rect {
-                    x: g.rect.x + 6. + extent * i as f64,
-                    y: g.rect.y + 1.,
+                    x: strip.x + pad + (extent + gap) * i as f64,
+                    y: strip.y,
                     w: extent,
-                    h: HEADER - 2.,
+                    h: strip.h,
                 },
             )
         })

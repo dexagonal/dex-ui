@@ -56,6 +56,24 @@ class ShowcaseTest {
 
     private fun compact() = ui.onAllNodesWithTag("switch-library").fetchSemanticsNodes().isNotEmpty()
 
+    @Test fun materialStylesKeepControlsAndPolicyIntact() {
+        val style = ui.onNodeWithTag("panel-style")
+        val spectrum = ui.onAllNodesWithTag("actions-spectrum")
+        val original = spectrum.fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.center?.y
+        style.performClick()
+        ui.onNodeWithTag("grip-scope").assertIsDisplayed()
+        if (original != null) {
+            assertTrue(spectrum.fetchSemanticsNodes().first().boundsInRoot.center.y > original + 48f)
+        }
+        ui.onNodeWithTag("actions-scope").performClick()
+        ui.onNodeWithText("Open in sheet").assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        style.performClick()
+        ui.onNodeWithTag("grip-scope").assertDoesNotExist()
+        ui.onNodeWithTag("tab-scope").assertIsDisplayed()
+        style.performClick().assertContentDescriptionEquals("Use Aurora panels")
+    }
+
     @Test fun blankTitleAndHeldTabDrag() {
         for (handle in listOf("title-scope", "tab-scope")) {
             if (compact()) {

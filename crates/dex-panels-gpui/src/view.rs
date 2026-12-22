@@ -13,6 +13,7 @@ use std::rc::Rc;
 /// A native view for one host. The registered application root may wrap this entity.
 pub struct PanelWindow {
     pub(super) id: String,
+    pub(super) backdrop: background::Backdrop,
     pub(super) panels: Entity<Panels>,
     pub(super) focus: FocusHandle,
     pub(super) menu_focus: Vec<FocusHandle>,
@@ -71,6 +72,8 @@ impl PanelWindow {
                 cx.notify();
             })
             .detach();
+            cx.observe_window_visibility(w, |_, _, _, cx| cx.notify())
+                .detach();
             cx.observe_window_activation(w, |this, window, cx| {
                 if window.is_window_active() {
                     this.panels.update(cx, |b, _| b.mark_active(&this.id))
@@ -78,6 +81,7 @@ impl PanelWindow {
             })
             .detach();
             Self {
+                backdrop: Default::default(),
                 panels: board,
                 id,
                 focus,
@@ -198,13 +202,21 @@ impl PanelWindow {
             })
     }
 
-    fn content(&self, id: String, r: Rect, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn content(
+        &self,
+        id: String,
+        r: Rect,
+        style: PanelStyle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let state = self.panels.read(cx);
         let factory = state.options.content.clone();
         let info = PanelFrame {
             id: id.clone(),
             window: self.id.clone(),
             body: r,
+            style,
             theme: state.theme(),
             dark: state.dark(),
         };
@@ -238,6 +250,8 @@ impl Render for PanelWindow {
         let Ok(scene) = board.projection(&self.id) else {
             return root;
         };
+        root = root.children(self.background(&scene, window, cx));
+        let board = self.panels.read(cx);
         root = root.child(self.toolbar(board));
         if scene.groups.is_empty() {
             root = root.child(self.empty(board))
@@ -246,9 +260,11 @@ impl Render for PanelWindow {
             root = root.child(self.separator(d, board))
         }
         for group in scene.groups {
-            let frame = body(group.rect);
-            root = root.child(self.group(&group, self.panels.read(cx), scene.compact));
-            root = root.child(self.content(group.active.clone(), frame, window, cx));
+            let board = self.panels.read(cx);
+            let style = board.appearance().resolve(&group, &group.active);
+            let frame = body(group.rect, &style);
+            root = root.child(self.group(&group, board, scene.compact, &style));
+            root = root.child(self.content(group.active.clone(), frame, style, window, cx));
             if group.floating && self.panels.read(cx).catalog()[&group.active].resize {
                 root = root.child(self.corner(&group, self.panels.read(cx)));
             }

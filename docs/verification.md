@@ -1,10 +1,37 @@
 # Dex Panels verification
 
-**Version 0.1.0 · 20 December 2026**
+**Version 0.1.0**
 
 The checks below ran against the standalone libraries and examples. Signal Lab uses a shared signal model, a notes editor and five panels. Scratchpad uses three plain DOM views. Neither requires accounts, services or product data. The [specification](panels.md) describes the intended contract. This report separates the checks run so far from the remaining release work.
 
-## Results
+## Appearance checks on 22 December 2026
+
+The [appearance guide](appearance.md) uses the APIs exercised here. Signal Lab switches between Standard, Aurora and Paper. The web editor applies one panel’s settings to the whole workspace or updates a single panel in place.
+
+| Surface | Local checks |
+| --- | --- |
+| TypeScript and React | 19 unit tests passed. A separate consumer installed all three tarballs and imported the optional materials entry point. The offline editor changed and reset a material. The editor fit eight viewport sizes from 320 × 568 to 1320 × 720, including landscape and portrait. |
+| Browsers | Chromium and Firefox on macOS and WebKit on Linux passed 147 Playwright checks. Nine cases were skipped for browser-specific automation limitations. The suite covers custom React controls and context across windows, keyboard focus with replaced and hidden title bars, gesture permissions, clipped outlines, drag previews, reduced motion and resource cleanup. The custom fragment check compares rendered pixels when WebGL is available. It also checks the CSS fallback with invalid shader source. |
+| Rust | 21 workspace tests passed with all features. The additional GPU test compared two frames and a blurred frame on Metal and Mesa. A separate test checks frame throttling during frequent repaints. Clippy passed with warnings denied, including the GPUI build without shaders. |
+| GPUI | macOS exercised preset changes and tab selection on a bottom bar, then drag, tear-off, cross-window docking and draft recovery. GPUI clips child views to rectangles. Its shader filters sample the shared GPU background. |
+| Linux | The arm64 release opened under Xvfb. Ubuntu 24.04 with Mesa 25.2.8 and Debian 12 with Mesa 25.0.7 both passed native interactions. Mesa 22.3.6 on Debian 12 passed the shader computation test but showed a blank desktop window. The same issue reproduced on the unchanged `7af0da6` build. Switching that test environment to Debian backports restored rendering. The release executable produced different consecutive Aurora frames and switched to Paper using the Layout menu. |
+| Windows | The x64 release cross-compiled on macOS. The build used the compiled Direct3D shaders from the [previous Windows CI build](https://github.com/dexagonal/dex-ui/actions/runs/50642151848), with the identical locked GPUI renderer version and checksum. The executable contains all 16 shader stages, Aurora WGSL and a per-monitor DPI manifest. This revision still needs a native Windows run. |
+| SwiftUI | Ten package tests passed. The iOS 27 iPhone and iPad simulators each passed six UI tests. A clean consumer built the zipped Swift package for a device and the simulator. The simulator app included the compiled Metal library and passed signature verification. The iPhone Duo simulator on iOS 27.1 passed the preset and panel menu check using that packaged library. |
+| Compose | Three local unit tests passed. Android 11 and 12 phone emulators and an Android 15 emulator at phone and tablet sizes passed eight instrumentation tests per configuration. The previews exercised static tint, background blur and AGSL. Two appearance checks also passed in a separate app consuming the release AAR. Android lint, APK alignment and signature checks passed. |
+
+Headless Chromium retained the original DOM node across 50 pop-outs, edits and recoveries. One Aurora canvas animated in the main window. Switching to Paper removed that canvas. The Frequency slider took 16.7 ms at the median and 18.2 ms at p95 from input dispatch to the next animation callback over 120 samples. This measures the default preset on the test host. It excludes device latency and display presentation.
+
+The browser binding including React integration, DOM, the engine and CSS measured **25,894 bytes gzip** (25.3 KiB of the 30 KiB budget). The optional background helpers measured 1,952 bytes gzip separately. React and React DOM come from the host. The following table lists each entry point with its dependencies.
+
+| Web build | Minified bytes | Gzip bytes |
+| --- | ---: | ---: |
+| Headless TypeScript | 10,512 | 4,361 |
+| DOM including engine | 60,493 | 21,263 |
+| React binding including DOM and engine | 62,944 | 22,217 |
+| Separate stylesheet | 13,694 | 3,677 |
+| Optional shader and video entry point | 3,947 | 1,952 |
+
+## Baseline checks on 20 December 2026
 
 [Dex Panels checks on GitHub](https://github.com/dexagonal/dex-ui/actions/workflows/checks.yml) cover the web, Rust core, Apple and Android builds. The [native desktop workflow](../.github/workflows/desktop.yml) runs Signal Lab on Windows and Linux. Local desktop checks also exercise real macOS windows.
 
@@ -22,7 +49,7 @@ The checks below ran against the standalone libraries and examples. Signal Lab u
 | Compose | One local snapping test and six instrumentation tests passed. Phone and tablet tests checked that switching panels moves keyboard focus to the selected tab. The tablet checks also exercised menu arrows, Escape, Enter and comparison order. The instrumentation suite ran on an API 35 arm64 emulator at phone and tablet sizes and against the AAR in a separate Gradle app. Both ABIs in the APK and AAR passed 16 KiB ELF checks. The APK passed zip alignment and signature checks. A separate check assigned **Ctrl + Shift + Space** at both sizes, then used it to focus Spectrum on the tablet. |
 | Packaging | The web tarballs installed into a temporary TypeScript and React consumer. A clean project imported the zipped Swift package and passed all five iPhone UI tests. The showcase also built against a standalone AAR. The TypeScript, Rust, GPUI, Swift and Kotlin examples in the [guide](integration.md) were compiled. |
 
-## Measurements
+## Baseline measurements on 20 December 2026
 
 Local host with Apple M4 Max and 64 GB of memory, macOS 26.6.2. These are individual runs and will vary with load.
 
@@ -57,6 +84,8 @@ cargo run --locked --release -p dex-panels --example bench
 
 # On the desktop build host
 cargo test --locked --workspace --all-features
+# Run with Metal, Vulkan or Direct3D 12 available.
+cargo test --locked -p dex-panels-gpui --features shaders shader_produces -- --ignored
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 mkdir -p dist/frames
 DEX_SMOKE="$PWD/dist/frames" cargo run --locked -p dex-showcase --features smoke
@@ -99,7 +128,7 @@ The UI tests give the showcase an isolated defaults suite. They send Shift alone
 
 ### Android
 
-Use an isolated test device or emulator. The showcase instrumentation starts each test with a separate demo profile. Run on a compact device and a tablet. The local run used 1080 × 2400 at 420 dpi and 1800 × 2400 at 300 dpi.
+Use an isolated test device or emulator. The showcase instrumentation starts each test with a separate demo profile. Run on a compact device and a tablet. The appearance checks used 900 × 2000 at 360 dpi and 1920 × 1350 at 240 dpi.
 
 ```sh
 scripts/android-core.sh

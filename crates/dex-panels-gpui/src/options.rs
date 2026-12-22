@@ -173,6 +173,7 @@ pub struct PanelFrame {
     pub window: String,
     pub body: Rect,
     pub theme: Theme,
+    pub style: crate::PanelStyle,
     pub dark: bool,
 }
 pub type Content = Rc<dyn Fn(PanelFrame, &mut Window, &mut App) -> AnyElement>;
@@ -183,6 +184,8 @@ pub struct Options {
     pub title: String,
     pub titles: BTreeMap<String, String>,
     pub content: Content,
+    pub appearance: crate::Appearance,
+    pub appearances: Vec<(String, crate::Appearance)>,
     pub presets: Vec<(String, Layout)>,
     pub light: Theme,
     pub dark: Theme,
@@ -209,6 +212,8 @@ impl Options {
             title: title.into(),
             titles,
             content,
+            appearance: Default::default(),
+            appearances: vec![],
             presets: vec![],
             light: Theme::LIGHT,
             dark: Theme::DARK,

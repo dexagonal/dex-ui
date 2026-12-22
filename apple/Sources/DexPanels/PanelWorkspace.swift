@@ -4,6 +4,19 @@ import SwiftUI
 public struct PanelWorkspace<Content: View>: View {
     @ObservedObject var store: PanelStore
     let theme: PanelTheme
+    let appearance: PanelAppearance
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+    @State private var powerSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
+    var motion: Bool {
+        !(powerSaving || reduceMotion || appearance.reducedMotion || appearance.lowPower)
+    }
+    var transparency: Bool { !(reduceTransparency || appearance.reducedTransparency) }
+    var effectiveAppearance: PanelAppearance {
+        var a = appearance
+        a.reducedTransparency = !transparency
+        return a
+    }
     let labels: PanelLabels
     let settings: (() -> Void)?
     let content: (String) -> Content
@@ -23,10 +36,12 @@ public struct PanelWorkspace<Content: View>: View {
 
     public init(
         store: PanelStore, theme: PanelTheme = .init(), labels: PanelLabels = .init(),
-        settings: (() -> Void)? = nil, @ViewBuilder content: @escaping (String) -> Content
+        appearance: PanelAppearance = .init(), settings: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (String) -> Content
     ) {
         self.store = store
         self.theme = theme
+        self.appearance = appearance
         self.labels = labels
         self.settings = settings
         self.content = content
@@ -52,7 +67,17 @@ public struct PanelWorkspace<Content: View>: View {
             }
             .coordinateSpace(name: token)
             .overlay { if let titleDrag { dragOverlay(titleDrag) } }
+            .background {
+                if let layer = appearance.background {
+                    WorkspaceBackground(
+                        layer: layer, motion: motion && transparency, transparency: transparency)
+                }
+            }
             .background(theme.canvas)
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) {
+                _ in
+                powerSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
             .foregroundStyle(theme.foreground)
             .tint(theme.accent)
             .onChange(
@@ -63,17 +88,9 @@ public struct PanelWorkspace<Content: View>: View {
                 if pair != store.focus { pairAnchor = store.focus }
             }
             .sheet(item: $sheet) { panel in
-                VStack(spacing: 0) {
-                    HStack {
-                        Label(panel.title, systemImage: panel.icon).font(.headline)
-                        Spacer()
-                        Button(labels.done) { sheet = nil }
-                    }.padding()
-                    content(panel.id).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .background(theme.surface)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+                sheetContent(panel)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
         }
         .background(shortcuts)
@@ -104,7 +121,7 @@ public struct PanelWorkspace<Content: View>: View {
                     low: minimum, high: span - otherMin,
                     enabled: store.panel(current)?.policy.resize == true
                         && store.panel(pair)?.policy.resize == true,
-                    label: labels.adjust, theme: theme
+                    label: labels.adjust, theme: theme, appearance: appearance, active: current
                 ) { ratio = $0 }
                 card([pair], active: pair, compact: true, canPair: true)
             } else {
@@ -117,23 +134,25 @@ public struct PanelWorkspace<Content: View>: View {
         ZStack(alignment: .topLeading) {
             ForEach(layout.groups, id: \.active) { group in
                 let r = group.rect
-                card(group.tabs, active: group.active, compact: false, canPair: true)
-                    .frame(width: r.w, height: r.h)
-                    .overlay(alignment: .bottomTrailing) {
-                        if group.floating, store.panel(group.active)?.policy.resize == true {
-                            resizeCorner(group.active)
-                        }
+                card(
+                    group.tabs, active: group.active, compact: false, canPair: true, floating: group.floating
+                )
+                .frame(width: r.w, height: r.h)
+                .overlay(alignment: .bottomTrailing) {
+                    if group.floating, store.panel(group.active)?.policy.resize == true {
+                        resizeCorner(group.active)
                     }
-                    .shadow(radius: group.floating ? 9 : 0)
-                    .offset(x: r.x, y: r.y)
-                    .zIndex(group.floating ? 3 : 0)
+                }
+                .shadow(radius: group.floating ? 9 : 0)
+                .offset(x: r.x, y: r.y)
+                .zIndex(group.floating ? 3 : 0)
             }
             ForEach(layout.dividers, id: \.path) { d in
                 let x = d.axis == "x"
                 PanelDivider(
                     horizontal: x, extent: theme.gap, offset: d.offset, span: d.span,
                     low: d.low, high: d.high, enabled: d.enabled, label: labels.adjust, theme: theme,
-                    guides: d.guides(in: layout.dividers)
+                    appearance: appearance, active: store.focus, guides: d.guides(in: layout.dividers)
                 ) {
                     store.resize(d.path, ratio: $0)
                 }

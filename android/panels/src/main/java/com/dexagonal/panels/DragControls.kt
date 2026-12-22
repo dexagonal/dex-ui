@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 
 @Composable
-internal fun Modifier.panelMotion(host: Host, id: String, kind: Handle): Modifier {
+internal fun Modifier.panelMotion(host: Host, id: String, kind: Handle, enabled: Boolean = true): Modifier {
     val drag = host.drag
     val policy = host.store.panel(id).policy
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -39,7 +39,7 @@ internal fun Modifier.panelMotion(host: Host, id: String, kind: Handle): Modifie
         origin = coordinates.positionInRoot()
         targets?.put(id, coordinates.boundsInRoot())
     }
-    if (kind == Handle.Corner && !policy.resize || kind != Handle.Corner && (!policy.move || !policy.drag)) {
+    if (!enabled || kind == Handle.Corner && !policy.resize || kind != Handle.Corner && (!policy.move || !policy.drag)) {
         return measured
     }
     return measured.pointerInput(id, kind, host.store.revision, host.docked, drag) {
@@ -65,15 +65,20 @@ internal fun DragLayer(host: Host) {
     val drag = host.drag
     val motion = drag.current ?: return
     val drop = drag.preview(motion)
-    val color = host.theme.accent
+    val color = host.appearance.dropColor ?: host.theme.accent
     val density = LocalDensity.current
     val origin = drag.bounds.topLeft
     val hint = if (drop?.panel == null) "" else " · " + (host.labels.edgeNames[drop.edge] ?: drop.edge.name)
     Box(Modifier.fillMaxSize().zIndex(8f).clearAndSetSemantics {}) {
         if (drop != null) {
-            val shape = RoundedCornerShape(host.theme.radius)
-            Box(Modifier.placement(drop.rect, origin).background(color.copy(alpha = 0.14f), shape)
-                .border(2.dp, color, shape))
+            val shape = RoundedCornerShape(host.appearance.dropRadius.bounded(host.theme.radius.value,128f))
+            val group = PanelGroup(listOf(motion.id), motion.id, compact = !host.docked)
+            Box(Modifier.placement(drop.rect, origin)) {
+                host.appearance.Part(PanelPart.DropIndicator, group, label = host.store.panel(motion.id).title + hint) {
+                    Box(Modifier.fillMaxSize().background(color.copy(alpha = host.appearance.dropOpacity.bounded(0.14f,1f)), shape)
+                        .border(2.dp, color, shape))
+                }
+            }
         }
         val x = with(density) { (motion.point.x - origin.x).toDp() + 10.dp }
             .coerceIn(0.dp, (with(density) { drag.bounds.width.toDp() } - 175.dp).coerceAtLeast(0.dp))

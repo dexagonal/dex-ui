@@ -147,6 +147,14 @@ Native mobile exposes a smaller hardware keymap. Up and Down walk the visible pa
 
 Expose semantic tabs, labelled buttons, selected state and adjustable separators. Restore focus after a menu closes, a panel transfers or a window disappears. Announce a completed action or a refusal once. Theme tokens cover canvas, surfaces, ink, muted text, outlines, focus, selection, target overlay, gutter and corners. The app supplies content visuals and localized messages. Support both light and dark appearances.
 
+## Appearance and materials
+
+Each renderer resolves application defaults, workspace settings, group rules and panel-specific overrides in that order. Resolve the frame from the active panel and each tab from its own ID. Keep styles, component functions, shader code and animation state outside the layout and its history. Apply changes to existing windows as well as future windows.
+
+The [appearance contract](appearance.md) includes header placement and typography, tab selection, drag sources, grip position, per-corner and polygon shapes, borders, lighting, surfaces, dividers and drop indicators. The visible header location determines the tab insertion area. A grip is a drag source only if both move and drag are permitted. An application can replace native visuals and keep the default controls for keyboard and assistive access. Maintain an independent way to invoke commands if the app hides a header.
+
+Keep animation optional. Share a background per workspace window, bound frame rates and stop work on hidden windows. Provide a static alternative for power saving, reduced motion and unavailable shaders. A reduced-transparency request takes precedence over material opacity. The core reserves rectangles, so changing a shape or material never changes split ratios.
+
 ## Window transactions
 
 One coordinator owns the document. Open a host before removing a panel. For browsers, create the app-owned window synchronously from a user gesture. If blocked, keep the panel intact and explain the fallback. Mount only trusted app chrome in a satellite. Keep pointer-capture state inside the coordinator. For native browser drag events, send only a temporary move token. Reject unsolicited drops. Commands from a secondary window pass through the same writer. Use an explicit destination picker when the OS cannot expose continuous drag coordinates.

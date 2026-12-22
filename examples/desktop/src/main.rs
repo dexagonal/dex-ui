@@ -1,4 +1,5 @@
 #![cfg_attr(all(windows, not(feature = "smoke")), windows_subsystem = "windows")]
+mod appearance;
 mod data;
 mod panels;
 mod plot;
@@ -65,6 +66,7 @@ fn run(cx: &mut App) {
     options.keys = config.keys;
     options.tear_off_disabled = config.tear_off_disabled;
     options.presets = data::presets();
+    options.appearances = appearance::presets();
     options.on_change = Rc::new(move |b| files.remember(b));
     let store = PanelStore::new(config.layout, config.policies).expect("validated workspace");
     let panels = Panels::open_with(

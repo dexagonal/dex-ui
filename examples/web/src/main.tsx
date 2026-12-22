@@ -7,6 +7,8 @@ import { Brand, Icon, views, type IconName } from './icons.js'
 import { Permissions, type Configure } from './permissions.js'
 import { useSignal } from './panels.js'
 import { createStore, templates, identify, names, bindings, order, type Template } from './workspace.js'
+import { useAppearance, nextStyle, type Preset } from './appearance.js'
+import { AppearanceEditor } from './appearanceEditor.js'
 import { text } from './strings.js'
 import { load, save } from './storage.js'
 import '@dexagonal/panels-dom/style.css'
@@ -18,8 +20,22 @@ interface HeaderProps {
   settings: RefObject<Configure | null>
   dark: boolean
   toggle: () => void
+  preset: Preset
+  changeStyle: () => void
+  editing: boolean
+  edit: () => void
 }
-function Header({ store, host, settings, dark, toggle }: HeaderProps) {
+function Header({
+  store,
+  host,
+  settings,
+  dark,
+  toggle,
+  preset,
+  changeStyle,
+  editing,
+  edit,
+}: HeaderProps) {
   const [show, setShow] = useState(false)
   const tools = useRef<HTMLDivElement>(null)
   const current = identify(store.layout)
@@ -48,6 +64,9 @@ function Header({ store, host, settings, dark, toggle }: HeaderProps) {
     <button
       type="button"
       aria-label={label}
+      aria-expanded={icon === 'brush' ? editing : undefined}
+      aria-controls={icon === 'brush' && editing ? 'appearance-editor' : undefined}
+      data-tool={icon}
       title={label}
       onClick={() => {
         setShow(false)
@@ -96,6 +115,8 @@ function Header({ store, host, settings, dark, toggle }: HeaderProps) {
           <i />
           {action('security', text.policies, () => settings.current?.open(store.layout.focus))}
           {action('keyboard', text.keys, () => host.current?.showShortcuts())}
+          {action('palette', text[nextStyle[preset]], changeStyle)}
+          {action('brush', text.appearance, edit)}
           {action(dark ? 'sun' : 'moon', text.switchTheme, toggle)}
         </div>
       </div>
@@ -105,6 +126,17 @@ function Header({ store, host, settings, dark, toggle }: HeaderProps) {
 
 const store = createStore()
 function App() {
+  const design = useAppearance()
+  const toggleEditor = () => {
+    design.edit(!design.editing)
+    requestAnimationFrame(() => {
+      const selector = design.editing ? '.lab-tools [data-tool=brush], .lab-more' : '.lab-editor select'
+      const controls = document.querySelectorAll<HTMLElement>(selector)
+      Array.from(controls)
+        .find((el) => el.offsetWidth)
+        ?.focus()
+    })
+  }
   const host = useRef<PanelWorkspace>(null)
   const settings = useRef<Configure>(null)
   const [tearOff, setTearOff] = useState(() => load<Record<string, boolean>>('tearOff', {}) ?? {})
@@ -141,11 +173,31 @@ function App() {
   const count = store.layout.windows.length
   return (
     <>
-      <Header {...{ store, host, settings, dark, toggle: () => setDark((v) => !v) }} />
-      <main>
-        <Panels ref={host} store={store} options={options}>
+      <Header
+        {...{
+          store,
+          host,
+          settings,
+          dark,
+          preset: design.preset,
+          editing: design.editing,
+          edit: toggleEditor,
+          changeStyle: design.cycle,
+          toggle: () => setDark((v) => !v),
+        }}
+      />
+      <main className="lab-workspace">
+        <Panels ref={host} store={store} options={options} {...design.props}>
           {render}
         </Panels>
+        {design.editing && (
+          <AppearanceEditor
+            {...design.editor}
+            focus={store.layout.focus}
+            select={(id) => host.current?.select(id, false)}
+            close={toggleEditor}
+          />
+        )}
       </main>
       <footer className="lab-bottom">
         <span>

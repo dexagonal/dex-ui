@@ -7,7 +7,13 @@ license.workspace = true
 description = "Native GPUI windows, tabs and floating panels for Dex Panels"
 repository.workspace = true
 
+[features]
+shaders = ["dep:wgpu", "dep:pollster", "dep:image"]
+
 [dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"], optional = true }
+pollster = { version = "0.4", optional = true }
+image = { version = "0.25", default-features = false, optional = true }
 dex-panels.workspace = true
 gpui.workspace = true
 

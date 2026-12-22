@@ -96,6 +96,8 @@ struct PanelDivider: View {
     let enabled: Bool
     let label: String
     let theme: PanelTheme
+    let appearance: PanelAppearance
+    let active: String
     var guides: [CGFloat] = []
     let change: (CGFloat) -> Void
     @GestureState private var movement: CGFloat = 0
@@ -108,8 +110,13 @@ struct PanelDivider: View {
     var body: some View {
         ZStack {
             Color.clear
-            Capsule().fill(enabled ? theme.muted.opacity(0.5) : Color.clear)
-                .frame(width: horizontal ? 4 : 32, height: horizontal ? 32 : 4)
+            let thickness = bounded(appearance.dividerThickness, 4, 24)
+            appearance.part(.divider, group: .init(tabs: [active], active: active), label: label) {
+                Capsule().fill(
+                    enabled ? (appearance.dividerColor ?? theme.muted.opacity(0.5)) : Color.clear
+                )
+                .frame(width: horizontal ? thickness : 32, height: horizontal ? 32 : thickness)
+            }
             if movement != 0 {
                 theme.accent.frame(width: horizontal ? 3 : nil, height: horizontal ? nil : 3)
                     .offset(
@@ -127,7 +134,8 @@ struct PanelDivider: View {
             )
             .allowsHitTesting(enabled).accessibilityElement().accessibilityLabel(label)
             .accessibilityValue(Text(value(0), format: .percent.precision(.fractionLength(0))))
-            .accessibilityAdjustableAction { d in if enabled { change(value(d == .increment ? 24 : -24)) } }
+            .accessibilityAdjustableAction { d in if enabled { change(value(d == .increment ? 24 : -24)) }
+            }
             .accessibilityHidden(!enabled)
     }
 }

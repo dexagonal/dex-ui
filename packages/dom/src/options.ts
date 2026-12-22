@@ -1,7 +1,9 @@
+import type { PanelStyle, Appearance } from './appearance.js'
 import type { Failure, Zone } from '@dexagonal/panels'
 import { display, type Action, type Keymap } from './shortcuts.js'
 
 export interface PanelView {
+  appearance?: PanelStyle
   title: string
   /** Return a fresh icon in the receiving document. */
   icon?: (document: Document) => Node
@@ -12,6 +14,7 @@ export type Theme = 'light' | 'dark' | 'auto'
 export type Mode = 'auto' | 'single' | 'compare' | 'focus'
 export type Issue = Failure | 'blocked' | 'conflict' | 'modifier' | 'unavailable'
 export interface PanelOptions {
+  appearance?: Appearance
   panels: Record<string, PanelView>
   title?: string
   theme?: Theme

@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "DexPanels", targets: ["DexPanels"])],
     targets: [
         .binaryTarget(name: "DexPanelsCore", path: "Artifacts/DexPanelsCore.xcframework"),
-        .target(name: "DexPanels", dependencies: ["DexPanelsCore"]),
+        .target(name: "DexPanels", dependencies: ["DexPanelsCore"], resources: [.process("Shaders")]),
         .testTarget(name: "DexPanelsTests", dependencies: ["DexPanels"])
     ]
 )

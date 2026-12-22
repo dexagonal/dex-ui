@@ -51,9 +51,13 @@ internal fun ResizeHandle(host: Host, horizontal: Boolean, offset: Float, low: F
             delta += (if (horizontal) amount.x else amount.y) / scale
         }
     }, contentAlignment = Alignment.Center) {
-        val tint = host.theme.muted.copy(alpha = 0.6f)
-        Box(Modifier.size(if (horizontal) 4.dp else 32.dp, if (horizontal) 32.dp else 4.dp)
-            .background(tint, CircleShape))
+        val a = host.appearance
+        val tint = a.dividerColor ?: host.theme.muted.copy(alpha = 0.6f)
+        val thickness = a.dividerThickness.bounded(4f,24f)
+        a.Part(PanelPart.Divider,PanelGroup(host.panes,host.store.focus),label = host.labels.resize) {
+            Box(Modifier.size(if (horizontal) thickness else 32.dp,if (horizontal) 32.dp else thickness)
+                .background(tint, CircleShape))
+        }
         if (delta != 0f) {
             val shift = (snap(offset+delta)-offset).dp
             val preview = if (horizontal) Modifier.offset(x=shift).width(3.dp).fillMaxHeight()

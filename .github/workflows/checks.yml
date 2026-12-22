@@ -85,6 +85,12 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim && rustup default stable
+      - name: Check the Metal toolchain for the Swift package
+        run: |
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent metaltoolchain
+            xcrun metal --version
+          fi
       - run: scripts/package-swift.sh
       - name: Check Swift package and iPhone interactions
         run: |
@@ -98,5 +104,7 @@ jobs:
               exit 1
             }
           grep -E 'Test Case .+ passed|Executed [0-9]+ tests' "$RUNNER_TEMP/SignalLab.log" || true
-      - name: Check GPUI and the desktop showcase
-        run: cargo check --locked -p dex-showcase --features smoke
+      - name: Check GPUI with and without shader support
+        run: |
+          cargo check --locked -p dex-panels-gpui --no-default-features
+          cargo check --locked -p dex-showcase --features smoke

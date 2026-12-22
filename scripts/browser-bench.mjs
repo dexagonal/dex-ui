@@ -30,6 +30,13 @@ try {
     p95: samples[114],
     p99: samples[118],
   })
+  await page.goto(pathToFileURL(folder + '/Panel appearance.html').href)
+  const appearance = page.getByRole('complementary', { name: 'Panel appearance' })
+  await appearance.getByRole('combobox', { name: 'Surface' }).selectOption('acrylic')
+  assert.equal(await page.locator('[data-group="scope"]').getAttribute('data-material'), 'acrylic')
+  await appearance.getByRole('button', { name: 'Reset styles' }).click()
+  assert.equal(await page.locator('[data-group="scope"]').getAttribute('data-material'), 'glass')
+  console.log('Offline appearance editor applied and reset a material.')
   await page.goto(pathToFileURL(folder + '/Scratchpad.html').href)
   const editor = page.locator('textarea')
   await editor.fill('All windows share this draft.')

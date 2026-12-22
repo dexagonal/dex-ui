@@ -119,6 +119,9 @@ impl MenuRows<'_> {
             rows.push(Row::action(b, Action::Gather, &current))
         }
         rows.push(Row::action(b, Action::Keys, &current));
+        for (index, (name, _)) in b.options.appearances.iter().enumerate() {
+            rows.push(Row::new(b.t(name), Request::Appearance(index)));
+        }
         rows.push(Row::new(
             b.t(if b.dark() {
                 "Use light theme"
@@ -493,6 +496,10 @@ impl PanelWindow {
                     cx.notify()
                 })
             });
+        let id = b.active(&self.id);
+        let card = self
+            .parts(b, &id)
+            .render(Part::Menu, true, &b.title(&id), card);
         Some(overlay.child(dim).child(card).into_any_element())
     }
 

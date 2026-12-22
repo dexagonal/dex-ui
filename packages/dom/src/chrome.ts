@@ -5,7 +5,8 @@ import type { Surface } from './surface.js'
 import { ariaBinding } from './shortcuts.js'
 import { openMenu, chooseCompanion } from './menu.js'
 
-function tab(s: Surface, id: string, active: boolean, bottom: boolean) {
+import { paint, styleTab } from './material.js'
+function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: Group) {
   const { doc, host } = s,
     view = host.view(id)
   const b = button(doc, view.title, bottom ? 'dx-nav-tab' : 'dx-tab', () => {
@@ -45,7 +46,13 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean) {
     doc.getElementById(next.id)?.focus()
   })
   const policy = host.store.catalog[id]!
-  if (policy.move !== false && policy.drag !== false) host.moves.enable(b, s, id, bottom)
+  const g = group ?? s.projection.groups.find((g) => g.tabs.includes(id)) ?? s.projection.groups[0]!
+  const style = s.skin.resolve(g, id)
+  const source = style.dragHandle?.source ?? 'all'
+  styleTab(b, style)
+  s.skin.part('tab', b, id, active, view.title)
+  if (policy.move !== false && policy.drag !== false && (source === 'all' || source === 'tabs'))
+    host.moves.enable(b, s, id, bottom)
   return b
 }
 
@@ -62,23 +69,34 @@ export function addGroup(s: Surface, g: Group, index: number) {
   list.setAttribute('role', 'tablist')
   list.setAttribute('aria-label', host.view(id).title)
   const sheet = g.floating && s.projection.compact
+  const style = s.skin.resolve(g)
+  const { visible = true, position = 'left', source = 'all' } = style.dragHandle ?? {}
+  paint(group, header, list, style)
+  if (style.effects?.hoverGlow !== undefined) s.skin.trackHover(group, host.bodies.get(id)!)
+  if (sheet && style.header?.position === 'hidden') group.dataset.header = 'top'
   const grip = symbol(doc, 'grip', labels.drag, () => host.showMove(id))
   grip.classList.add('dx-grip')
   grip.id = host.prefix + id + '-grip'
   if (policy.move !== false && policy.drag !== false && !sheet) {
     const titleBar = el(doc, 'div', 'dx-title-space')
     titleBar.setAttribute('aria-hidden', 'true')
-    if (g.floating) {
-      floatControl(s, grip, id, g.rect, false)
-      floatControl(s, titleBar, id, g.rect, false)
-    } else {
-      host.moves.enable(grip, s, id)
-      host.moves.enable(titleBar, s, id)
+    const attach = (element: HTMLElement) => {
+      if (g.floating) floatControl(s, element, id, g.rect, false)
+      else host.moves.enable(element, s, id)
+      header.append(element)
     }
-    titleBar.addEventListener('click', () => host.select(id, true))
-    header.append(titleBar, grip)
+    if (source === 'all' || source === 'title') {
+      titleBar.addEventListener('click', () => host.select(id, true))
+      attach(titleBar)
+    }
+    if (visible && (source === 'all' || source === 'handle')) {
+      if (position === 'right') grip.style.order = '2'
+      if (source === 'handle') grip.dataset.required = 'true'
+      s.skin.part('dragHandle', grip, id, true, labels.drag)
+      attach(grip)
+    }
   }
-  for (const t of s.projection.compact ? [id] : g.tabs) list.append(tab(s, t, t === id, false))
+  for (const t of s.projection.compact ? [id] : g.tabs) list.append(tab(s, t, t === id, false, g))
   header.append(list)
   if (sheet) header.append(symbol(doc, 'dismiss', labels.dismiss, () => s.showSheet()))
   else {
@@ -122,9 +140,18 @@ export function addGroup(s: Surface, g: Group, index: number) {
       openMenu(s, id, menu, event.key === 'ArrowUp')
     })
     tools.append(menu)
+    s.skin.part('actions', tools, id, true, labels.menu)
     header.append(tools)
   }
   group.append(header)
+  s.skin.part('header', header, id, true, host.view(id).title)
+  if (host.appearance?.components?.surface) {
+    const layer = el(doc, 'div', 'dx-surface-layer')
+    layer.inert = true
+    layer.setAttribute('aria-hidden', 'true')
+    group.append(layer)
+    s.skin.part('surface', layer, id)
+  }
   if (g.floating && !sheet && policy.resize !== false) {
     const b = button(doc, labels.size + ' ' + host.view(id).title, 'dx-corner', () => {})
     b.id = host.prefix + id + '-corner'
@@ -155,6 +182,7 @@ export function addDivider(s: Surface, d: Divider) {
   b.setAttribute('aria-disabled', String(!d.enabled))
   b.title = d.enabled ? s.labels.resizeGuide : s.labels.resizeDisabled
   if (d.enabled) splitter(s, b, d)
+  s.skin.part('divider', b, s.active() ?? '', d.enabled, s.labels.resize)
   s.chrome.append(b)
 }
 

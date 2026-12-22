@@ -1,3 +1,19 @@
+export {
+  mergePanelStyles,
+  resolveAppearance,
+  containsPoint,
+  type Appearance,
+  type PanelStyle,
+  type Shape,
+  type Material,
+  type PanelComponents,
+  type PartName,
+  type PartContext,
+  type PartMount,
+  type Preferences,
+  type Background,
+  type BackgroundContext,
+} from './appearance.js'
 export { PanelWorkspace } from './workspace.js'
 export {
   english,

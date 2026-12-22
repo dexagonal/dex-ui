@@ -25,6 +25,23 @@ const field = (title, node) => ({
 })
 new PanelWorkspace(document.getElementById('desk'), store, {
   title: document.title,
+  appearance: {
+    background: 'linear-gradient(120deg, #167668, #708ccc)',
+    defaults: {
+      material: { type: 'glass', opacity: 0.88, blur: 10 },
+      shape: { type: 'round', size: 10 },
+      tabs: { style: 'underline' },
+    },
+    panels: {
+      edit: { header: { font: 'ui-monospace,monospace' }, dragHandle: { position: 'right' } },
+      count: { header: { position: 'bottom' }, shape: { type: 'chamfer', size: 10 } },
+    },
+    components: {
+      dragHandle: ({ element }) => {
+        element.textContent = '⠿'
+      },
+    },
+  },
   panels: {
     edit: field(copy.edit, input),
     preview: field(copy.preview, preview),

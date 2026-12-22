@@ -25,6 +25,7 @@ pub(super) enum Request {
     Command(Command),
     Zoom(String),
     Theme,
+    Appearance(usize),
     Toggle(String, Rule),
     Defaults,
     Confirm,
@@ -126,6 +127,12 @@ impl Panels {
                     w.zoom = !w.zoom
                 }
                 self.menu = None
+            }
+            Request::Appearance(index) => {
+                self.menu = None;
+                if let Some((_, a)) = self.options.appearances.get(index) {
+                    self.set_appearance(a.clone(), cx)
+                }
             }
             Request::Theme => {
                 self.menu = None;

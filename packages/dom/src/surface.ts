@@ -14,7 +14,11 @@ import { button, cleanup, el, rect } from './elements.js'
 import { measureFrame } from './desktop.js'
 import { addGroup, addDivider, addSwitcher } from './chrome.js'
 
+import { Skin } from './skin.js'
+import { placeBody } from './material.js'
+
 export class Surface {
+  readonly skin = new Skin(this)
   readonly doc: Document
   readonly win: Window
   readonly chrome: HTMLElement
@@ -199,10 +203,12 @@ export class Surface {
     if (id) this.host.bodies.get(id)?.focus({ preventScroll: true })
   }
   tab(id: string) {
-    return this.doc.getElementById(this.host.prefix + id + '-tab')
+    return this.doc.getElementById(this.host.prefix + id + '-tab') ?? this.host.bodies.get(id) ?? null
   }
   focusControl(target: HTMLElement | null) {
     if (!target) return
+    const hidden = target.closest<HTMLElement>('.dx-group[data-header="hidden"]')
+    if (hidden) target = this.host.bodies.get(hidden.dataset.group!) ?? target
     const previous = this.doc.activeElement
     target.focus({ preventScroll: true })
     // Firefox can use the first request to activate a different window.
@@ -231,14 +237,16 @@ export class Surface {
   }
   closeMenu(restore = false) {
     if (!this.menu) return
+    this.skin.closeMenu()
     this.menu.remove()
     this.menu = undefined
     if (this.focusBack?.hasAttribute('aria-haspopup'))
       this.focusBack.setAttribute('aria-expanded', 'false')
-    if (restore) this.focusBack?.focus({ preventScroll: true })
+    if (restore) this.focusControl(this.focusBack ?? null)
     this.focusBack = undefined
   }
   hideMove() {
+    this.skin.clearIndicator()
     this.overlay.hidden = true
     this.ghost.hidden = true
     this.guide.hidden = true
@@ -335,6 +343,7 @@ export class Surface {
     if (!p.compact || p.groups[1]?.active !== this.sheet) this.sheet = undefined
     this.root.dataset.compact = String(p.compact)
     this.root.dataset.mode = this.mode
+    this.skin.reset()
     this.chrome.replaceChildren()
     if (!p.groups.length) {
       this.chrome.append(el(this.doc, 'p', 'dx-empty', this.labels.empty))
@@ -354,8 +363,8 @@ export class Surface {
         b.dataset.window = this.id
         this.host.options.onVisibility?.(id, !b.hidden, this.id)
       }
-      if (!visible.has(id)) b.setAttribute('aria-label', this.host.view(id).title)
-      else b.removeAttribute('aria-label')
+      // A custom header can omit the tab referenced by aria-labelledby.
+      b.setAttribute('aria-label', this.host.view(id).title)
     }
     for (const [i, g] of p.groups.entries()) addGroup(this, g, i)
     for (const divider of p.dividers) addDivider(this, divider)
@@ -382,10 +391,8 @@ export class Surface {
     group.style.zIndex = String(z)
     body.style.zIndex = String(z + 1)
     rect(group, g.rect)
-    const header = group.firstElementChild as HTMLElement
-    const bar = Math.min(header.offsetHeight, g.rect.h)
     const { x, y, w, h } = g.rect
-    rect(body, { x: x + 1, y: y + bar + 1, w: Math.max(0, w - 2), h: Math.max(0, h - bar - 2) })
+    placeBody(group, body, g.rect, this.skin.resolve(g))
     const corner = this.chrome.querySelector<HTMLElement>('.dx-corner[data-for="' + g.active + '"]')
     if (corner) {
       corner.style.zIndex = String(z + 2)
@@ -398,6 +405,7 @@ export class Surface {
     for (const fn of this.dispose.splice(0)) fn()
     this.win.clearTimeout(this.timeout)
     for (const node of this.root.querySelectorAll(':scope > dialog.dx-dialog')) node.remove()
+    this.skin.dispose()
     this.chrome.remove()
     this.overlay.remove()
     this.toast.remove()

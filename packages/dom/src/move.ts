@@ -9,6 +9,7 @@ import {
   type Layout,
 } from '@dexagonal/panels'
 import { rect, uuid } from './elements.js'
+import { containsPoint } from './appearance.js'
 import { track, type Pointer } from './gesture.js'
 import { desktopDrag, type Placement } from './desktop.js'
 import type { Surface } from './surface.js'
@@ -101,7 +102,12 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
   if (edge && !s.projection.compact) return { s, zone: edge }
   for (const g of s.projection.groups) {
     const zone = hit(g.rect, x, y)
-    if (g.floating || !zone) continue
+    if (
+      g.floating ||
+      !zone ||
+      !containsPoint(s.skin.resolve(g).shape, x - g.rect.x, y - g.rect.y, g.rect.w, g.rect.h)
+    )
+      continue
     const target = g.active === id ? g.tabs.find((t) => t !== id) : g.active
     if (!target) return null
     return { s, target, zone }
@@ -291,6 +297,7 @@ export class MoveSession {
     this.placement = undefined
     this.candidate = undefined
     if (!this.hover) return
+    this.hover.skin.clearIndicator()
     this.hover.overlay.hidden = true
     this.hover.ghost.hidden = true
     this.hover.guide.hidden = true
@@ -309,6 +316,7 @@ export class MoveSession {
   private preview(s: Surface, c: Candidate | null) {
     const { id, revision, keyboard, source } = this.drag!
     if (this.hover && this.hover !== s) {
+      this.hover.skin.clearIndicator()
       this.hover.overlay.hidden = true
       this.hover.ghost.hidden = true
     }
@@ -331,7 +339,9 @@ export class MoveSession {
       if (!area) throw new PanelError('target')
       rect(overlay, area)
       overlay.dataset.line = String(!!c.line)
-      overlay.textContent = s.labels[c.zone]
+      if (s.host.appearance?.components?.dropIndicator)
+        s.skin.part('dropIndicator', overlay, id, true, s.labels[c.zone])
+      else overlay.textContent = s.labels[c.zone]
       this.candidate = c
       if (keyboard) {
         const target = c.target ? this.host.view(c.target).title : s.labels.whole
@@ -341,7 +351,9 @@ export class MoveSession {
     } catch (error) {
       if (!(error instanceof PanelError)) throw error
       overlay.dataset.invalid = 'true'
-      overlay.textContent = s.labels[error.code]
+      if (s.host.appearance?.components?.dropIndicator)
+        s.skin.part('dropIndicator', overlay, id, false, s.labels[error.code])
+      else overlay.textContent = s.labels[error.code]
       rect(overlay, { x: 6, y: 6, w: s.root.clientWidth - 12, h: s.root.clientHeight - 12 })
     }
   }
