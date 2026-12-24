@@ -91,6 +91,12 @@ export class Surface {
       if (!resizeFrame) resizeFrame = this.win.requestAnimationFrame(resize)
     })
     observer.observe(root)
+    // Both pointer actions and shortcuts can focus controls in a different
+    // window. Capture the input before a tab or divider consumes the event.
+    const pointerInput = (pointer: boolean) => {
+      if (this.chrome.hasAttribute('data-pointer') === pointer) return
+      for (const s of host.windows.values()) s.chrome.toggleAttribute('data-pointer', pointer)
+    }
     this.dispose.push(
       () => {
         observer.disconnect()
@@ -114,23 +120,14 @@ export class Surface {
         this.doc,
         'pointerdown',
         (e) => {
-          this.chrome.toggleAttribute('data-pointer', true)
+          pointerInput(true)
           if (!this.menu || this.menu.contains(e.target as Node)) return
           const trigger = (e.target as Element).closest?.('[data-action=menu]')
           if (!this.chrome.contains(trigger)) this.closeMenu()
         },
         true,
       ),
-      // Capture before the tab or separator consumes the key. A keyboard
-      // command can also send focus to a different window of this workspace.
-      cleanup(
-        this.doc,
-        'keydown',
-        () => {
-          for (const s of host.windows.values()) s.chrome.removeAttribute('data-pointer')
-        },
-        true,
-      ),
+      cleanup(this.doc, 'keydown', () => pointerInput(false), true),
       cleanup(this.doc, 'keydown', (e) => {
         const active = this.doc.activeElement
         if (

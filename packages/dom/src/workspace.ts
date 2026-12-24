@@ -345,6 +345,7 @@ export class PanelWorkspace {
       doc.body.className = 'dx-popout'
       doc.body.append(root)
       const s = this.attach(root, id, name)
+      s.chrome.toggleAttribute('data-pointer', source.chrome.hasAttribute('data-pointer'))
       this.options.onWindow?.(doc, id)
       if (w.closed) {
         this.remove(s)

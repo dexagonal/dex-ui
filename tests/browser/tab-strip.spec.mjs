@@ -286,6 +286,8 @@ test.describe('touch', () => {
 test('detached React tabs use the popup layout and input mode', async ({ page: p }) => {
   await mount(p)
   const other = await child(p, 'side')
+  await expect(tab(other, 'side')).toBeFocused()
+  await expect(tab(other, 'side')).toHaveCSS('outline-style', 'none')
   await other.locator('.dx-satellite').evaluate((el) => (el.style.width = '635px'))
   await p.evaluate(() => {
     const host = window.host
@@ -303,7 +305,11 @@ test('detached React tabs use the popup layout and input mode', async ({ page: p
   await visible(tab(other, 'task'))
   await other.keyboard.press('Home')
   await visible(tab(other, 'side'))
-  await p.evaluate(() => window.host.select('task', true))
+  await expect(tab(other, 'side')).toHaveCSS('outline-style', 'solid')
+  await p.bringToFront()
+  await panel(p, 'bottom').getByText('Open task').click()
+  await expect(tab(other, 'task')).toBeFocused()
+  await expect(tab(other, 'task')).toHaveCSS('outline-style', 'none')
   await visible(tab(other, 'task'))
   await other.locator('.dx-satellite').evaluate((el) => (el.style.width = '605px'))
   await settle(other)
