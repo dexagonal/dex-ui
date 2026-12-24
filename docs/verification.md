@@ -4,6 +4,14 @@
 
 The checks below ran against the standalone libraries and examples. Signal Lab uses a shared signal model, a notes editor and five panels. Scratchpad uses three plain DOM views. Neither requires accounts, services or product data. The [specification](panels.md) describes the intended contract. This report separates the checks run so far from the remaining release work.
 
+## Copy lifecycle checks on 24 December 2026
+
+| Target | Result |
+| --- | --- |
+| DOM and React | The split and clone branch passed 25 unit tests and 198 browser tests with nine browser-specific skips. Undo releases a closed copy while keeping a registered panel mounted when the application temporarily hides it. |
+| GPUI | On Linux ARM64, undoing the last close in a detached window reopened the copy with its Notes editor. Redo closed the window again and the original draft survived. |
+| Compose | All 12 instrumentation tests passed on both phone and tablet emulator layouts, including closing a copy with a keyboard shortcut while dragging it. |
+
 ## Split and clone checks on 22 December 2026
 
 The [copy trace](../crates/dex-panels/tests/fixtures/copies.json) runs the same 25 operations in Rust and TypeScript. Both engines check the resulting layouts, projections, focus and rejected commands against the same snapshots. Additional tests cover ID collisions, depth limits, policy changes, saved layouts and closing a copy in its own window.
