@@ -7,10 +7,13 @@ import { ariaBinding } from './shortcuts.js'
 import { openMenu, chooseCompanion } from './menu.js'
 
 import { paint, styleTab } from './material.js'
+
+let initials: Intl.Segmenter | undefined
+
 function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: Group) {
   const { doc, host } = s,
     view = host.view(id)
-  const g = group ?? s.projection.groups.find((g) => g.tabs.includes(id)) ?? s.projection.groups[0]!
+  const g = group ?? s.group(id) ?? s.projection.groups[0]!
   const style = s.skin.resolve(g, id)
   const collapse = g.collapsed ? style.collapse : undefined
   const b = button(doc, view.title, bottom ? 'dx-nav-tab' : 'dx-tab', () => {
@@ -32,7 +35,10 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
   if (collapse?.tabs === 'icons') {
     b.classList.add('dx-icon-tab')
     b.style.paddingInline = ''
-    if (!icon) b.append([...view.title.trim()][0] ?? '?')
+    if (!icon) {
+      initials ??= new Intl.Segmenter()
+      b.append(initials.segment(view.title.trimStart()).containing(0)?.segment ?? '?')
+    }
   } else b.append(el(doc, 'span', 'dx-title', view.title))
   if (g.collapsed && collapse?.hover && collapse.hover !== 'none') s.preview.hover(b, g, collapse)
   b.addEventListener('contextmenu', (e) => {
@@ -132,10 +138,7 @@ export function addGroup(s: Surface, g: Group, index: number) {
     group.dataset.collapsed = g.collapsed
     group.dataset.header = 'top'
     header.style.paddingInline = ''
-    const expand = symbol(doc, 'expand', labels.expand, () => host.invoke('toggleGroup', id))
-    expand.setAttribute('aria-expanded', 'false')
-    expand.setAttribute('aria-controls', host.bodies.get(id)!.id)
-    header.append(expand)
+    header.append(expandControl(s, id))
   } else if (sheet) header.append(symbol(doc, 'dismiss', labels.dismiss, () => s.showSheet()))
   else {
     const tools = el(doc, 'div', 'dx-tools')
@@ -207,19 +210,26 @@ export function addGroup(s: Surface, g: Group, index: number) {
   return { group, header, corner, style, body: host.bodies.get(id)!, bar: 0, inset: 0 }
 }
 
-export function addDivider(s: Surface, d: Divider) {
-  const folded = !d.enabled && d.toggle
+function expandControl(s: Surface, id: string, divider = false) {
+  const expand = () => s.host.invoke('toggleGroup', id)
   let b
-  if (folded) {
-    const expand = () => s.host.invoke('toggleGroup', folded)
-    b = button(s.doc, s.labels.expand + ' · ' + s.host.view(folded).title, 'dx-divider', (e) => {
+  if (divider) {
+    b = button(s.doc, s.labels.expand + ' · ' + s.host.view(id).title, 'dx-divider', (e) => {
       // Assistive technology and keyboard clicks have no pointer click count.
       if (!e.detail) expand()
     })
-    b.setAttribute('aria-controls', s.host.bodies.get(folded)!.id)
-    b.setAttribute('aria-expanded', 'false')
     doubleClick(b, expand)
-  } else {
+  } else b = symbol(s.doc, 'expand', s.labels.expand, expand)
+  b.setAttribute('aria-expanded', 'false')
+  b.setAttribute('aria-controls', s.host.bodies.get(id)!.id)
+  return b
+}
+
+export function addDivider(s: Surface, d: Divider) {
+  const folded = !d.enabled && d.toggle
+  let b
+  if (folded) b = expandControl(s, folded, true)
+  else {
     b = el(s.doc, 'div', 'dx-divider')
     b.tabIndex = d.enabled ? 0 : -1
     const percent = (n: number) => String(Math.round((n / d.span) * 100))

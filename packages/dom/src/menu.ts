@@ -78,8 +78,7 @@ export function allowsViewAction(store: PanelStore, action: Action, id?: string)
 export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = false) {
   s.refreshSize()
   const { doc, host, labels } = s
-  const p = host.store.policy(id)!,
-    current = owner(host.store.layout, id)
+  const p = host.store.policy(id)!
   const menu = el(doc, 'div', 'dx-menu')
   menu.setAttribute('role', 'menu')
   menu.setAttribute('aria-label', labels.menu)
@@ -97,18 +96,16 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     menu.append(b)
     return b
   }
+  const actionRow = (key: Action, label = labels[key]) => row(label, () => host.invoke(key, id), key)
   const title = host.view(id).title
   menu.append(el(doc, 'strong', 'dx-menu-title', title))
   if (p.move !== false) {
     row(labels.move + '…', () => openDestination(s, id), 'move')
-    if (!s.projection.compact && (p.float !== false || current.floats.some((f) => f.id === id)))
-      row(
-        current.floats.some((f) => f.id === id) ? labels.dock : labels.float,
-        () => host.invoke('floating', id),
-        'floating',
-      )
+    const floating = owner(host.store.layout, id).floats.some((f) => f.id === id)
+    if (!s.projection.compact && (p.float !== false || floating))
+      actionRow('floating', floating ? labels.dock : labels.float)
     if (host.supportsWindows && p.transfer !== false) {
-      row(labels.extract, () => host.invoke('extract', id), 'extract')
+      actionRow('extract')
       for (const w of host.windows.values()) {
         if (w.id === s.id) continue
         row(labels.transfer + ' · ' + w.name, () => {
@@ -125,11 +122,11 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
         row(labels.after + ' ' + host.view(ids[at + 1]!).title, () => s.reorder(id, ids[at + 1]!, true))
     }
   }
-  if (host.windows.size > 1) row(labels.gather, () => host.invoke('gather', id), 'gather')
+  if (host.windows.size > 1) actionRow('gather')
   const action = s.groupAction(id)
-  if (action) row(labels[action], () => host.invoke('toggleGroup', id), 'toggleGroup')
+  if (action) actionRow('toggleGroup', labels[action])
   for (const key of ['splitRight', 'splitBelow', 'clone', 'closeCopy'] as const)
-    if (allowsViewAction(host.store, key, id)) row(labels[key], () => host.invoke(key, id), key)
+    if (allowsViewAction(host.store, key, id)) actionRow(key)
   menu.append(el(doc, 'hr', ''))
   row(s.mode === 'focus' ? labels.restore : labels.maximize, () => s.toggleFocus(id))
   if (s.mode !== 'auto') row(labels.auto, () => s.setMode('auto'))
@@ -141,8 +138,8 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
   if (s.ordered().length > 1 && s.root.clientWidth >= 336)
     row(labels.compare + '…', () => chooseCompanion(s, id, true))
   menu.append(el(doc, 'hr', ''))
-  for (const action of ['previousPane', 'nextPane'] as const)
-    row(labels[action], () => host.invoke(action, id), action)
+  actionRow('previousPane')
+  actionRow('nextPane')
   if (host.options.onConfigure)
     row(labels.configure + '…', () => host.options.onConfigure?.(host.store.source(id)))
   row(labels.keys, () => openKeys(s), 'keys')

@@ -1,29 +1,4 @@
-import { test, expect, btn, group, shift, tab } from './fixtures.mjs'
-
-// Isolate the shared layer so a deliberately soft outer glow cannot be mistaken
-// for a leak. Sample the painted result, not just a serialized CSS path.
-async function sample(p, points) {
-  const png = await p.screenshot({
-    scale: 'css',
-    style: `.dx-surface { background: black !important }
-      .dx-surface > :not(.dx-backdrop), .dx-backdrop > * { visibility: hidden !important }
-      .dx-backdrop { background: magenta !important; z-index: 1 !important }`,
-  })
-  return p.evaluate(
-    async ({ pixels, points }) => {
-      const image = new Image()
-      image.src = 'data:image/png;base64,' + pixels
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.width
-      canvas.height = image.height
-      const ctx = canvas.getContext('2d')
-      ctx.drawImage(image, 0, 0)
-      return points.map(([x, y]) => ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data[0] > 128)
-    },
-    { pixels: png.toString('base64'), points },
-  )
-}
+import { test, expect, btn, group, shift, tab, sampleBackdrop } from './fixtures.mjs'
 
 // ResizeObserver relays a viewport or sidebar change to the projection on
 // the next frame. Wait for the rightmost panel to match the new workspace.
@@ -41,7 +16,7 @@ async function checkCorners(p) {
   const main = await group(p, 'scope').boundingBox()
   const right = await group(p, 'controls').boundingBox()
   expect(
-    await sample(p, [
+    await sampleBackdrop(p, [
       [left.x + 2, left.y + 2],
       [left.x + 15, left.y + 15],
       [left.x + 2, left.y + left.height - 3],
@@ -97,7 +72,7 @@ test('the Dusk gradient follows notches and a dismissed preview leaves no halo',
   await waitForDock(p)
   const { x, y, width, height } = await group(p, 'scope').boundingBox()
   expect(
-    await sample(p, [
+    await sampleBackdrop(p, [
       [x + width - 4, y + 2],
       [x + width - 4, y + height / 2],
       [x + 4, y + height - 3],

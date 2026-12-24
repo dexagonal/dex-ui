@@ -8,7 +8,7 @@ import {
   type Viewport,
 } from '@dexagonal/panels'
 import type { PanelWorkspace } from './workspace.js'
-import type { Mode } from './options.js'
+import type { Mode, Theme } from './options.js'
 import { button, cleanup, el } from './elements.js'
 import { measureFrame } from './desktop.js'
 import { addSwitcher } from './chrome.js'
@@ -17,7 +17,6 @@ import { TabStrips } from './tab-strip.js'
 import { Skin } from './skin.js'
 import { Frames } from './frames.js'
 import { stripPreview } from './strip-preview.js'
-import { backgroundMasks } from './appearance.js'
 
 export class Surface {
   readonly preview = stripPreview(this)
@@ -221,8 +220,11 @@ export class Surface {
   tab(id: string) {
     return this.doc.getElementById(this.host.prefix + id + '-tab') ?? this.host.bodies.get(id) ?? null
   }
+  group(id: string) {
+    return this.projection.groups.find((g) => g.tabs.includes(id))
+  }
   groupAction(id: string) {
-    const group = this.projection.groups.find((g) => g.tabs.includes(id))
+    const group = this.group(id)
     return group?.collapsed ? 'expand' : group?.collapsible ? 'collapse' : undefined
   }
   focusControl(target: HTMLElement | null) {
@@ -355,7 +357,7 @@ export class Surface {
     const design = this.host.appearance
     if (this.projection.compact || design?.components || design?.group) return false
     const id = this.host.store.layout.focus
-    const group = this.projection.groups.find((g) => g.tabs.includes(id))
+    const group = this.group(id)
     if (group && (group.active !== id || group.floating)) return false
     if (group) {
       this.#previous = id
@@ -436,7 +438,11 @@ export class Surface {
   }
   position(p: Projection) {
     this.#frames.position(p)
-    backgroundMasks.get(this.root)?.(p.groups, this.skin)
+    this.#frames.mask(this.root)
+  }
+  setTheme(theme: Theme) {
+    this.root.dataset.dexTheme = theme
+    this.#frames.mask(this.root)
   }
   destroy() {
     this.preview.close()

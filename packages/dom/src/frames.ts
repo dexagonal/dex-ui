@@ -1,6 +1,6 @@
 import type { Projection, Rect } from '@dexagonal/panels'
 import type { Surface } from './surface.js'
-import { styleFields, resolveAppearance, type PanelStyle } from './appearance.js'
+import { backgroundMasks, styleFields, resolveAppearance, type PanelStyle } from './appearance.js'
 import { addGroup, addDivider } from './chrome.js'
 import { rect } from './elements.js'
 import { paintMaterial, placeBody, type Contours } from './material.js'
@@ -26,6 +26,9 @@ export class Frames {
   #frames = new Map<string, Frame>()
   #dividers: HTMLElement[] = []
 
+  mask(root: HTMLElement) {
+    backgroundMasks.get(root)?.(this.#frames.values())
+  }
   clear() {
     this.#frames.clear()
     this.#dividers = []

@@ -32,23 +32,21 @@ export function panelBackground(layer: Background): Background {
     const root = element.parentElement!
     const stop = typeof layer === 'function' ? layer(context) : undefined
     if (typeof layer === 'string') element.style.background = layer
-    let themeRadius: number | undefined
     let previous: string | undefined
-    backgroundMasks.set(root, (groups, styles) => {
+    backgroundMasks.set(root, (frames) => {
       let path = ''
-      for (const group of groups) {
-        if (group.floating) continue
-        const { shape, tokens } = styles.resolve(group)
-        if (shape) path += perimeter(group.rect, shape)
-        else {
-          themeRadius ??= parseFloat(
-            element.ownerDocument.defaultView!.getComputedStyle(root).getPropertyValue('--dx-radius'),
-          )
-          path += perimeter(group.rect, {
+      for (const { group, bounds, style } of frames) {
+        if (!bounds || group.dataset.floating === 'true') continue
+        // Resolve CSS lengths (including rem, calc and inherited variables) on the actual frame.
+        path += perimeter(
+          bounds,
+          style.shape ?? {
             type: 'round',
-            size: tokens?.['--dx-radius'] ? parseFloat(tokens['--dx-radius']) : themeRadius,
-          })
-        }
+            size: parseFloat(
+              group.ownerDocument.defaultView!.getComputedStyle(group).borderTopLeftRadius,
+            ),
+          },
+        )
       }
       if (path === previous) return
       previous = path

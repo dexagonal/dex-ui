@@ -52,7 +52,7 @@ export class Skin {
       element.textContent = label
     }
     element.dataset.part = key
-    const group = s.projection.groups.find((g) => g.active === id || g.tabs.includes(id))
+    const group = s.group(id)
     const dispose = render({
       element,
       host: s.host,

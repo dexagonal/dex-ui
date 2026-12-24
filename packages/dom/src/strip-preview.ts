@@ -75,7 +75,7 @@ export function stripPreview(s: Surface) {
     s.chrome.append(box)
     const z = panel.style.zIndex
     panel.style.zIndex = '1801'
-    placeBody(box, panel, group.overlay, style, bar.offsetHeight, new Map())
+    const halo = placeBody(box, panel, group.overlay, style, bar.offsetHeight, new Map())
     current = id
     sticky = !hover
     panel.hidden = false
@@ -97,9 +97,10 @@ export function stripPreview(s: Surface) {
     ]
     release = (visible) => {
       for (const fn of off) fn()
-      const halo = box.previousElementSibling
-      if (halo?.classList.contains('dx-halo')) halo.remove()
+      halo?.remove()
       box.remove()
+      // Another window may already have adopted and positioned the live body.
+      if (panel.parentElement !== s.root) return
       panel.style.zIndex = z
       if (visible?.has(id)) return
       panel.hidden = true

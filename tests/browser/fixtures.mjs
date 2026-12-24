@@ -44,3 +44,28 @@ export async function shift(p, item, x, y, release = true) {
   await p.mouse.move(b.x + b.width / 2 + x, b.y + b.height / 2 + y, { steps: 6 })
   if (release) await p.mouse.up()
 }
+
+// Isolate the shared layer so a deliberately soft outer glow cannot be mistaken
+// for a leak. Sample the painted result, not just a serialized CSS path.
+export async function sampleBackdrop(p, points) {
+  const png = await p.screenshot({
+    scale: 'css',
+    style: `.dx-surface { background: black !important }
+      .dx-surface > :not(.dx-backdrop), .dx-backdrop > * { visibility: hidden !important }
+      .dx-backdrop { background: magenta !important; z-index: 1 !important }`,
+  })
+  return p.evaluate(
+    async ({ pixels, points }) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + pixels
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return points.map(([x, y]) => ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data[0] > 128)
+    },
+    { pixels: png.toString('base64'), points },
+  )
+}

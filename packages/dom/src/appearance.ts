@@ -1,4 +1,4 @@
-import type { Group } from '@dexagonal/panels'
+import type { Group, Rect } from '@dexagonal/panels'
 import type { PanelWorkspace } from './workspace.js'
 
 export interface Material {
@@ -102,7 +102,7 @@ export type Background = string | ((context: BackgroundContext) => void | (() =>
 // Optional materials subscribe per surface, including during uncommitted splitter gestures.
 export const backgroundMasks = new WeakMap<
   HTMLElement,
-  (groups: readonly Group[], styles: { resolve(group: Group): PanelStyle }) => void
+  (frames: Iterable<{ group: HTMLElement; bounds?: Rect; style: PanelStyle }>) => void
 >()
 export interface Appearance extends Preferences {
   /** Applied in order. A panel cannot change its permissions through presentation. */

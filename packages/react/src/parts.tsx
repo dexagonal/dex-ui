@@ -56,20 +56,20 @@ function Portal({ entry }: { entry: Entry }) {
 
 /** A single React tree preserves context even when a panel moves between documents. */
 export class ComponentSlots {
-  private entries = new Map<number, Entry>()
-  private revision = 0
-  private next = 0
-  private listeners = new Set<() => void>()
+  #entries = new Map<number, Entry>()
+  #revision = 0
+  #next = 0
+  #listeners = new Set<() => void>()
   subscribe = (notify: () => void) => {
-    this.listeners.add(notify)
+    this.#listeners.add(notify)
     return () => {
-      this.listeners.delete(notify)
+      this.#listeners.delete(notify)
     }
   }
-  snapshot = () => this.revision
-  private update() {
-    ++this.revision
-    for (const notify of this.listeners) notify()
+  snapshot = () => this.#revision
+  #update() {
+    ++this.#revision
+    for (const notify of this.#listeners) notify()
   }
   bind(appearance?: Appearance, components?: Components): Appearance | undefined {
     if (!components) return appearance
@@ -81,19 +81,25 @@ export class ComponentSlots {
         const { element } = context
         const target = element.ownerDocument.createElement('span')
         target.className = 'dx-slot'
-        const key = ++this.next
-        this.entries.set(key, { key, Component, context, target, nodes: Array.from(element.childNodes) })
-        this.update()
+        const key = ++this.#next
+        this.#entries.set(key, {
+          key,
+          Component,
+          context,
+          target,
+          nodes: Array.from(element.childNodes),
+        })
+        this.#update()
         return () => {
-          this.entries.delete(key)
-          this.update()
+          this.#entries.delete(key)
+          this.#update()
         }
       }
     }
     return { ...appearance, components: parts }
   }
   content() {
-    return Array.from(this.entries.values(), (entry) => <Portal entry={entry} key={entry.key} />)
+    return Array.from(this.#entries.values(), (entry) => <Portal entry={entry} key={entry.key} />)
   }
 }
 export function Chrome({ slots }: { slots: ComponentSlots }) {
