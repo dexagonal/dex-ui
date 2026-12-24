@@ -12,12 +12,14 @@ import type { Mode } from './options.js'
 import { button, cleanup, el } from './elements.js'
 import { measureFrame } from './desktop.js'
 import { addSwitcher } from './chrome.js'
+import { TabStrips } from './tab-strip.js'
 
 import { Skin } from './skin.js'
 import { Frames } from './frames.js'
 
 export class Surface {
   readonly skin = new Skin(this)
+  readonly strips = new TabStrips()
   readonly doc: Document
   readonly win: Window
   readonly chrome: HTMLElement
@@ -89,6 +91,12 @@ export class Surface {
       if (!resizeFrame) resizeFrame = this.win.requestAnimationFrame(resize)
     })
     observer.observe(root)
+    // Both pointer actions and shortcuts can focus controls in a different
+    // window. Capture the input before a tab or divider consumes the event.
+    const pointerInput = (pointer: boolean) => {
+      if (this.chrome.hasAttribute('data-pointer') === pointer) return
+      for (const s of host.windows.values()) s.chrome.toggleAttribute('data-pointer', pointer)
+    }
     this.dispose.push(
       () => {
         observer.disconnect()
@@ -112,12 +120,14 @@ export class Surface {
         this.doc,
         'pointerdown',
         (e) => {
+          pointerInput(true)
           if (!this.menu || this.menu.contains(e.target as Node)) return
           const trigger = (e.target as Element).closest?.('[data-action=menu]')
           if (!this.chrome.contains(trigger)) this.closeMenu()
         },
         true,
       ),
+      cleanup(this.doc, 'keydown', () => pointerInput(false), true),
       cleanup(this.doc, 'keydown', (e) => {
         const active = this.doc.activeElement
         if (
@@ -215,7 +225,8 @@ export class Surface {
     target.focus({ preventScroll: true })
     // Firefox can use the first request to activate a different window.
     // Retry only when the intended control still hasn't received focus.
-    if (previous !== target && this.doc.activeElement === previous) target.focus()
+    if (previous !== target && this.doc.activeElement === previous) target.focus({ preventScroll: true })
+    if (target.dataset.tab) this.strips.focus(target.dataset.tab)
   }
   announce(message: string) {
     this.win.clearTimeout(this.timeout)
@@ -338,7 +349,10 @@ export class Surface {
     const id = this.host.store.layout.focus
     const group = this.projection.groups.find((g) => g.tabs.includes(id))
     if (group && (group.active !== id || group.floating)) return false
-    if (group) this.previous = id
+    if (group) {
+      this.previous = id
+      this.strips.focus(id)
+    }
     this.frames.highlight(id)
     return true
   }
@@ -375,6 +389,7 @@ export class Surface {
     if (!p.compact || p.groups[1]?.active !== this.sheet) this.sheet = undefined
     this.root.dataset.compact = String(p.compact)
     this.root.dataset.mode = this.mode
+    this.strips.reset(focusOnly)
     this.skin.reset()
     this.chrome.replaceChildren()
     if (!p.groups.length) {
@@ -407,13 +422,6 @@ export class Surface {
         replacement ?? (oldGroup === focus ? (this.host.bodies.get(focus) ?? null) : null),
       )
     }
-    for (const selected of this.chrome.querySelectorAll<HTMLElement>('[aria-selected=true]')) {
-      if (
-        selected.parentElement &&
-        selected.parentElement.scrollWidth > selected.parentElement.clientWidth
-      )
-        selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    }
   }
   position(p: Projection) {
     this.frames.position(p)
@@ -424,6 +432,7 @@ export class Surface {
     for (const fn of this.dispose.splice(0)) fn()
     this.win.clearTimeout(this.timeout)
     for (const node of this.root.querySelectorAll(':scope > dialog.dx-dialog')) node.remove()
+    this.strips.reset()
     this.skin.dispose()
     this.frames.clear()
     this.chrome.remove()

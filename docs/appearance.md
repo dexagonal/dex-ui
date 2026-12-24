@@ -78,7 +78,7 @@ React components receive the original controls as `children`. Render them to kee
 import { Panels, type Components } from '@dexagonal/panels-react'
 
 const components: Components = {
-  Tab: ({ label, selected }) => selected ? <strong>{label}</strong> : <span>{label}</span>,
+  Tab: ({ children }) => <><span aria-hidden="true">◆</span>{children}</>,
   DragHandle: () => <span aria-hidden="true">⠿</span>,
   Actions: ({ children }) => <>{children}</>
 }
@@ -91,6 +91,24 @@ const workspaceView = (
 ```
 
 Use CSS for simple backgrounds such as `background: 'url(/grid.webp) center / cover'`. A callback receives an inert layer and the owning window ID. It can return a disposer. `videoBackground(url, posterCSS)` uses muted looping video. `shaderBackground({ fragment })` accepts a trusted WebGL 1 fragment with `varying vec2 uv`, `uniform float time` and `uniform vec2 resolution`. Both helpers live in the optional `@dexagonal/panels-dom/materials` entry point.
+
+### Tab strips
+
+Dex brings the selected tab into view inside its own strip after layout, including when a React icon loads or header actions change width. The compact switcher and detached windows use the same behaviour. Users can scroll away to browse other tabs. Keep the built-in `children` for a title that truncates with an ellipsis.
+
+Use `tabs.gap` and `tabs.padding` for spacing. Set `tabs.active` and `tabs.inactive` for label colours and `tabs.selection` for the pill or boxed fill. The hover and selection backgrounds use the same inset and leave the button size unchanged. To customise them, add these CSS properties to `defaults.tokens` or a group style.
+
+| Property | Default |
+| --- | --- |
+| `--dx-tab-highlight-inset` | `4px 0` for pill and boxed tabs, `0` otherwise |
+| `--dx-tab-radius` | `100px` for pill, `5px` for boxed, the button radius otherwise |
+| `--dx-hover` | Theme hover colour |
+| `--dx-tab-underline-inset` | `8px` on each side |
+| `--dx-tab-underline-height` | `2px` |
+| `--dx-tab-underline-radius` | `3px` |
+| `--dx-tab-underline-color` | `var(--dx-accent)` |
+
+Pointer selection keeps focus on the tab so arrow keys work immediately. Keyboard navigation shows the focus ring. When resizing, the grip highlights on pointer grab and grows on keyboard focus.
 
 ## GPUI
 
