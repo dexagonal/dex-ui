@@ -283,6 +283,22 @@ impl Probe {
         notes
     }
 
+    async fn wait_for_preview(&self, cx: &AsyncApp) {
+        // The hover timer starts on the foreground executor. A software-rendered
+        // frame can delay it, so wait for the real transition before moving in.
+        let start = std::time::Instant::now();
+        while cx.update(|cx| self.board.read(cx).preview("main").is_none()) {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "hover preview did not open"
+            );
+            cx.background_executor()
+                .timer(Duration::from_millis(20))
+                .await;
+        }
+        eprintln!("Hover preview appeared after {:?}", start.elapsed());
+    }
+
     fn enter_preview(&self, cx: &mut App) -> XY {
         let board = self.board.read(cx);
         assert_eq!(board.preview("main"), Some("notes"));
@@ -806,7 +822,7 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         cx.update(|cx|test.groups(cx));
         frame(cx).await;
         let notes = cx.update(|cx|test.preview_hover(cx));
-        frame(cx).await;
+        test.wait_for_preview(cx).await;
         let editor = cx.update(|cx|test.enter_preview(cx));
         frame(cx).await;
         cx.update(|cx|test.edit_preview(editor,cx));

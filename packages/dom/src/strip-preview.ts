@@ -33,14 +33,14 @@ export function stripPreview(s: Surface) {
   function hover(tab: HTMLElement, group: Group, style: CollapseStyle) {
     tab.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch' || e.buttons || sticky) return
-      cancel()
-      if (current !== tab.dataset.tab)
-        timer = s.win.setTimeout(
-          () => {
-            if (tab.isConnected && !s.menu) activate(tab, group, style.hover!, true)
-          },
-          limit(style.hoverDelay, 300, 0, 5000),
-        )
+      if (current === tab.dataset.tab) return cancel()
+      close()
+      timer = s.win.setTimeout(
+        () => {
+          if (tab.isConnected && !s.menu) activate(tab, group, style.hover!, true)
+        },
+        limit(style.hoverDelay, 300, 0, 5000),
+      )
     })
     tab.addEventListener('pointerleave', leave)
   }
