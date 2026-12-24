@@ -380,9 +380,8 @@ fn cannot_refloat_to_resize_a_fixed_panel() {
     assert_eq!(moved.apply(&float(frame), &c), Err(Error::Target));
 }
 
-#[test]
-fn linked_rows_align_on_first_projection_despite_different_minima() {
-    let (_, mut c) = start();
+fn linked_grid() -> (Layout, Catalog, Viewport) {
+    let (_, mut rules) = start();
     let row = |a: &str, b: &str| Node::Split {
         first: Box::new(Node::stack(a)),
         second: Box::new(Node::stack(b)),
@@ -391,22 +390,58 @@ fn linked_rows_align_on_first_projection_despite_different_minima() {
         link: Some("grid".into()),
         collapsed: None,
     };
-    c.get_mut("c").unwrap().min_width = 360.;
-    let layout = Layout::new(Node::split(Axis::Y, 0.5, row("a", "b"), row("c", "d")), "a");
-    let result = layout
-        .project(
-            MAIN,
-            Viewport {
-                width: 997.,
-                height: 661.,
-                gap: 9.,
-                compact: false,
-            },
-            &c,
-        )
-        .unwrap();
+    let viewport = Viewport {
+        width: 997.,
+        height: 661.,
+        gap: 9.,
+        compact: false,
+    };
+    rules.get_mut("c").unwrap().min_width = 360.;
+    let initial = Layout::new(Node::split(Axis::Y, 0.5, row("a", "b"), row("c", "d")), "a");
+    (initial, rules, viewport)
+}
+
+#[test]
+fn linked_rows_align_on_first_projection_despite_different_minima() {
+    let (layout, rules, viewport) = linked_grid();
+    let result = layout.project(MAIN, viewport, &rules).unwrap();
     assert_eq!(result.dividers[1].offset, 360.);
     assert_eq!(result.dividers[1].offset, result.dividers[2].offset);
+}
+
+#[test]
+fn locked_collapsed_row_blocks_linked_resize_but_allows_expansion() {
+    let (initial, mut rules, viewport) = linked_grid();
+    let folded = initial
+        .apply(&Command::Collapse { id: "a".into() }, &rules)
+        .unwrap();
+    assert!(folded.project(MAIN, viewport, &rules).unwrap().dividers[2].enabled);
+    rules.get_mut("b").unwrap().resize = false;
+    let scene = folded.project(MAIN, viewport, &rules).unwrap();
+    assert_eq!(scene.dividers[1].offset, 44.);
+    assert_eq!(scene.dividers[1].toggle.as_deref(), Some("a"));
+    assert!(!scene.dividers[2].enabled);
+    assert_eq!(scene.dividers[2].toggle, None);
+    assert_eq!(scene.dividers[2].offset, 360.);
+    let drag = Command::Resize {
+        window: MAIN.into(),
+        path: "1".into(),
+        ratio: 0.5,
+    };
+    assert_eq!(folded.apply(&drag, &rules), Err(Error::ResizeDisabled));
+    let expanded = folded
+        .apply(
+            &Command::Expand {
+                id: "a".into(),
+                select: false,
+            },
+            &rules,
+        )
+        .unwrap();
+    assert_eq!(
+        expanded.project(MAIN, viewport, &rules).unwrap().dividers[1].offset,
+        360.
+    );
 }
 
 #[test]

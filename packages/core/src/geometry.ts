@@ -92,7 +92,15 @@ function min(n: Node, axis: Axis, c: Catalog, gap: number): number {
   return n.axis === axis ? a + b + gap : Math.max(a, b)
 }
 
-function arrange(n: Node, p: Projection, c: Catalog, r: Rect, path: string, gap: number) {
+function arrange(
+  n: Node,
+  p: Projection,
+  c: Catalog,
+  r: Rect,
+  path: string,
+  gap: number,
+  locked: Set<string>,
+) {
   if (n.kind === 'stack') {
     p.groups.push({ rect: r, tabs: [...n.tabs], active: n.active, floating: false })
     return
@@ -106,6 +114,8 @@ function arrange(n: Node, p: Projection, c: Catalog, r: Rect, path: string, gap:
   const offset = clamp(Math.round(span * ratio), low, high)
   const rect = { ...r, [axis]: r[axis] + offset, [dim]: gap }
   const enabled = !collapsed && resizable(n, c)
+  // A folded track keeps its linked ratio, but its fixed strip must not clamp its peers.
+  if (collapsed && link && !resizable(n, c)) locked.add(link)
   const a = first.kind === 'stack' && first.active
   const b = second.kind === 'stack' && second.active
   const toggle = collapsed
@@ -131,7 +141,7 @@ function arrange(n: Node, p: Projection, c: Catalog, r: Rect, path: string, gap:
     const frame = leading
       ? { ...r, [dim]: offset }
       : { ...r, [axis]: r[axis] + offset + gap, [dim]: span - offset }
-    arrange(child, p, c, frame, path + (leading ? '0' : '1'), gap)
+    arrange(child, p, c, frame, path + (leading ? '0' : '1'), gap, locked)
     if (child.kind !== 'stack') continue
     const group = p.groups.at(-1)!
     if (enabled) group.collapsible = true
@@ -146,11 +156,12 @@ function arrange(n: Node, p: Projection, c: Catalog, r: Rect, path: string, gap:
     }
   }
 }
-function synchronize(dividers: Divider[]) {
+function synchronize(dividers: Divider[], locked: Set<string>) {
   const clamps = new Map<string, number>()
   const linked = dividers.filter((d) => d.link).map((d) => ({ ...d }))
   for (const d of dividers) {
     if (!d.link) continue
+    if (locked.has(d.link)) d.enabled = false
     for (const other of linked) {
       if (other.link !== d.link) continue
       d.enabled &&= other.enabled
@@ -183,8 +194,9 @@ export function project(s: Layout, window: string, v: Viewport, c: Catalog): Pro
     if (active) p.groups.push({ tabs: list, rect, active, floating: false })
     return p
   }
-  if (root) arrange(root, p, c, rect, '', gap)
-  const bounds = synchronize(p.dividers)
+  const locked = new Set<string>()
+  if (root) arrange(root, p, c, rect, '', gap, locked)
+  const bounds = synchronize(p.dividers, locked)
   if (root && bounds.size) {
     const copy = structuredClone(root)
     walk(copy, (n) => {
@@ -192,8 +204,8 @@ export function project(s: Layout, window: string, v: Viewport, c: Catalog): Pro
     })
     p.dividers = []
     p.groups = []
-    arrange(copy, p, c, rect, '', gap)
-    synchronize(p.dividers)
+    arrange(copy, p, c, rect, '', gap, locked)
+    synchronize(p.dividers, locked)
   }
   for (const { id, frame } of scene.floats) {
     const fw = clamp(w * frame.w, c[id]?.minWidth ?? 168, w)

@@ -162,6 +162,25 @@ test('docked groups respect fixed sizes and linked dividers retain their expande
   assert.throws(() => only.collapse('a'), refuses('target'))
 })
 
+test('a locked collapsed row disables linked resizing without blocking expansion', () => {
+  const row = (a, b) => split('x', 0.3, stack(a), stack(b), 'grid')
+  const initial = workspace(split('y', 0.5, row('a', 'b'), row('c', 'd')))
+  const rules = { a: {}, b: {}, c: { minWidth: 360 }, d: {} }
+  const store = new PanelStore(initial, rules)
+  store.collapse('a')
+  const locked = { ...rules, b: { resize: false } }
+  store.configure(locked)
+  const [, folded, peer] = project(store.layout, 'main', viewport, locked).dividers
+  assert.equal(folded.offset, 44)
+  assert.equal(folded.toggle, 'a')
+  assert.equal(peer.enabled, false)
+  assert.equal(peer.toggle, undefined)
+  assert.equal(peer.offset, 360)
+  assert.throws(() => store.dispatch({ ...resize, path: '1' }), refuses('resizeDisabled'))
+  store.expand('a')
+  assert.equal(project(store.layout, 'main', viewport, locked).dividers[1].offset, 360)
+})
+
 test('split and clone views share Rust placements, identity, permissions and projections', () => {
   compareTrace(fixture('copies'), fixture('copies-expected'))
 })

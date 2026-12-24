@@ -1,5 +1,6 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 const STRIP: f64 = 44.;
 
@@ -223,7 +224,15 @@ impl Node {
         }
     }
 
-    fn arrange(&self, out: &mut Projection, r: Rect, path: &str, gap: f64, c: &Rules<'_>) {
+    fn arrange(
+        &self,
+        out: &mut Projection,
+        r: Rect,
+        path: &str,
+        gap: f64,
+        c: &Rules<'_>,
+        locked: &mut BTreeSet<String>,
+    ) {
         match self {
             Self::Stack { tabs, active } => out.groups.push(Group {
                 rect: r,
@@ -255,6 +264,13 @@ impl Node {
                 let offset = (span * ratio).round().clamp(low, high);
                 let (a, rect, b) = r.divide(*axis, offset, gap);
                 let enabled = collapsed.is_none() && self.resizable(c);
+                // Folded tracks share the ratio and policy, never their fixed strip bounds.
+                if collapsed.is_some()
+                    && let Some(link) = link
+                    && !self.resizable(c)
+                {
+                    locked.insert(link.clone());
+                }
                 let toggle = match collapsed {
                     Some(Side::First) => first.tab_id(),
                     Some(Side::Second) => second.tab_id(),
@@ -277,7 +293,7 @@ impl Node {
                 for (child, frame, side, suffix) in
                     [(first, a, Side::First, '0'), (second, b, Side::Second, '1')]
                 {
-                    child.arrange(out, frame, &format!("{path}{suffix}"), gap, c);
+                    child.arrange(out, frame, &format!("{path}{suffix}"), gap, c, locked);
                     if child.tab_id().is_some()
                         && let Some(group) = out.groups.last_mut()
                     {
@@ -354,12 +370,13 @@ impl Layout {
             }
             return Ok(out);
         }
+        let mut locked = BTreeSet::new();
         if let Some(n) = &w.root {
-            n.arrange(&mut out, r, "", v.gap, c);
+            n.arrange(&mut out, r, "", v.gap, c, &mut locked);
         }
         // Linked tracks can have different minima. Clamp the shared preference
         // before projecting the affected grid without changing the saved ratio.
-        let bounds = out.synchronize();
+        let bounds = out.synchronize(&locked);
         if let Some(n) = &w.root
             && !bounds.is_empty()
         {
@@ -369,8 +386,8 @@ impl Layout {
             }
             out.groups.clear();
             out.dividers.clear();
-            adjusted.arrange(&mut out, r, "", v.gap, c);
-            out.synchronize();
+            adjusted.arrange(&mut out, r, "", v.gap, c, &mut locked);
+            out.synchronize(&locked);
         }
         for f in &w.floats {
             out.groups.push(Group {
@@ -388,7 +405,7 @@ impl Layout {
 }
 
 impl Projection {
-    fn synchronize(&mut self) -> Vec<(String, f64)> {
+    fn synchronize(&mut self, locked: &BTreeSet<String>) -> Vec<(String, f64)> {
         let mut clamps = Vec::new();
         let linked: Vec<_> = self
             .dividers
@@ -397,6 +414,9 @@ impl Projection {
             .cloned()
             .collect();
         for d in self.dividers.iter_mut().filter(|d| d.link.is_some()) {
+            if d.link.as_ref().is_some_and(|link| locked.contains(link)) {
+                d.enabled = false;
+            }
             for other in linked.iter().filter(|o| o.link == d.link) {
                 d.enabled &= other.enabled;
                 d.low = d.low.max(other.low / other.span * d.span);
