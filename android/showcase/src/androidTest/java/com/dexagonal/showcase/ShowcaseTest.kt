@@ -56,6 +56,21 @@ class ShowcaseTest {
 
     private fun compact() = ui.onAllNodesWithTag("switch-library").fetchSemanticsNodes().isNotEmpty()
 
+    @Test fun closingACopyDuringDragCancelsItsPreview() {
+        press(Key.C)
+        ui.onNodeWithTag("actions-scope.2").assertIsDisplayed()
+        ui.onNodeWithTag("title-scope.2", useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, 90f), delayMillis = 80)
+            moveTo(center + Offset(0f, 150f), delayMillis = 80)
+        }
+        ui.waitForIdle()
+        press(Key.X)
+        ui.onRoot().performTouchInput { up() }
+        ui.onNodeWithTag("actions-scope.2").assertDoesNotExist()
+        ui.onNodeWithTag("actions-scope").assertIsDisplayed()
+    }
+
     @Test fun repeatedCopiesAndShortcuts() {
         fun menu(id: String) = ui.onNodeWithTag("actions-$id")
         fun choose(id: String, label: String) {

@@ -64,17 +64,20 @@ internal fun Modifier.panelMotion(host: Host, id: String, kind: Handle, enabled:
 internal fun DragLayer(host: Host) {
     val drag = host.drag
     val motion = drag.current ?: return
+    // A keyboard edit can close the dragged copy before pointer disposal.
+    if (motion.revision != host.store.revision) return
     val drop = drag.preview(motion)
     val color = host.appearance.dropColor ?: host.theme.accent
     val density = LocalDensity.current
     val origin = drag.bounds.topLeft
     val hint = if (drop?.panel == null) "" else " · " + (host.labels.edgeNames[drop.edge] ?: drop.edge.name)
+    val label = host.store.panel(motion.id).title + hint
     Box(Modifier.fillMaxSize().zIndex(8f).clearAndSetSemantics {}) {
         if (drop != null) {
             val shape = RoundedCornerShape(host.appearance.dropRadius.bounded(host.theme.radius.value,128f))
             val group = PanelGroup(listOf(motion.id), motion.id, compact = !host.docked)
             Box(Modifier.placement(drop.rect, origin)) {
-                host.appearance.Part(PanelPart.DropIndicator, group, label = host.store.panel(motion.id).title + hint) {
+                host.appearance.Part(PanelPart.DropIndicator, group, label = label) {
                     Box(Modifier.fillMaxSize().background(color.copy(alpha = host.appearance.dropOpacity.bounded(0.14f,1f)), shape)
                         .border(2.dp, color, shape))
                 }
@@ -84,7 +87,7 @@ internal fun DragLayer(host: Host) {
             .coerceIn(0.dp, (with(density) { drag.bounds.width.toDp() } - 175.dp).coerceAtLeast(0.dp))
         val y = with(density) { (motion.point.y - origin.y).toDp() - 58.dp }
             .coerceIn(0.dp, (with(density) { drag.bounds.height.toDp() } - 52.dp).coerceAtLeast(0.dp))
-        Text(host.store.panel(motion.id).title + hint, color = MaterialTheme.colorScheme.onPrimary,
+        Text(label, color = MaterialTheme.colorScheme.onPrimary,
             style = MaterialTheme.typography.labelLarge, maxLines = 1,
             modifier = Modifier.absoluteOffset(x, y).widthIn(max = 175.dp)
                 .background(color, RoundedCornerShape(10.dp)).padding(12.dp))
