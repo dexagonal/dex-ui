@@ -128,20 +128,32 @@ impl PanelWindow {
                     b.perform(Command::Focus { id: panel.clone() }, cx);
                     return;
                 }
-                if event.click_count == 2
-                    && let Handle::Split(split, _) = &handle
-                {
-                    b.perform(
-                        Command::Resize {
-                            window: id.clone(),
-                            path: split.path.clone(),
-                            ratio: 0.5,
-                        },
-                        cx,
-                    )
-                } else {
-                    b.begin(&id, handle.clone(), screen, cx)
+                if let Handle::Split(split, _) = &handle {
+                    if event.click_count == 2 {
+                        if (!event.modifiers.shift || !split.enabled)
+                            && let Some(panel) = &split.toggle
+                            && let Some(command) = b.group_action(panel)
+                        {
+                            b.perform(command, cx);
+                            return;
+                        }
+                        if split.enabled {
+                            b.perform(
+                                Command::Resize {
+                                    window: id.clone(),
+                                    path: split.path.clone(),
+                                    ratio: 0.5,
+                                },
+                                cx,
+                            );
+                        }
+                        return;
+                    }
+                    if !split.enabled {
+                        return;
+                    }
                 }
+                b.begin(&id, handle.clone(), screen, cx)
             });
         }
     }
@@ -211,18 +223,7 @@ impl PanelWindow {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let state = self.panels.read(cx);
-        let factory = state.options.content.clone();
-        let info = PanelFrame {
-            source: state.displayed_layout().source(&id).into(),
-            id: id.clone(),
-            window: self.id.clone(),
-            body: r,
-            style,
-            theme: state.theme(),
-            dark: state.dark(),
-        };
-        let content = factory(info, window, cx);
+        let content = self.panel_content(&id, r, style, window, cx);
         let board = self.panels.clone();
         box_at(r)
             .id(format!("body-{id}"))
@@ -237,11 +238,40 @@ impl PanelWindow {
             .child(content)
             .into_any_element()
     }
+
+    pub(super) fn panel_content(
+        &self,
+        id: &str,
+        r: Rect,
+        style: PanelStyle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let state = self.panels.read(cx);
+        let factory = state.options.content.clone();
+        let info = PanelFrame {
+            source: state.displayed_layout().source(id).into(),
+            id: id.to_owned(),
+            window: self.id.clone(),
+            body: r,
+            style,
+            theme: state.theme(),
+            dark: state.dark(),
+        };
+        factory(info, window, cx)
+    }
 }
 
 impl Render for PanelWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.metrics.set(Metrics::from_window(window, cx));
+        let next = Metrics::from_window(window, cx);
+        let old = self.metrics.replace(next);
+        if (old.width, old.height) != (next.width, next.height)
+            && self.panels.read(cx).preview(&self.id).is_some()
+        {
+            self.panels.update(cx, |b, _| b.clear_preview());
+            self.foreground = None;
+        }
         self.sync_menu_focus(window, cx);
         let board = self.panels.read(cx);
         let here = board.menu.as_ref().is_some_and(|(id, _)| id == &self.id);
@@ -305,6 +335,9 @@ impl PanelWindow {
             .or_else(|| scene.groups.first())
             .map(|g| g.active.as_str())
             .unwrap_or_default();
+        if board.appearance().clip_background_to_panels {
+            root = root.child(background::cutouts(board, scene))
+        }
         root = root.child(self.toolbar(board, active));
         if scene.groups.is_empty() {
             root = root.child(self.empty(board))
@@ -315,13 +348,17 @@ impl PanelWindow {
         for group in &scene.groups {
             let board = self.panels.read(cx);
             let style = board.style(group, &group.active);
-            let frame = body(group.rect, &style);
             root = root.child(self.group(group, board, scene.compact, &style));
+            if group.collapsed.is_some() {
+                continue;
+            }
+            let frame = body(group.rect, &style);
             root = root.child(self.content(group.active.clone(), frame, style, window, cx));
             if group.floating && self.panels.read(cx).policy(&group.active).resize {
                 root = root.child(self.corner(group, frame, self.panels.read(cx)));
             }
         }
+        root = root.children(self.overlay(scene, window, cx));
         let board = self.panels.read(cx);
         root.children(self.drag_feedback(board, scene))
             .children(self.menu(board, scene))

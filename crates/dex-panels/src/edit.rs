@@ -24,6 +24,7 @@ impl Node {
                 ratio,
                 axis,
                 link,
+                collapsed,
             } => match (first.remove(id), second.remove(id)) {
                 (Some(a), Some(b)) => Some(Self::Split {
                     first: Box::new(a),
@@ -31,6 +32,7 @@ impl Node {
                     ratio,
                     axis,
                     link,
+                    collapsed,
                 }),
                 (a, b) => a.or(b),
             },
@@ -48,14 +50,75 @@ impl Node {
         }
     }
 
+    pub(crate) fn set_collapsed(
+        &mut self,
+        id: &str,
+        collapse: bool,
+        select: bool,
+        c: &Rules<'_>,
+    ) -> Result<String> {
+        let Self::Split {
+            first,
+            second,
+            collapsed,
+            ..
+        } = self
+        else {
+            return Err(Error::Target);
+        };
+        let side = if first.contains(id) {
+            Side::First
+        } else {
+            Side::Second
+        };
+        let child = if side == Side::First {
+            &mut **first
+        } else {
+            &mut **second
+        };
+        let Self::Stack { active, .. } = child else {
+            return child.set_collapsed(id, collapse, select, c);
+        };
+        if collapse {
+            if collapsed.is_some() {
+                return Err(Error::Target);
+            }
+            let focus = active.clone();
+            if !first.resizable(c) || !second.resizable(c) {
+                return Err(Error::ResizeDisabled);
+            }
+            *collapsed = Some(side);
+            Ok(focus)
+        } else {
+            if *collapsed != Some(side) {
+                return Err(Error::Target);
+            }
+            *collapsed = None;
+            if select {
+                *active = id.to_owned();
+            }
+            Ok(active.clone())
+        }
+    }
+
     fn insert(&mut self, id: &str, target: Option<&str>, zone: Zone) -> Result<()> {
-        if let Self::Split { first, second, .. } = self {
-            if let Some(t) = target {
-                return if first.contains(t) { first } else { second }.insert(id, target, zone);
+        if let Self::Split {
+            first,
+            second,
+            collapsed,
+            ..
+        } = self
+            && (target.is_some() || zone == Zone::Stack)
+        {
+            let side = if target.is_none_or(|t| first.contains(t)) {
+                Side::First
+            } else {
+                Side::Second
+            };
+            if *collapsed == Some(side) {
+                *collapsed = None;
             }
-            if zone == Zone::Stack {
-                return first.insert(id, None, zone);
-            }
+            return if side == Side::First { first } else { second }.insert(id, target, zone);
         }
         let edge = match zone {
             Zone::Top | Zone::Bottom => Axis::Y,

@@ -57,6 +57,37 @@ final class PanelStoreTests: XCTestCase {
         XCTAssertThrowsError(try PanelStore(panels: reloaded.registered, layout: saved))
     }
 
+    @MainActor func testCollapsedGroupsSurviveHistoryRestorationAndCompactProjection() throws {
+        var rules = PanelPolicy()
+        rules.split = true
+        let panels = [Panel("a", title: "A", icon: "star", policy: rules), Panel("b", title: "B", icon: "plus")]
+        let size = CGSize(width: 940, height: 680)
+        XCTAssertEqual(PanelBindings().values[.toggleGroup]?.title, "⌥⇧H")
+        for axis in [PanelAxis.x, .y] {
+            let store = try PanelStore(panels: panels, layout: source)
+            XCTAssertEqual(store.split("a", axis: axis), "a.2")
+            let before = try XCTUnwrap(store.project(size, gap: 12)?.groups.first)
+            store.collapse("b")
+            XCTAssertEqual(store.focus, "a")
+            let rail = try XCTUnwrap(store.project(size, gap: 12)?.groups.first)
+            XCTAssertEqual(rail.tabs, ["a", "b"])
+            XCTAssertEqual(rail.collapsed, axis.rawValue)
+            XCTAssertEqual(axis == .x ? rail.rect.w : rail.rect.h, 44)
+            store.undo()
+            XCTAssertEqual(store.project(size, gap: 12)?.groups.first, before)
+            store.redo()
+            let restored = try PanelStore(panels: panels, layout: store.snapshot())
+            XCTAssertEqual(restored.project(CGSize(width: 120, height: 90), gap: 12)?.compact, true)
+            XCTAssertEqual(restored.project(size, gap: 12)?.groups.first, rail)
+            restored.expand("b")
+            XCTAssertEqual(restored.project(size, gap: 12)?.groups.first, before)
+            restored.undo()
+            restored.expand("b", select: true)
+            XCTAssertEqual(restored.focus, "b")
+            XCTAssertEqual(restored.project(size, gap: 12)?.groups.first?.rect, before.rect)
+        }
+    }
+
     @MainActor func testDockAndRestore() throws {
         let panels = [Panel("a", title: "A", icon: "star"), Panel("b", title: "B", icon: "plus")]
         let store = try PanelStore(panels: panels, layout: source)

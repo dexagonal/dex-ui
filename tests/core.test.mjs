@@ -55,6 +55,113 @@ test('replays Rust layouts, refusals and exact pixel geometry', () => {
   compareTrace(trace, fixture('expected'))
 })
 
+test('collapsing nested tab groups matches Rust commands and pixel geometry', () => {
+  compareTrace(fixture('collapse'), fixture('collapse-expected'))
+})
+
+test('a saved strip restores its selection and ratio, with history and narrow viewports', () => {
+  const { start, catalog } = fixture('collapse')
+  const store = new PanelStore(start, catalog)
+  store.collapse('c')
+  const saved = parseLayout(JSON.stringify(store.layout), catalog)
+  const right = (width) => project(saved, 'main', { ...viewport, width }, catalog)
+  assert.equal(right(600).groups.at(-1).rect.w, 44)
+  assert.equal(right(600).groups[0].rect.w, 547)
+  assert.equal(right(210).compact, true)
+  assert.deepEqual(right(210).groups[0].tabs, ['a', 'b', 'c', 'd'])
+  const fresh = new PanelStore(saved, catalog)
+  fresh.expand('c')
+  assert.equal(fresh.layout.focus, 'd')
+  assert.equal(fresh.layout.windows[0].root.ratio, 0.62)
+  const fit = project(fresh.layout, 'main', { ...viewport, width: 360 }, catalog)
+  assert.equal(fit.groups.at(-1).rect.w, 168)
+  fresh.history('undo')
+  assert.deepEqual(fresh.layout, saved)
+  fresh.history('redo')
+  assert.equal(fresh.layout.windows[0].root.collapsed, undefined)
+  store.expand('c', true)
+  assert.equal(store.layout.focus, 'c')
+  store.history('undo')
+  assert.deepEqual(store.layout, saved)
+  store.history('undo')
+  assert.deepEqual(store.layout, start)
+  for (const collapsed of ['left', 'first', true]) {
+    const invalid = structuredClone(start)
+    invalid.windows[0].root.collapsed = collapsed
+    assert.throws(() => parseLayout(JSON.stringify(invalid), catalog), refuses('invalid'))
+  }
+})
+
+test('all four strips preview inside their sibling and restore the original split', () => {
+  const rules = { a: {}, b: {}, c: {} }
+  for (const axis of ['x', 'y']) {
+    const length = axis === 'x' ? 'w' : 'h'
+    for (const id of ['a', 'b']) {
+      const store = new PanelStore(workspace(split(axis, 0.39, stack('a'), stack('b', 'c'))), rules)
+      const scene = (v = viewport) => project(store.layout, 'main', v, rules)
+      const groups = scene().groups
+      store.collapse(id)
+      for (const projection of [scene(), scene({ width: 235, height: 191, gap: 9 })]) {
+        const rail = projection.groups.find((g) => g.collapsed)
+        const other = projection.groups.find((g) => !g.collapsed)
+        assert.equal(rail.collapsed, axis)
+        assert.equal(rail.rect[length], 44)
+        const overlay = rail.overlay
+        assert.ok(overlay[length] > 0)
+        for (const [pos, dim] of [
+          ['x', 'w'],
+          ['y', 'h'],
+        ]) {
+          assert.ok(overlay[pos] >= other.rect[pos])
+          assert.ok(overlay[pos] + overlay[dim] <= other.rect[pos] + other.rect[dim])
+        }
+        if (id === 'a') assert.equal(overlay[axis], other.rect[axis])
+        else assert.equal(overlay[axis] + overlay[length], other.rect[axis] + other.rect[length])
+      }
+      store.expand(id)
+      assert.deepEqual(scene().groups, groups)
+    }
+  }
+})
+
+test('a later policy lock allows recovery and blocks another collapse from either side', () => {
+  const store = new PanelStore(workspace(split('x', 0.6, stack('a'), stack('b', 'c'))), {
+    a: {},
+    b: {},
+    c: {},
+  })
+  store.collapse('c')
+  const rules = { a: {}, b: {}, c: { resize: false } }
+  store.configure(rules)
+  const projection = project(store.layout, 'main', viewport, rules)
+  assert.equal(projection.dividers[0].toggle, 'b')
+  store.expand('c')
+  assert.equal(store.layout.focus, 'b')
+  for (const id of ['a', 'b', 'c']) assert.throws(() => store.collapse(id), refuses('resizeDisabled'))
+  assert.ok(project(store.layout, 'main', viewport, rules).groups.every((g) => !g.collapsible))
+})
+
+test('docked groups respect fixed sizes and linked dividers retain their expanded ratio', () => {
+  const row = (a, b) => split('x', 0.34, stack(a), stack(b), 'column')
+  const layout = workspace(split('y', 0.5, row('a', 'b'), row('c', 'd')))
+  const rules = { a: {}, b: {}, c: {}, d: {} }
+  const store = new PanelStore(layout, rules)
+  store.collapse('a')
+  const scene = project(store.layout, 'main', viewport, rules)
+  assert.equal(scene.dividers[1].enabled, false)
+  assert.equal(scene.dividers[1].toggle, 'a')
+  assert.equal(scene.dividers[2].enabled, true)
+  assert.equal(scene.groups[0].rect.w, 44)
+  store.dispatch({ ...resize, path: '1', ratio: 0.6 })
+  store.expand('a')
+  assert.equal(store.layout.windows[0].root.first.ratio, 0.6)
+  const fixed = { ...rules, b: { resize: false } }
+  store.configure(fixed)
+  assert.throws(() => store.collapse('a'), refuses('resizeDisabled'))
+  const only = new PanelStore(workspace(stack('a')), { a: {} })
+  assert.throws(() => only.collapse('a'), refuses('target'))
+})
+
 test('split and clone views share Rust placements, identity, permissions and projections', () => {
   compareTrace(fixture('copies'), fixture('copies-expected'))
 })

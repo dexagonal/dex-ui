@@ -204,6 +204,17 @@ impl MenuRows<'_> {
                 rows.push(Row::action(b, action, id));
             }
         }
+        if let Some(command) = b.group_action(id) {
+            let label = if matches!(command, Command::Expand { .. }) {
+                "Expand group"
+            } else {
+                "Collapse group"
+            };
+            rows.push(
+                Row::new(b.t(label), Request::Command(command))
+                    .detail(b.shortcut_label(Action::ToggleGroup)),
+            );
+        }
         rows.push(Row::action(b, Action::PreviousPane, id));
         rows.push(Row::action(b, Action::NextPane, id));
         rows.push(Row::action(b, Action::Keys, id));

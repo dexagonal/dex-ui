@@ -5,6 +5,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PanelStoreTest {
+    @Test fun collapsePreservesSelectionAndSizes() {
+        val panels = listOf(Panel("a", "A", PanelPolicy(split = true)), Panel("b", "B"))
+        val source = """{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a","b"]},"floats":[]}]}"""
+        for (axis in PanelAxis.entries) {
+            val store = PanelStore(panels, source)
+            assertEquals(PanelChord("h"), store.bindings.values[PanelAction.ToggleGroup])
+            assertEquals("a.2", store.split("a", axis))
+            assertTrue(store.resize("", 0.63))
+            val order = store.order
+            assertTrue(store.collapse("b"))
+            assertEquals("a", store.focus)
+            val loaded = PanelStore(panels, store.snapshot())
+            assertTrue(loaded.expand("b"))
+            assertEquals("a", loaded.focus)
+            assertTrue(loaded.layout().contains("\"ratio\":0.63"))
+            loaded.undo()
+            assertTrue(loaded.layout().contains("\"collapsed\":\"first\""))
+            loaded.redo()
+            assertFalse(loaded.layout().contains("\"collapsed\""))
+            loaded.undo()
+            assertTrue(loaded.expand("b", select = true))
+            assertEquals("b", loaded.focus)
+            assertEquals(order, loaded.order)
+        }
+    }
+
     @Test fun copiesShareSourceAndPermissionsAcrossHistoryAndReload() {
         val rules = PanelPolicy(split = true, clone = true)
         val panels = listOf(Panel("a", "A", rules), Panel("b", "B"))

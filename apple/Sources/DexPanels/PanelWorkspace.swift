@@ -21,6 +21,9 @@ public struct PanelWorkspace<Content: View>: View {
     let settings: (() -> Void)?
     let content: (String, String) -> Content
     @State var pair: String?
+    @State var preview: String?
+    @State var keepPreview = false
+    @State var hoverTask: Task<Void, Never>?
     @State var pairAnchor: String?
     @FocusState var keyboardPane: String?
     @State var sheet: Panel?
@@ -78,12 +81,21 @@ public struct PanelWorkspace<Content: View>: View {
             }
             .coordinateSpace(name: token)
             .overlay { if let titleDrag { dragOverlay(titleDrag) } }
-            .background {
+            .backgroundPreferenceValue(PanelOutlines.self) { outlines in
                 if let layer = appearance.background {
-                    WorkspaceBackground(
+                    let background = WorkspaceBackground(
                         layer: layer, motion: motion && transparency, transparency: transparency)
+                    if appearance.clipBackgroundToPanels {
+                        GeometryReader { bounds in
+                            background.clipShape(
+                                PanelOutlines.mask(outlines, in: bounds), style: FillStyle(eoFill: true))
+                        }
+                    } else {
+                        background
+                    }
                 }
             }
+            .transformPreference(PanelOutlines.self) { $0 = [] }
             .background(theme.canvas)
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) {
                 _ in
@@ -94,12 +106,14 @@ public struct PanelWorkspace<Content: View>: View {
             .onChange(
                 of: Constraints(size: proxy.size, revision: store.revision, gap: theme.gap), initial: true
             ) {
+                if geometry != nil { dismissPreview() }
                 workspaceSize = proxy.size
                 geometry = wide ? store.project(proxy.size, gap: theme.gap) : nil
                 if let pair, store.panel(pair) == nil { self.pair = nil }
                 if let sheet, store.panel(sheet.id) == nil { self.sheet = nil }
                 if pair != store.focus { pairAnchor = store.focus }
             }
+            .onDisappear { dismissPreview() }
             .sheet(item: $sheet) { panel in
                 sheetContent(panel)
                     .presentationDetents([.medium, .large])
@@ -145,26 +159,25 @@ public struct PanelWorkspace<Content: View>: View {
 
     private func dock(_ layout: Projection) -> some View {
         ZStack(alignment: .topLeading) {
+            if preview != nil {
+                Color.clear.contentShape(Rectangle()).onTapGesture { dismissPreview() }
+                    .accessibilityHidden(true).zIndex(4)
+            }
             ForEach(layout.groups, id: \.active) { group in
-                let r = group.rect
-                card(
-                    group.tabs, active: group.active, compact: false, canPair: true, floating: group.floating
-                )
-                .frame(width: r.w, height: r.h)
-                .shadow(radius: group.floating ? 9 : 0)
-                .offset(x: r.x, y: r.y)
-                .zIndex(group.floating ? 3 : 0)
+                dockedGroup(group)
             }
             ForEach(layout.dividers, id: \.path) { d in
                 let x = d.axis == "x"
                 PanelDivider(
                     horizontal: x, extent: theme.gap, offset: d.offset, span: d.span,
                     low: d.low, high: d.high, enabled: d.enabled, label: labels.adjust, theme: theme,
-                    appearance: appearance, active: store.focus, guides: d.guides(in: layout.dividers)
+                    appearance: appearance, active: store.focus, guides: d.guides(in: layout.dividers),
+                    toggle: d.toggle.map { id in { toggleGroup(id) } }
                 ) {
                     store.resize(d.path, ratio: $0)
                 }
                 .frame(width: d.rect.w, height: d.rect.h)
+                .accessibilityIdentifier("divider-" + d.path)
                 .offset(x: d.rect.x, y: d.rect.y).zIndex(1)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

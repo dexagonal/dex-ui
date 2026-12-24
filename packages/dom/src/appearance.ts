@@ -17,7 +17,16 @@ export interface Shape {
   /** A closed path in unit coordinates. Do not repeat the first vertex. */
   points?: ReadonlyArray<readonly [number, number]>
 }
+export type StripAction = 'expand' | 'overlay' | 'none'
+export interface CollapseStyle {
+  tabs?: 'icons' | 'labels' | 'both'
+  click?: StripAction
+  hover?: StripAction
+  /** Dwell time in milliseconds before hover takes effect. */
+  hoverDelay?: number
+}
 export interface PanelStyle {
+  collapse?: CollapseStyle
   material?: Material
   shape?: Shape
   border?: {
@@ -65,6 +74,7 @@ export interface PartContext {
   selected: boolean
   compact: boolean
   floating: boolean
+  collapsed?: Group['collapsed']
   label: string
 }
 export type PartMount = (context: PartContext) => void | (() => void)
@@ -81,6 +91,11 @@ export interface BackgroundContext {
   transparency: boolean
 }
 export type Background = string | ((context: BackgroundContext) => void | (() => void))
+// Optional materials subscribe per surface, including during uncommitted splitter gestures.
+export const backgroundMasks = new WeakMap<
+  HTMLElement,
+  (groups: readonly Group[], styles: { resolve(group: Group): PanelStyle }) => void
+>()
 export interface Appearance extends Preferences {
   /** Applied in order. A panel cannot change its permissions through presentation. */
   defaults?: PanelStyle
@@ -102,21 +117,24 @@ export function resolveAppearance(
   return mergePanelStyles(a?.defaults, a?.workspace, a?.group?.(g), a?.panels?.[id], local)
 }
 
+export const styleFields = [
+  'material',
+  'collapse',
+  'shape',
+  'border',
+  'header',
+  'tabs',
+  'dragHandle',
+  'effects',
+  'tokens',
+] as const
+
 /** Merge partial styles by property without needing a live panel or a measured group. */
 export function mergePanelStyles(...layers: (PanelStyle | undefined)[]): PanelStyle {
   const result: PanelStyle = {}
   for (const layer of layers) {
     if (!layer) continue
-    for (const key of [
-      'material',
-      'shape',
-      'border',
-      'header',
-      'tabs',
-      'dragHandle',
-      'effects',
-      'tokens',
-    ] as const) {
+    for (const key of styleFields) {
       const patch = layer[key]
       if (patch) Object.assign(result, { [key]: { ...result[key], ...patch } })
     }

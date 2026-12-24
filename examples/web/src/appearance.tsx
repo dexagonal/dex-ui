@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { Appearance } from '@dexagonal/panels-dom'
-import { shaderBackground } from '@dexagonal/panels-dom/materials'
+import { panelBackground, shaderBackground } from '@dexagonal/panels-dom/materials'
 import type { Components } from '@dexagonal/panels-react'
 
 const aurora: Appearance = {
-  background: shaderBackground({ fps: 24 }),
+  background: panelBackground(shaderBackground({ fps: 24 })),
   defaults: {
     material: { type: 'glass', opacity: 0.74, blur: 12, saturation: 1.35, highlight: 0.12 },
     shape: { type: 'continuous', size: 18 },
@@ -50,7 +50,7 @@ const components: Components = {
 export const backgrounds = {
   none: undefined,
   aurora: aurora.background,
-  dusk: 'linear-gradient(130deg, #10274e, #bb498a 50%, #f6be67)',
+  dusk: panelBackground('linear-gradient(130deg, #10274e, #bb498a 50%, #f6be67)'),
 }
 
 const styles = {

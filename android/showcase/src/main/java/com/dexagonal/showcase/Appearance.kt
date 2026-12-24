@@ -23,6 +23,7 @@ internal enum class LabStyle(val label: String) {
     fun appearance(): PanelAppearance = when (this) {
         Standard -> PanelAppearance()
         Paper -> PanelAppearance(defaults = PanelStyle(
+            collapse = PanelCollapse(tabs = CollapsedTabs.Labels, hover = StripAction.Overlay),
             header = PanelHeader(tabStyle = TabStyle.Boxed, tabPadding = 8.dp,
                 textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)),
             shape = PanelShape(ShapeKind.Square),
@@ -30,7 +31,10 @@ internal enum class LabStyle(val label: String) {
         ))
         Aurora -> PanelAppearance(
             background = PanelBackground.Aurora,
+            clipBackgroundToPanels = true,
             defaults = PanelStyle(
+                collapse = PanelCollapse(tabs = CollapsedTabs.Icons,
+                    click = StripAction.Overlay, hover = StripAction.Overlay),
                 material = PanelMaterial(MaterialKind.Glass, opacity = 0.68f, blur = 12.dp, saturation = 1.35f),
                 shape = PanelShape(ShapeKind.Continuous, size = 18.dp),
                 border = PanelBorder(width = 1.dp, color = Color(0x88B8B9FC), glowColor = Color(0xFF9995FF),

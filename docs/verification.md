@@ -4,6 +4,20 @@
 
 The checks below ran against the standalone libraries and examples. Signal Lab uses a shared signal model, a notes editor and five panels. Scratchpad uses three plain DOM views. Neither requires accounts, services or product data. The [specification](panels.md) describes the intended contract. This report separates the checks run so far from the remaining release work.
 
+## Collapsed groups and panel outlines on 24 December 2026
+
+The [shared fixture](../crates/dex-panels/tests/fixtures/collapse.json) checks Rust and TypeScript against the same commands and geometry. Tests cover a collapsed side or row, nested splits, saved selection and ratios, linked dividers, changed permissions, constrained space and undo/redo.
+
+| Target | Local verification |
+| --- | --- |
+| Web | 31 unit tests passed. Chromium, WebKit and Firefox passed 291 browser checks with nine platform-specific skips. Tests cover pointer, touch and keyboard use, restoring a layout, moving into an overlay, keeping a draft when pinning it, and detaching windows. Pixel checks distinguish the backdrop from the glow during live resizing and after a viewport change. |
+| Packaging | The three npm archives compiled in a separate consumer using collapse, expand and a clipped shader. React with the DOM renderer, core and CSS measured 30,696 bytes gzip against a 30 KiB budget. The optional materials entry point measured 3,098 bytes gzip. |
+| Rust and desktop | 32 workspace tests and two Metal shader checks passed. Clippy passed with warnings denied, including the GPUI build without default features. The macOS interaction test samples the rendered corners with the shader and glow enabled. Linux checks interactions under Xvfb. Windows x64 cross-compiled using the matching GPUI shaders. Windows runtime verification remains open for this change. |
+| SwiftUI | 14 package tests passed, including a rendered corner check. Nine UI tests passed on each of the iPhone and iPad simulators. |
+| Compose | All 18 instrumentation tests passed on each of the phone and tablet emulator layouts, including the background pixel check. The Android unit tests, lint and release AAR build passed. |
+
+These runs used simulators and emulators for mobile. They do not measure physical device performance.
+
 ## Copy lifecycle checks on 24 December 2026
 
 | Target | Result |

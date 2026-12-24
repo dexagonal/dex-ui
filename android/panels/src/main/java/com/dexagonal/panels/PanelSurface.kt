@@ -48,7 +48,9 @@ internal fun PanelSurface(host: Host, group: PanelGroup, style: PanelStyle, modi
     if (width > 0.dp) frame = frame.border(width, color, shape)
     Box(frame.clip(shape)) {
         val m = style.material
-        if (m.frosted && backdrop != null) Frost(backdrop, m)
+        if (backdrop != null && (m.frosted || a.clipBackgroundToPanels && !group.floating && m.alpha < 1f)) {
+            PanelBackdrop(backdrop, m)
+        }
         val tint = m.tint ?: host.theme.surface
         val sheen = m.highlight.bounded(if (m.frosted) 0.16f else 0f, 1f)
         Box(Modifier.matchParentSize().background(tint.copy(alpha = m.alpha)))
@@ -65,19 +67,22 @@ internal fun PanelSurface(host: Host, group: PanelGroup, style: PanelStyle, modi
 }
 
 @Composable
-private fun BoxScope.Frost(backdrop: Backdrop, m: PanelMaterial) {
+private fun BoxScope.PanelBackdrop(backdrop: Backdrop, m: PanelMaterial) {
     var position by remember { mutableStateOf(Offset.Zero) }
-    val matrix = remember(m.saturation) {
-        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(m.saturation.bounded(1.3f,4f)) })
-    }
-    Box(Modifier.matchParentSize()
+    var layer = Modifier.matchParentSize()
         .onGloballyPositioned { position = it.positionInRoot() }
-        .graphicsLayer {
+    if (m.frosted && android.os.Build.VERSION.SDK_INT >= 31) {
+        val matrix = remember(m.saturation) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(m.saturation.bounded(1.3f,4f)) })
+        }
+        layer = layer.graphicsLayer {
             val radius = m.radius.toPx()
             renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
             colorFilter = matrix
-        }.drawBehind {
-            val origin = backdrop.position - position
-            translate(origin.x, origin.y) { drawLayer(backdrop.layer) }
-        })
+        }
+    }
+    Box(layer.drawBehind {
+        val origin = backdrop.position - position
+        translate(origin.x, origin.y) { drawLayer(backdrop.layer) }
+    })
 }

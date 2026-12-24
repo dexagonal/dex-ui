@@ -71,6 +71,78 @@ class ShowcaseTest {
         ui.onNodeWithTag("actions-scope").assertIsDisplayed()
     }
 
+    @Test fun groupCollapseAndTabActivation() {
+        if (compact()) {
+            ui.onNodeWithTag("actions-scope").performClick()
+            ui.onNodeWithText("Collapse group").assertDoesNotExist()
+            return
+        }
+        ui.onNodeWithTag("tab-notes").performClick()
+        ui.onNodeWithTag("actions-notes").performClick()
+        ui.onNodeWithText("Collapse group").performClick()
+        ui.onNodeWithTag("rail-notes").assertIsSelected()
+        ui.onNodeWithTag("actions-notes").assertDoesNotExist()
+        activity.recreate()
+        ui.waitForIdle()
+        ui.onNodeWithTag("rail-spectrum").performTouchInput { click() }
+        ui.onNodeWithTag("actions-spectrum").assertIsDisplayed()
+        ui.onNodeWithTag("divider-1").performTouchInput { doubleClick() }
+        ui.onNodeWithTag("rail-controls").assertIsSelected()
+        press(Key.H)
+        ui.onNodeWithTag("tab-controls").assertIsFocused()
+        ui.onNodeWithTag("divider-10").performTouchInput { doubleClick() }
+        ui.onNodeWithTag("expand-spectrum").performClick()
+        ui.onNodeWithTag("tab-spectrum").assertIsFocused()
+        val divider = ui.onNodeWithTag("divider-10")
+        val before = divider.fetchSemanticsNode().boundsInRoot.top
+        divider.performTouchInput { swipe(center, center + Offset(0f, 60f)) }
+        assertTrue(divider.fetchSemanticsNode().boundsInRoot.top > before + 20f)
+    }
+
+    @Test fun restoringAnOverflowingSideStripRevealsItsSelection() {
+        if (compact()) return
+        ui.onNodeWithTag("tab-controls").performClick()
+        repeat(8) { press(Key.C) }
+        press(Key.H)
+        val selected = ui.onNodeWithTag("rail-controls.9")
+        selected.assertIsSelected().assertIsDisplayed()
+        activity.recreate()
+        ui.waitForIdle()
+        selected.assertIsSelected().assertIsDisplayed()
+        selected.performTouchInput { click() }
+        ui.onNodeWithTag("actions-controls.9").assertIsDisplayed()
+    }
+
+    @Test fun collapsedIconsPreviewWithoutChangingTheDock() {
+        if (compact()) return
+        ui.onNodeWithTag("panel-style").performClick()
+        ui.onNodeWithTag("actions-spectrum").performClick()
+        ui.onNodeWithText("Collapse group").performClick()
+        val notes = ui.onNodeWithTag("rail-notes").assertContentDescriptionEquals("Notes")
+        val scope = ui.onNodeWithTag("actions-scope")
+        val bounds = scope.fetchSemanticsNode().boundsInRoot
+        val pin = ui.onNodeWithTag("pin-notes")
+        notes.performTouchInput { click() }
+        pin.assertIsDisplayed()
+        assertEquals(bounds, scope.fetchSemanticsNode().boundsInRoot)
+        ui.onNodeWithTag("rail-spectrum").assertIsSelected()
+        ui.onNodeWithTag("close-preview").performClick()
+        pin.assertDoesNotExist()
+        notes.performMouseInput { moveTo(center) }
+        ui.mainClock.advanceTimeBy(500)
+        pin.assertIsDisplayed()
+        pin.performMouseInput { moveTo(center) }
+        ui.mainClock.advanceTimeBy(400)
+        pin.assertIsDisplayed()
+        scope.performMouseInput { moveTo(center) }
+        ui.mainClock.advanceTimeBy(400)
+        pin.assertDoesNotExist()
+        notes.performClick()
+        pin.performClick()
+        notes.assertDoesNotExist()
+        ui.onNodeWithTag("actions-notes").assertIsDisplayed()
+    }
+
     @Test fun repeatedCopiesAndShortcuts() {
         fun menu(id: String) = ui.onNodeWithTag("actions-$id")
         fun choose(id: String, label: String) {

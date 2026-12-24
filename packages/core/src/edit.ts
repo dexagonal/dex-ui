@@ -7,9 +7,20 @@ import {
   stack,
   walk,
   type Node,
+  type Split,
   type Surface,
   type Zone,
 } from './model.js'
+
+/** Find the immediate split, never an ancestor that also contains another group. */
+export function parentSplit(root: Node | null, id: string): [Split, 'first' | 'second'] | undefined {
+  if (root?.kind !== 'split') return
+  for (const side of ['first', 'second'] as const) {
+    const node = root[side]
+    if (node.kind === 'stack' && node.tabs.includes(id)) return [root, side]
+  }
+  return parentSplit(root.first, id) ?? parentSplit(root.second, id)
+}
 
 export function focus(s: Layout, id: string) {
   const w = owner(s, id)
@@ -53,6 +64,11 @@ export function insert(w: Surface, id: string, target: string | null | undefined
   if (!w.root) {
     w.root = stack(id)
     return
+  }
+  // Inserting into a strip should reveal the new view, even when it splits the group.
+  if (group && (target != null || zone === 'stack')) {
+    const parent = parentSplit(w.root, group.active)
+    if (parent && parent[0].collapsed === parent[1]) delete parent[0].collapsed
   }
   if (zone === 'stack' || zone === 'before' || zone === 'after') {
     check(group, 'target')

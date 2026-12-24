@@ -216,6 +216,9 @@ mod tests {
             tabs: vec!["a".into()],
             active: "a".into(),
             floating: true,
+            collapsed: None,
+            collapsible: false,
+            overlay: None,
         };
         let mut style = PanelStyle::default();
         style.border.width = 5.;

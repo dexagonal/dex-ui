@@ -2,7 +2,7 @@ import SwiftUI
 
 public enum PanelAction: String, CaseIterable, Codable, Sendable {
     case previous, next, previousPane, nextPane, undo, redo, earlier, later, settings
-    case splitRight, splitBelow, clone, closeCopy
+    case splitRight, splitBelow, clone, closeCopy, toggleGroup
     func title(_ text: PanelLabels) -> String {
         switch self {
         case .previous: text.previous
@@ -18,6 +18,7 @@ public enum PanelAction: String, CaseIterable, Codable, Sendable {
         case .splitBelow: text.splitBelow
         case .clone: text.clone
         case .closeCopy: text.closeCopy
+        case .toggleGroup: text.toggleGroup
         }
     }
 }
@@ -76,6 +77,7 @@ public struct PanelBindings: Codable, Equatable, Sendable {
         .undo: .init("z"), .redo: .init("y"),
         .earlier: .init("b"), .later: .init("a"), .settings: .init("k"),
         .splitRight: .init("l"), .splitBelow: .init("d"), .clone: .init("c"), .closeCopy: .init("x"),
+        .toggleGroup: .init("h"),
     ]
     public init() {}
     public var valid: Bool {
@@ -90,6 +92,7 @@ extension PanelWorkspace {
             ForEach(PanelAction.allCases, id: \.self) { action in
                 if let shortcut = store.bindings.values[action]?.shortcut,
                     store.allows(action, for: keyboardPane ?? store.focus),
+                    action != .toggleGroup || toggleTarget(keyboardPane ?? store.focus) != nil,
                     action != .settings || settings != nil
                 {
                     Button(action.title(labels)) { invoke(action) }.keyboardShortcut(shortcut)
@@ -123,6 +126,7 @@ extension PanelWorkspace {
         case .undo: store.undo()
         case .redo: store.redo()
         case .settings: settings?()
+        case .toggleGroup: toggleGroup(preview ?? keyboardPane ?? store.focus, select: preview != nil)
         case .splitRight, .splitBelow, .clone, .closeCopy:
             editView(action, id: keyboardPane ?? store.focus)
         case .previousPane, .nextPane:

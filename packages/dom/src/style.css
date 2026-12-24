@@ -267,7 +267,7 @@ body.dx-popout:has([data-dex-theme='dark']) {
 }
 @container (max-width:128px) {
   .dx-header .dx-grip:not([data-required]),
-  .dx-tabs .dx-tab svg {
+  .dx-tabs:not([aria-orientation='vertical']) .dx-tab:not(.dx-icon-tab) svg {
     display: none;
   }
 }
@@ -309,6 +309,9 @@ body.dx-popout:has([data-dex-theme='dark']) {
 }
 .dx-divider[aria-disabled='true']::after {
   display: none;
+}
+.dx-divider[aria-expanded='false'] {
+  cursor: pointer;
 }
 .dx-chrome .dx-corner {
   touch-action: none;
@@ -697,6 +700,51 @@ body.dx-popout:has([data-dex-theme='dark']) {
 .dx-group[data-header='hidden'] .dx-header {
   display: none;
 }
+.dx-group[data-collapsed] .dx-header {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+.dx-group[data-collapsed] .dx-tab {
+  touch-action: pan-x pan-y;
+  cursor: pointer;
+}
+.dx-group[data-collapsed] .dx-button {
+  width: 40px;
+  height: 40px;
+}
+.dx-group[data-collapsed] .dx-tabs .dx-tab.dx-icon-tab {
+  flex-basis: 42px;
+  justify-content: center;
+  padding: 0;
+  writing-mode: horizontal-tb;
+}
+.dx-preview .dx-title {
+  flex: 1;
+  white-space: nowrap;
+  padding-inline: 8px;
+  font-weight: 600;
+}
+.dx-group[data-collapsed='y'] .dx-button svg {
+  transform: rotate(90deg);
+}
+.dx-group[data-collapsed='x'] .dx-header,
+.dx-tabs[aria-orientation='vertical'] {
+  flex-direction: column;
+  width: 100%;
+}
+.dx-tabs[aria-orientation='vertical'] .dx-tab {
+  writing-mode: vertical-rl;
+  min-height: 0;
+  max-height: 100%;
+  padding: 10px 0;
+}
+.dx-tabs[aria-orientation='vertical'] .dx-tab[aria-selected='true']::after {
+  inset: var(--dx-tab-underline-inset, 8px) 0 var(--dx-tab-underline-inset, 8px) auto;
+  height: auto;
+  width: var(--dx-tab-underline-height, 2px);
+}
 .dx-group[data-material] {
   background:
     linear-gradient(145deg, color-mix(in srgb, white var(--dx-sheen), transparent), transparent 55%),
@@ -767,7 +815,7 @@ body.dx-popout:has([data-dex-theme='dark']) {
   display: none;
 }
 @media (pointer: coarse) {
-  .dx-group:not([data-header='hidden']) .dx-header {
+  .dx-group:not([data-header='hidden'], [data-collapsed]) .dx-header {
     min-height: 48px;
   }
 }

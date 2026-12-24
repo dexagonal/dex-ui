@@ -1,4 +1,4 @@
-import type { PanelStyle, Shape } from '@dexagonal/panels-dom'
+import type { Appearance, CollapseStyle, PanelStyle, Shape } from '@dexagonal/panels-dom'
 import { text } from './strings.js'
 
 const labels = text.edit
@@ -138,6 +138,41 @@ export function FrameFields({ style, change }: Edit) {
         change({ border: { ...b, innerGlow } }),
       )}
     </>
+  )
+}
+
+interface StripProps {
+  value: Appearance
+  change: (style: Appearance) => void
+  panel?: string
+}
+
+export function StripFields({ value, change, panel }: StripProps) {
+  const l = text.strips
+  const target = panel ? value.panels?.[panel] : value.workspace
+  const current = { ...value.defaults?.collapse, ...value.workspace?.collapse, ...target?.collapse }
+  const set = (next?: CollapseStyle) => {
+    const style = { ...target, collapse: next && { ...target?.collapse, ...next } }
+    change(
+      panel ? { ...value, panels: { ...value.panels, [panel]: style } } : { ...value, workspace: style },
+    )
+  }
+  return (
+    <div className="lab-strips" role="group" aria-label={l.group}>
+      {panel && <strong>{l.group}</strong>}
+      {choice(l.tabs, l.modes, current.tabs ?? 'both', (tabs) => set({ tabs }))}
+      {choice(l.click, l.actions, current.click ?? 'expand', (click) => set({ click }))}
+      {choice(l.hover, l.actions, current.hover ?? 'none', (hover) => set({ hover }))}
+      {panel &&
+        current.hover &&
+        current.hover !== 'none' &&
+        range(l.delay, current.hoverDelay ?? 300, 0, 5000, (hoverDelay) => set({ hoverDelay }), 'ms')}
+      {panel && target?.collapse && (
+        <button type="button" onClick={() => set()}>
+          {l.inherit}
+        </button>
+      )}
+    </div>
   )
 }
 

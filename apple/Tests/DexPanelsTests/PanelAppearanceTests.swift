@@ -4,6 +4,52 @@ import XCTest
 @testable import DexPanels
 
 final class PanelAppearanceTests: XCTestCase {
+    @MainActor func testSharedBackgroundFollowsThePanelOutline() throws {
+        let layout = #"{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a"]},"floats":[]}]}"#
+        let store = try PanelStore(panels: [Panel("a", title: "Alpha", icon: "star")], layout: Data(layout.utf8))
+        var theme = PanelTheme()
+        theme.canvas = .black
+        var design = PanelAppearance()
+        design.defaults.header.position = .hidden
+        design.defaults.material = PanelMaterial(.translucent, opacity: 0)
+        design.background = PanelBackground { _ in Color.red }
+        for shape in [PanelShape.round(40), .chamfer(40)] {
+            design.defaults.shape = shape
+            for clipped in [false, true] {
+                design.clipBackgroundToPanels = clipped
+                let view = PanelWorkspace(store: store, theme: theme, appearance: design) { _ in Color.clear }
+                    .frame(width: 350, height: 480)
+                let image = try XCTUnwrap(ImageRenderer(content: view).cgImage)
+                let pixel = try XCTUnwrap(CGContext(
+                    data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                func red(_ x: Int, _ y: Int) -> UInt8 {
+                    pixel.draw(image, in: CGRect(x: -x, y: y + 1 - image.height, width: image.width, height: image.height))
+                    return pixel.data!.load(as: UInt8.self)
+                }
+                XCTAssertEqual(red(3, 3) < 20, clipped)
+                XCTAssertGreaterThan(red(175, 150), 235)
+            }
+        }
+    }
+
+    func testCollapseOptionsUseGroupOrientationAndPanelOverrides() {
+        var a = PanelAppearance()
+        a.workspace = { $0.collapse.hover = .overlay }
+        a.group = { group, style in
+            if group.collapsed == .x { style.collapse.tabs = .icons }
+        }
+        a.panels["b"] = {
+            $0.collapse.click = .none
+            $0.collapse.hoverDelay = 500
+        }
+        let group = PanelGroup(tabs: ["a", "b"], active: "a", collapsed: .x)
+        XCTAssertEqual(a.resolve(group).collapse, PanelCollapse(tabs: .icons, hover: .overlay))
+        XCTAssertEqual(a.resolve(group, id: "b").collapse,
+            PanelCollapse(tabs: .icons, click: .none, hover: .overlay, hoverDelay: 500))
+        XCTAssertEqual(a.resolve(PanelGroup(tabs: ["a"], active: "a", collapsed: .y)).collapse.tabs, .both)
+    }
+
     func testStyleCascadeAndAccessibility() {
         let group = PanelGroup(tabs: ["a", "b"], active: "a")
         var appearance = PanelAppearance()

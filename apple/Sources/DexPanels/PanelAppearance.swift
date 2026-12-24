@@ -88,7 +88,25 @@ public struct PanelBorder {
     public init() {}
 }
 
+public struct PanelCollapse: Equatable, Sendable {
+    public enum Tabs: Sendable { case both, icons, labels }
+    public enum Action: Sendable { case expand, overlay, none }
+    public var tabs: Tabs
+    public var click: Action
+    public var hover: Action
+    /// Delay in milliseconds before a pointer hover takes effect.
+    public var hoverDelay: Int
+
+    public init(tabs: Tabs = .both, click: Action = .expand, hover: Action = .none, hoverDelay: Int = 300) {
+        self.tabs = tabs
+        self.click = click
+        self.hover = hover
+        self.hoverDelay = hoverDelay
+    }
+}
+
 public struct PanelStyle {
+    public var collapse = PanelCollapse()
     public var material = PanelMaterial()
     public var header = PanelHeader()
     public var shape = PanelShape.theme
@@ -101,11 +119,13 @@ public struct PanelGroup: Sendable {
     public var active: String
     public var floating: Bool
     public var compact: Bool
-    public init(tabs: [String], active: String, floating: Bool = false, compact: Bool = false) {
+    public var collapsed: PanelAxis?
+    public init(tabs: [String], active: String, floating: Bool = false, compact: Bool = false, collapsed: PanelAxis? = nil) {
         self.tabs = tabs
         self.active = active
         self.floating = floating
         self.compact = compact
+        self.collapsed = collapsed
     }
 }
 public enum PanelPart: Sendable {
@@ -127,6 +147,8 @@ public struct PanelAppearance {
     public var panels: [String: Rule] = [:]
     public var component: Component?
     public var background: PanelBackground?
+    /// Keep a shared background inside the docked or compact panel outlines.
+    public var clipBackgroundToPanels = false
     public var dividerColor: Color?
     public var dividerThickness: CGFloat = 4
     public var dropColor: Color?

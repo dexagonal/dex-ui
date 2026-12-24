@@ -15,6 +15,9 @@ struct Projection: Decodable, Equatable {
         let tabs: [String]
         let active: String
         let floating: Bool
+        var collapsed: String?
+        var collapsible: Bool?
+        var overlay: Frame?
     }
     struct Divider: Decodable, Equatable {
         let rect: Frame
@@ -22,6 +25,7 @@ struct Projection: Decodable, Equatable {
         let low, high, span, offset: CGFloat
         let enabled: Bool
         let link: String?
+        var toggle: String?
         private var position: CGFloat { axis == "x" ? rect.x : rect.y }
 
         func guides(in peers: [Divider]) -> [CGFloat] {

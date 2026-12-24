@@ -145,6 +145,7 @@ private enum LabStyle {
         switch self {
         case .standard: break
         case .paper:
+            a.defaults.collapse = PanelCollapse(tabs: .labels, hover: .overlay)
             a.defaults.shape = .square
             a.defaults.header.font = .system(.subheadline, design: .monospaced, weight: .bold)
             a.defaults.header.tabStyle = .boxed
@@ -152,7 +153,9 @@ private enum LabStyle {
             a.defaults.border.color = .primary
             a.defaults.border.width = 2
         case .aurora:
+            a.defaults.collapse = PanelCollapse(tabs: .icons, click: .overlay, hover: .overlay)
             a.background = .aurora
+            a.clipBackgroundToPanels = true
             a.defaults.material = PanelMaterial(.glass, opacity: 0.64, blur: 12, saturation: 1.35)
             a.defaults.shape = .continuous(18)
             a.defaults.header.height = 48

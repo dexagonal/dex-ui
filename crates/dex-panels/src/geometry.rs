@@ -1,6 +1,8 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 
+const STRIP: f64 = 44.;
+
 #[derive(Debug, Copy, Clone, Serialize, Deserialize)]
 pub struct Viewport {
     pub width: f64,
@@ -23,6 +25,13 @@ pub struct Group {
     pub tabs: Vec<String>,
     pub active: String,
     pub floating: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<Axis>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collapsible: bool,
+    /// Bounds for an optional live preview beside the strip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay: Option<Rect>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -37,6 +46,9 @@ pub struct Divider {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// The adjacent group to toggle, identified by its active tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toggle: Option<String>,
 }
 
 impl Divider {
@@ -177,16 +189,37 @@ impl Node {
                 axis: direction,
                 first,
                 second,
+                collapsed,
                 ..
             } => {
-                let a = first.minimum(axis, c, gap);
-                let b = second.minimum(axis, c, gap);
+                let rail = if *direction == axis {
+                    STRIP
+                } else {
+                    2. * STRIP
+                };
+                let a = if *collapsed == Some(Side::First) {
+                    rail
+                } else {
+                    first.minimum(axis, c, gap)
+                };
+                let b = if *collapsed == Some(Side::Second) {
+                    rail
+                } else {
+                    second.minimum(axis, c, gap)
+                };
                 if axis == *direction {
                     a + b + gap
                 } else {
                     a.max(b)
                 }
             }
+        }
+    }
+
+    fn tab_id(&self) -> Option<&str> {
+        match self {
+            Self::Stack { active, .. } => Some(active),
+            Self::Split { .. } => None,
         }
     }
 
@@ -197,6 +230,9 @@ impl Node {
                 tabs: tabs.clone(),
                 active: active.clone(),
                 floating: false,
+                collapsed: None,
+                collapsible: false,
+                overlay: None,
             }),
             Self::Split {
                 first,
@@ -204,12 +240,28 @@ impl Node {
                 ratio,
                 axis,
                 link,
+                collapsed,
             } => {
                 let span = (if *axis == Axis::X { r.w } else { r.h }) - gap;
-                let low = first.minimum(*axis, c, gap);
-                let high = (span - second.minimum(*axis, c, gap)).max(low);
+                let fixed = collapsed.map(|side| {
+                    if side == Side::First {
+                        STRIP
+                    } else {
+                        span - STRIP
+                    }
+                });
+                let low = fixed.unwrap_or_else(|| first.minimum(*axis, c, gap));
+                let high = fixed.unwrap_or_else(|| (span - second.minimum(*axis, c, gap)).max(low));
                 let offset = (span * ratio).round().clamp(low, high);
                 let (a, rect, b) = r.divide(*axis, offset, gap);
+                let enabled = collapsed.is_none() && self.resizable(c);
+                let toggle = match collapsed {
+                    Some(Side::First) => first.tab_id(),
+                    Some(Side::Second) => second.tab_id(),
+                    None if !enabled => None,
+                    None if offset < span / 2. => first.tab_id().or_else(|| second.tab_id()),
+                    None => second.tab_id().or_else(|| first.tab_id()),
+                };
                 out.dividers.push(Divider {
                     rect,
                     axis: *axis,
@@ -218,11 +270,33 @@ impl Node {
                     span,
                     low,
                     high,
-                    enabled: self.resizable(c),
-                    link: link.clone(),
+                    enabled,
+                    link: link.clone().filter(|_| collapsed.is_none()),
+                    toggle: toggle.map(str::to_owned),
                 });
-                first.arrange(out, a, &format!("{path}0"), gap, c);
-                second.arrange(out, b, &format!("{path}1"), gap, c);
+                for (child, frame, side, suffix) in
+                    [(first, a, Side::First, '0'), (second, b, Side::Second, '1')]
+                {
+                    child.arrange(out, frame, &format!("{path}{suffix}"), gap, c);
+                    if child.tab_id().is_some()
+                        && let Some(group) = out.groups.last_mut()
+                    {
+                        group.collapsible = enabled;
+                        if *collapsed == Some(side) {
+                            let desired = (span * ratio).round();
+                            let leading = side == Side::First;
+                            let extent = if leading { desired } else { span - desired }
+                                .max(child.minimum(*axis, c, gap))
+                                .min(span - STRIP);
+                            group.collapsed = Some(*axis);
+                            group.overlay = Some(if leading {
+                                b.divide(*axis, extent, 0.).0
+                            } else {
+                                a.divide(*axis, offset - extent, 0.).2
+                            });
+                        }
+                    }
+                }
             }
         }
     }
@@ -273,6 +347,9 @@ impl Layout {
                     tabs,
                     active,
                     floating: false,
+                    collapsed: None,
+                    collapsible: false,
+                    overlay: None,
                 });
             }
             return Ok(out);
@@ -301,6 +378,9 @@ impl Layout {
                 tabs: vec![f.id.clone()],
                 active: f.id.clone(),
                 floating: true,
+                collapsed: None,
+                collapsible: false,
+                overlay: None,
             });
         }
         Ok(out)
@@ -329,6 +409,9 @@ impl Projection {
                 && let Some(link) = &d.link
             {
                 clamps.push((link.clone(), d.offset.clamp(d.low, d.high) / d.span));
+            }
+            if !d.enabled {
+                d.toggle = None;
             }
         }
         clamps

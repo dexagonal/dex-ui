@@ -31,7 +31,7 @@ The examples below use the `plot` and `tools` IDs from the [embedding guide](int
 
 ```ts
 import type { Appearance } from '@dexagonal/panels-dom'
-import { shaderBackground } from '@dexagonal/panels-dom/materials'
+import { panelBackground, shaderBackground } from '@dexagonal/panels-dom/materials'
 
 const appearance: Appearance = {
   defaults: {
@@ -50,7 +50,7 @@ const appearance: Appearance = {
   },
   divider: { thickness: 3, color: '#8998ee' },
   dropIndicator: { fill: '#8896ff38', color: '#7062ec', radius: 12 },
-  background: shaderBackground({ fps: 24 })
+  background: panelBackground(shaderBackground({ fps: 24 }))
 }
 ```
 
@@ -191,6 +191,23 @@ val appearance = PanelAppearance(
 
 Pass the result to `PanelWorkspace(store, appearance = appearance) { id -> … }`. Supply a composable to `PanelBackground` for static or animated artwork. Reading `context.seconds` inside `drawBehind` redraws the layer without recomposing the whole workspace. `PanelBackground.shader(source)` expects AGSL with `uniform float time` and `uniform float2 resolution`. See the [built-in shader](../android/panels/src/main/java/com/dexagonal/panels/ShaderLayer.kt).
 
+## Collapsed tabs
+
+Set `collapse` on the same panel style as the header and material. A workspace can supply defaults, a group rule can choose a presentation for each orientation, and a panel rule can override a single action. The [integration guide](integration.md#collapse-and-preview-groups) lists defaults and gestures. These examples show icons on the strip, open a live preview on hover and expand on click or tap.
+
+| Renderer | Example | Icon source |
+| --- | --- | --- |
+| DOM and React | `{ collapse: { tabs: 'icons', hover: 'overlay', click: 'expand', hoverDelay: 250 } }` | `PanelView.icon(document)` |
+| GPUI | `PanelCollapse { tabs: CollapsedTabs::Icons, hover: StripAction::Overlay, click: StripAction::Expand, hover_delay_ms: 250 }` | `Options.icons` maps source IDs to glyph strings. A custom `Part::Tab` can render an application icon. |
+| SwiftUI | `PanelCollapse(tabs: .icons, click: .expand, hover: .overlay, hoverDelay: 250)` | `Panel.icon` supplies an SF Symbol name. |
+| Compose | `PanelCollapse(tabs = CollapsedTabs.Icons, click = StripAction.Expand, hover = StripAction.Overlay, hoverDelay = 250)` | `Panel.icon` supplies a composable. |
+
+Use `group.collapsed` in a group rule. An x split collapses to a vertical strip and a y split to a horizontal strip. An expanded group has no collapsed axis. If you replace a tab’s content, use the same axis to choose its label or icon. Dex keeps ownership of the button, keyboard actions and accessible name.
+
+In web Signal Lab, choose **Collapsed** to display workspace defaults in the footer. Open **Panel appearance**, select a panel and choose **Header**. Change one action, choose a different label style or set the hover delay. Each field inherits its workspace value until you change it. Choose **Use workspace settings** to remove the selected panel’s overrides for its collapsed tab. The native examples use **Aurora** for icon previews and **Paper** for labels with hover previews.
+
+![Signal Lab showing the Library preview from the right strip. The bottom strip and the click and hover settings remain visible.](images/collapsed.jpg)
+
 ## Controls and interaction
 
 Each renderer exposes eight places to supply native content. On the web use the lower camel case names under `appearance.components` or their capitalised React equivalents. Use `Appearance.component` in GPUI and `PanelAppearance.component` on mobile. The native callback receives context and the default visual. Return that visual for every part you leave unchanged.
@@ -220,6 +237,19 @@ Use a solid surface for an opaque editor. Translucent surfaces tint the backgrou
 Opacity and highlight range from 0 to 1. Saturation ranges from 0 to 4, with 1 preserving the original colours. Blur ranges from 0 to 64 logical units. Width, corner sizes and glow radii use CSS pixels, GPUI logical pixels, points or dp. Set glow strength for focus, hover and dragging on the border or, on the web, with `effects`. Hover requires a pointing device.
 
 Choose a square, rounded, continuous or chamfered outline. List four corner sizes in clockwise order starting at the upper left. Custom polygons take 3 to 256 points in unit coordinates relative to the frame. An invalid point count or an out-of-range coordinate falls back to a rectangle. For example, `[[0,0],[0.92,0],[1,0.12],[1,1],[0,1]]` cuts the top right corner. Keep interactive controls inside the outline. The layout engine allocates rectangles so changing an outline preserves split ratios. The renderers use the shape when testing panel drop targets. GPUI draws custom paths but clips arbitrary child elements to rectangular bounds. Inset opaque GPUI content if it approaches a cut edge.
+
+### Keep the background inside the panels
+
+By default, one background covers the workspace. Signal Lab’s Aurora preset keeps the gaps, rounded corners and cutouts clear so the workspace colour shows through. Each window still runs one shader. Resizing a split moves the outline with the divider, and collapsing a group shrinks the outline to the visible strip. The glow remains outside the outline.
+
+| Renderer | How to enable it |
+| --- | --- |
+| DOM and React | Import `panelBackground` from `@dexagonal/panels-dom/materials`. Wrap a CSS background or a renderer, for example `background: panelBackground('linear-gradient(130deg, #10274e, #bb498a)')`. |
+| GPUI | Set `appearance.clip_background_to_panels = true`. The cached foreground draws the cutouts at display resolution. |
+| SwiftUI | Set `appearance.clipBackgroundToPanels = true`. The mask follows each visible panel’s frame in the dock, comparison view and compact view. |
+| Compose | Set `clipBackgroundToPanels = true` on `PanelAppearance`. Each surface draws its portion of the shared layer through its own shape. |
+
+Set panel outlines with the shape API so that the surface, background and drop targets use the same geometry. Floating panels and temporary previews sit above the dock and leave its background in place.
 
 ## Rendering costs and fallbacks
 

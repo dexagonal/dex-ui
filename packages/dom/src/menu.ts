@@ -126,6 +126,8 @@ export function openMenu(s: Surface, id: string, trigger?: HTMLElement, last = f
     }
   }
   if (host.windows.size > 1) row(labels.gather, () => host.invoke('gather', id), 'gather')
+  const action = s.groupAction(id)
+  if (action) row(labels[action], () => host.invoke('toggleGroup', id), 'toggleGroup')
   for (const key of ['splitRight', 'splitBelow', 'clone', 'closeCopy'] as const)
     if (allowsViewAction(host.store, key, id)) row(labels[key], () => host.invoke(key, id), key)
   menu.append(el(doc, 'hr', ''))

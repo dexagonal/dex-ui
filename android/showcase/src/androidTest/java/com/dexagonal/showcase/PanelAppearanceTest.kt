@@ -1,18 +1,74 @@
 package com.dexagonal.showcase
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import com.dexagonal.panels.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class PanelAppearanceTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun panelBackgroundLeavesTheCornersClear() {
+        val store = PanelStore(
+            listOf(Panel("a", "Alpha")),
+            """{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a"]},"floats":[]}]}"""
+        )
+        val style = PanelStyle(
+            header = PanelHeader(position = HeaderPosition.Hidden),
+            material = PanelMaterial(MaterialKind.Translucent, opacity = 0f),
+            shape = PanelShape(ShapeKind.Round, size = 40.dp)
+        )
+        val design = mutableStateOf(PanelAppearance(
+            defaults = style, background = PanelBackground { Box(Modifier.fillMaxSize().background(Color.Magenta)) }
+        ))
+        ui.setContent {
+            PanelWorkspace(store, Modifier.fillMaxSize().testTag("dock"),
+                theme = panelTheme().copy(canvas = Color.Black), appearance = design.value) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+        fun checkPixels(clipped: Boolean) {
+            val image = ui.onNodeWithTag("dock").captureToImage().toPixelMap()
+            check((image[3,3].red < 0.1f) == clipped)
+            check(image[image.width/2,image.height/3].red > 0.9f)
+        }
+        checkPixels(false)
+        for (kind in listOf(ShapeKind.Round, ShapeKind.Chamfer)) {
+            ui.runOnIdle {
+                design.value = design.value.copy(clipBackgroundToPanels = true,
+                    defaults = style.copy(shape = style.shape.copy(kind = kind)))
+            }
+            checkPixels(true)
+        }
+    }
+
+    @Test fun collapseOptionsUseGroupOrientationAndPanelOverrides() {
+        val design = PanelAppearance(
+            workspace = { it.copy(collapse = it.collapse.copy(hover = StripAction.Overlay)) },
+            group = { group, s -> if (group.collapsed == PanelAxis.X)
+                s.copy(collapse = s.collapse.copy(tabs = CollapsedTabs.Icons)) else s },
+            panels = mapOf("b" to { it.copy(collapse = it.collapse.copy(click = StripAction.None, hoverDelay = 500)) })
+        )
+        val group = PanelGroup(listOf("a", "b"), "a", collapsed = PanelAxis.X)
+        assertEquals(PanelCollapse(tabs = CollapsedTabs.Icons, hover = StripAction.Overlay), design.resolve(group).collapse)
+        assertEquals(PanelCollapse(CollapsedTabs.Icons, StripAction.None, StripAction.Overlay, 500),
+            design.resolve(group, "b").collapse)
+        assertEquals(CollapsedTabs.Both, design.resolve(group.copy(collapsed = PanelAxis.Y)).collapse.tabs)
+    }
 
     @Test fun bottomBarKeepsTheResizeGripClearOfTheMenu() {
         val store = PanelStore(

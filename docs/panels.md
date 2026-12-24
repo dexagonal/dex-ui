@@ -53,7 +53,8 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 - The first window is `main` and window IDs are unique. Each registered panel has exactly one placement. Each stack has one or more distinct tabs and selects a member. The focused panel exists and is active in its stack or floating.
 - Count originals and copies together. Accept 1 to 512 views per workspace and a tree depth of at most 32 with the root at depth zero. Minima must be finite and between 1 and 100,000 logical units. The mobile bridge caps a request at 1 MiB.
 - Each entry in the optional `copies` map has one placement. For example, `"plot.2": {"source":"plot","kind":"split"}` records a new pane. The kind is `split` or `clone`. It identifies the permission used to create the view. Later docking changes its placement. The map contains no application data or permissions.
-- A split is binary. Its ratio is finite and strictly between zero and one. Empty stacks disappear and single-child splits collapse. A secondary window that loses its last panel closes.
+- A split is binary. Its ratio is finite and strictly between zero and one. Empty stacks disappear and a single surviving child replaces its parent. A secondary window that loses its last panel closes.
+- A split can mark its `first` or `second` child as `collapsed` when that child is a stack. Keep the ratio, ordered tabs and active ID intact. Nested splits may each have one collapsed child. Omit the field for an open split. A preview is temporary and never enters the document.
 - A command either returns a valid replacement or an identifiable error. It cannot partially remove a source. Stale drag targets, unknown IDs, cyclic or excessively deep trees, incompatible versions and malformed geometry must not alter a working workspace.
 - The host validates a restored document against its current catalog and capabilities. Keep the last good layout or fall back to a known template on failure. Import and export must never include application content. A future version needs an explicit migration or a clean version error.
 - Keep undo scoped to layout edits. A whole drag is one edit. View selection alone must not flood history. New edits invalidate redo. Policy changes invalidate incompatible history. Revalidate restored placements.
@@ -69,7 +70,10 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | Split right or below | Create a view of the same panel beside the selected stack. Use equal shares along x or y. Preserve the stack and focus the new view. |
 | Clone as tab | Insert a new view after the selected tab in its current stack and focus it. |
 | Close copy | Remove an extra view. Prefer its own stack or the surviving sibling when returning focus. Keep the registered panel. |
-| Resize | Drag a separator or use arrows. Clamp to both subtree minima. Snap to halves, thirds and independent parallel dividers within five logical units. Prefer the closest valid stop. Double-click or press Enter to equalize. |
+| Collapse | Hide a docked stack’s content. Keep a 44-unit strip on its edge and give the rest to its sibling. Keep the strip reachable even if the expanded header is hidden. |
+| Expand | Restore the saved ratio within the current size limits. Use the previous active tab unless the caller asks to select a specific tab. |
+| Preview | Show a live view over adjacent content. Keep the dock’s dimensions, selection and history unchanged. Pinning the view expands its group and selects the tab in one edit. |
+| Resize | Drag a separator or use arrows. Clamp to both subtree minima. Snap to halves, thirds and independent parallel dividers within five logical units. Prefer the closest valid stop. Double-click toggles an adjacent group. Shift-double-click centres a resizable divider. |
 | Align | Equalize a split or use aligned rows in a grid. Matching dividers can share a ratio. Constrain the shared move to all participants. |
 | Float | Move above the current dock. A title grip repositions it. A corner or a command resizes it. Dock through the menu or a drop. |
 | Extract | Open a secondary window from a user action, then commit a move. Its dock accepts tabs, further splits and panels from any other window. |
@@ -77,6 +81,14 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | Recover | On actual loss of a host, reclaim its panels exactly once even if gathering was disabled. Rebind the lost window's restricted panels to an accessible home, or use an app-supplied recovery window. |
 | Focus mode | Temporarily fill available space with one panel. Escape restores the previous tree and focus. |
 | Presets | Apply a named complete layout through validation. Give the app ownership of names and bindings. Preserve a safe undo path. |
+
+### Collapsed groups
+
+The immediate parent determines the strip orientation. An x split gives the group a vertical strip, a y split a horizontal one. A divider restores its collapsed child first. Otherwise, it toggles its direct stack child. With two stacks it picks the smaller one, preferring the second in a tie. A divider between two nested splits keeps its equalize action. Collapsing requires resize permission throughout that split. Users can always expand a collapsed group.
+
+The compact switcher exposes every tab and keeps the saved split tree. A wider viewport restores the strips. A floating view and the only stack in a window have no sibling to receive space. Omit collapse there.
+
+Render each tab with its own [collapse settings](integration.md#collapse-and-preview-groups). Keep a full accessible name, a selected state and an explicit expand button in every mode. A hover preview must allow time to move the pointer into its content. A pointer leaving an interactive preview must not discard a draft.
 
 ### Title bars and drag feedback
 
@@ -141,6 +153,7 @@ Register actions by semantic ID. The default modifier pair is **⌥⇧** on Appl
 | M | Move. Tab cycles destinations, arrows choose an edge, Space stacks, Enter confirms, Escape cancels. |
 | R | Resize the current float or focus the nearest enabled separator that affects this panel. Arrows adjust the size. Enter centres a separator. |
 | F, W, G | Float or dock, extract, gather |
+| H | `toggleGroup`. Collapse or expand the current docked group. |
 | L, D | `splitRight`, `splitBelow`. Open a copy to the right or below. |
 | C, X | `clone`, `closeCopy`. Open another tab or close the focused copy. |
 | Z, Y | Undo, redo layout |

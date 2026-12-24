@@ -17,6 +17,8 @@ mod menus;
 mod options;
 mod placement;
 mod pointer;
+mod preview;
+mod rail;
 mod view;
 mod windows;
 
@@ -42,6 +44,8 @@ pub struct Panels {
     busy: bool,
     pending: Option<Layout>,
     gesture: Option<Gesture>,
+    preview: Option<preview::Preview>,
+    hover: Option<gpui::Task<()>>,
     menu: Option<(String, Menu)>,
     menu_index: usize,
     message: Option<String>,
@@ -123,6 +127,7 @@ impl Panels {
     }
     pub fn configure(&mut self, catalog: Catalog, cx: &mut Context<Self>) -> Result<()> {
         self.store.configure(catalog)?;
+        self.clear_preview();
         self.gesture = None;
         self.changed(cx);
         Ok(())
@@ -252,6 +257,7 @@ impl Panels {
         self.menu = None;
         self.message = None;
         self.gesture = None;
+        self.clear_preview();
         if missing.is_empty() {
             self.commit(&edit, rev, cx)
         } else {

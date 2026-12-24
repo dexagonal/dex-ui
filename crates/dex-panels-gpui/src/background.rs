@@ -1,8 +1,62 @@
 use super::*;
 use dex_panels::{Projection, Rect};
-use geometry::{PAD, TOP};
-use gpui::{AnyElement, Window, div, prelude::*, px};
+use geometry::{PAD, TOP, screen_rect};
+use gpui::{AnyElement, PathBuilder, Window, canvas, div, point, prelude::*, px, rgb};
 use std::time::{Duration, Instant};
+
+// GPUI clips layers to rectangles. Cut panel-shaped holes in the canvas colour
+// above the shader, below shadows and grips. Keep this in the cached foreground
+// so shader ticks can reuse it at the native display resolution.
+pub(super) fn cutouts(board: &Panels, scene: &Projection) -> impl IntoElement {
+    let theme = board.theme();
+    let holes: Vec<_> = scene
+        .groups
+        .iter()
+        .filter(|g| !g.floating)
+        .map(|g| {
+            let r = screen_rect(g.rect);
+            let shape = match board.style(g, &g.active).shape {
+                Shape::Theme => Shape::Round([theme.radius; 4]),
+                shape => shape,
+            };
+            let origin = point(px(r.x as f32), px(r.y as f32));
+            shape
+                .outline(r.w as f32, r.h as f32)
+                .into_iter()
+                .map(|(x, y)| origin + point(px(x), px(y)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let mut path = PathBuilder::fill();
+            path.add_polygon(
+                &[
+                    bounds.origin,
+                    bounds.top_right(),
+                    bounds.bottom_right(),
+                    bounds.bottom_left(),
+                ],
+                true,
+            );
+            for mut points in holes {
+                if points.len() < 3 {
+                    continue;
+                }
+                for p in &mut points {
+                    *p = bounds.origin + *p;
+                }
+                path.add_polygon(&points, true);
+            }
+            if let Ok(mask) = path.build() {
+                window.paint_path(mask, rgb(theme.canvas));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
 
 #[derive(Default)]
 pub(super) struct Backdrop {

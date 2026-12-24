@@ -40,6 +40,76 @@ test.beforeEach(async ({ page }) => {
   await page.locator('body').evaluate(mountWorkspace)
 })
 
+test('a panel override can preview, accept keyboard input and pin without pausing its view', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setAppearance({
+      defaults: { collapse: { click: 'none' } },
+      group: (g) => (g.collapsed === 'x' ? { collapse: { tabs: 'icons' } } : {}),
+      panels: { logs: { collapse: { click: 'overlay' } } },
+    })
+    host.store.collapse('logs')
+    window.visibility = []
+    host.options.onVisibility = (id, shown) => window.visibility.push([id, shown])
+  })
+  const rail = tab(page, 'logs-tab')
+  const logs = tab(page, 'logs')
+  await expect(logs).toHaveText('l')
+  await expect(logs).toHaveAccessibleName('logs')
+  await rail.press('Enter')
+  await expect(panel(page, 'logs-tab')).toBeHidden()
+  await rail.press('ArrowDown')
+  await expect(logs).toBeFocused()
+  await expect(panel(page, 'logs')).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(panel(page, 'logs')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(panel(page, 'logs').getByRole('button')).toBeFocused()
+  await page.keyboard.press('Alt+Shift+h')
+  await expect(page.locator('.dx-preview')).toHaveCount(0)
+  await expect(panel(page, 'logs')).toBeVisible()
+  expect(await page.evaluate(() => window.visibility)).toEqual([['logs', true]])
+})
+
+test('pinning a visible preview keeps the panel continuously visible', async ({ page }) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setAppearance({ workspace: { collapse: { click: 'overlay' } } })
+    host.store.collapse('logs')
+    window.visibility = []
+    host.options.onVisibility = (id, shown) => window.visibility.push([id, shown])
+  })
+  await tab(page, 'logs').click()
+  await page.getByRole('button', { name: 'Pin open' }).click()
+  await expect(panel(page, 'logs')).toBeVisible()
+  expect(await page.evaluate(() => window.visibility)).toEqual([['logs', true]])
+})
+
+test('a narrow horizontal icon strip keeps its icon visible with generous tab padding', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    const { stack, split, workspace } = window.Dex
+    host.store.configure({ logs: { minWidth: 96 }, 'logs-tab': {}, Viewer: { minWidth: 96 } })
+    const left = split('y', 0.6, stack('Viewer'), stack('logs'))
+    host.store.dispatch({
+      type: 'restore',
+      layout: workspace(split('x', 0.11, left, stack('logs-tab'))),
+    })
+    host.options.panels.logs.icon = (doc) => doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    host.setAppearance({ defaults: { tabs: { padding: 60 }, collapse: { tabs: 'icons' } } })
+    host.store.collapse('logs')
+  })
+  const logs = tab(page, 'logs')
+  await expect(logs.locator('svg')).toBeVisible()
+  const strip = page.locator('[data-collapsed="y"]')
+  expect((await strip.boundingBox()).width).toBeLessThan(128)
+  expect((await logs.boundingBox()).width).toBeLessThanOrEqual(44)
+})
+
 test('panels with suffixes like -tab have independent labels and controls', async ({ page }) => {
   const ids = await page.locator('[id]').evaluateAll((nodes) => nodes.map((node) => node.id))
   expect(new Set(ids).size).toBe(ids.length)

@@ -15,7 +15,7 @@ import {
 } from './model.js'
 import { validate, checkAddedCopies } from './validate.js'
 import { addCopy, closeCopy, viewPolicies } from './copies.js'
-import { absorb, remove, insert, focus } from './edit.js'
+import { absorb, remove, insert, focus, parentSplit } from './edit.js'
 
 function allow(p: Policy, drag: boolean, transfer: boolean) {
   check(p.move !== false, 'locked')
@@ -30,6 +30,7 @@ const compareKeys = [
   'kind',
   'axis',
   'ratio',
+  'collapsed',
   'link',
   'first',
   'second',
@@ -76,6 +77,25 @@ function execute(s: Layout, cmd: Command, catalog: Catalog) {
     s.focus = id
   }
   switch (cmd.type) {
+    case 'collapse':
+    case 'expand': {
+      const parent = parentSplit(owner(s, cmd.id).root, cmd.id)
+      check(parent, 'target')
+      const [split, side] = parent
+      const group = split[side]
+      check(group.kind === 'stack', 'target')
+      if (cmd.type === 'collapse') {
+        check(!split.collapsed, 'target')
+        check(resizable(split, c), 'resizeDisabled')
+        split.collapsed = side
+      } else {
+        check(split.collapsed === side, 'target')
+        delete split.collapsed
+        if (cmd.select) group.active = cmd.id
+      }
+      s.focus = group.active
+      break
+    }
     case 'split':
     case 'clone':
       addCopy(s, cmd, c)
@@ -120,6 +140,7 @@ function execute(s: Layout, cmd: Command, catalog: Catalog) {
       const tree = surface(s, cmd.window).root
       const n = nodeAt(tree, cmd.path)
       check(n?.kind === 'split', 'target')
+      check(!n.collapsed, 'resizeDisabled')
       walk(tree, (t) => {
         if (t.kind === 'split' && (n === t || (n.link && n.link === t.link))) {
           check(resizable(t, c), 'resizeDisabled')

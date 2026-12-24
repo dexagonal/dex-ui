@@ -145,7 +145,12 @@ export class PanelWorkspace {
   /** Repaint every open window without remounting panel content or editing the layout. */
   setAppearance(next?: Appearance) {
     this.moves.cancel()
-    const simple = !this.design?.components && !next?.components && !this.design?.group && !next?.group
+    const simple =
+      this.design?.background === next?.background &&
+      !this.design?.components &&
+      !next?.components &&
+      !this.design?.group &&
+      !next?.group
     this.design = next
     for (const surface of this.windows.values()) surface.repaint(simple)
   }
@@ -271,6 +276,12 @@ export class PanelWorkspace {
       case 'resize':
         s.focusResize(id)
         return
+      case 'toggleGroup': {
+        const type = s.groupAction(id)
+        if (type === 'expand' && s.preview.id === id) return s.preview.pin(id)
+        if (type) changed = this.run({ type, id })
+        break
+      }
       case 'splitRight':
       case 'splitBelow':
         changed = this.run({ type: 'split', id, axis: action === 'splitRight' ? 'x' : 'y' })
@@ -310,6 +321,7 @@ export class PanelWorkspace {
     if (e.key === 'Escape') {
       if (s.abortGesture) s.abortGesture()
       else if (s.menu) s.closeMenu(true)
+      else if (s.preview.id) s.preview.close(true)
       else if (s.sheet) s.showSheet()
       else if (s.mode === 'focus') s.toggleFocus()
       else return
@@ -322,6 +334,7 @@ export class PanelWorkspace {
     if (!action) return
     const moving = s.doc.activeElement === s.guide ? s.root.dataset.moving : undefined
     const current = moving ?? s.keyboardPanel()
+    if (action === 'toggleGroup' && (!current || !s.groupAction(current))) return
     if (!allowsViewAction(this.store, action, current)) return
     e.preventDefault()
     e.stopPropagation()

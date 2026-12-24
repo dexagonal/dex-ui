@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import type { PanelStore } from '@dexagonal/panels'
+import { walk, type PanelStore } from '@dexagonal/panels'
 import { type PanelWorkspace } from '@dexagonal/panels-dom'
 import { Panels, type ReactOptions } from '@dexagonal/panels-react'
 import { Brand, Icon, views, type IconName } from './icons.js'
@@ -9,6 +9,7 @@ import { useSignal } from './panels.js'
 import { createStore, templates, identify, names, bindings, order, type Template } from './workspace.js'
 import { useAppearance, nextStyle, type Preset } from './appearance.js'
 import { AppearanceEditor } from './appearanceEditor.js'
+import { StripFields } from './appearanceFields.js'
 import { text } from './strings.js'
 import { load, save } from './storage.js'
 import '@dexagonal/panels-dom/style.css'
@@ -173,6 +174,11 @@ function App() {
   }, [dark])
   const render = useSignal()
   const count = store.layout.windows.length
+  let collapsed = false
+  for (const w of store.layout.windows)
+    walk(w.root, (n) => {
+      if (n.kind === 'split' && n.collapsed) collapsed = true
+    })
   return (
     <>
       <Header
@@ -202,10 +208,14 @@ function App() {
         )}
       </main>
       <footer className="lab-bottom">
-        <span>
-          <Icon name="move" size={15} />
-          {text.changes}
-        </span>
+        {collapsed && !design.editing ? (
+          <StripFields {...design.editor} />
+        ) : (
+          <span>
+            <Icon name="move" size={15} />
+            {text.changes}
+          </span>
+        )}
         <span>
           <Icon name="windows" size={15} />
           {Object.keys(views).length +

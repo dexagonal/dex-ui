@@ -76,7 +76,7 @@ export function paintMaterial(group: HTMLElement, m: NonNullable<PanelStyle['mat
 
 // All continuous corners are scaled reflections of the same quarter curve.
 let quarter: [number, number][] | undefined
-function outline(shape: Shape, w: number, h: number) {
+export function outline(shape: Shape, w: number, h: number) {
   const points = polygon(shape, w, h)
   if (points || shape.type !== 'continuous') return points
   quarter ??= Array.from({ length: 11 }, (_, i) => {

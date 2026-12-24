@@ -9,6 +9,40 @@
 .lab-workspace > .dx-surface {
   flex: 1;
 }
+/* The shared material has its own outline. Let the glow reach the demo margins. */
+.lab-workspace > .dx-surface:has(> .dx-backdrop),
+.dx-popout > .dx-satellite:has(> .dx-backdrop) {
+  overflow: visible;
+}
+.lab-bottom .lab-strips,
+.lab-bottom .lab-strips label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.lab-bottom .lab-strips label {
+  gap: 6px;
+  white-space: nowrap;
+}
+.lab-bottom .lab-strips select {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.lab-editor .lab-strips {
+  display: grid;
+  gap: 8px;
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+@media (max-width: 860px) {
+  .lab-bottom .lab-strips + span {
+    display: none;
+  }
+}
 .lab-editor {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

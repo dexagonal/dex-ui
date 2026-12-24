@@ -34,6 +34,14 @@ internal fun PanelStore.viewActions(id: String): List<PanelAction> {
 @Composable
 internal fun ViewActions(host: Host, id: String, close: () -> Unit) {
     val store = host.store
+    host.toggleTarget(id)?.let { group ->
+        val label = if (group.collapsed == null) host.labels.collapseGroup else host.labels.expandGroup
+        DropdownMenuItem(
+            text = { Text(label) },
+            trailingIcon = { store.bindings.values[PanelAction.ToggleGroup]?.let { Text(it.title(host.labels)) } },
+            onClick = { close(); host.toggleGroup(id) }
+        )
+    }
     for (action in store.viewActions(id)) {
         DropdownMenuItem(
             text = { Text(action.label(host.labels)) },

@@ -11,25 +11,25 @@ import type { Surface } from './surface.js'
 
 /** One backdrop per window. Transient controls have a separate, shorter lifetime. */
 export class Skin {
-  private release?: () => void
-  private background?: Appearance
-  private divider?: { color: string; size: string }
-  private parts: (() => void)[] = []
-  private dismissMenu?: () => void
-  private dismissIndicator?: () => void
-  private currentIndicator?: string
-  private styles = new Map<string, PanelStyle>()
+  #release?: () => void
+  #background?: Appearance
+  #divider?: { color: string; size: string }
+  #parts: (() => void)[] = []
+  #dismissMenu?: () => void
+  #dismissIndicator?: () => void
+  #currentIndicator?: string
+  #styles = new Map<string, PanelStyle>()
   constructor(private readonly s: Surface) {}
   reset() {
-    this.styles.clear()
-    for (const f of this.parts.splice(0).reverse()) f()
+    this.#styles.clear()
+    for (const f of this.#parts.splice(0).reverse()) f()
   }
   resolve(g: Group, id = g.active) {
-    let style = this.styles.get(id)
+    let style = this.#styles.get(id)
     if (!style) {
       const host = this.s.host
       style = resolveAppearance(host.appearance, g, host.store.source(id), host.view(id).appearance)
-      this.styles.set(id, style)
+      this.#styles.set(id, style)
     }
     return style
   }
@@ -38,7 +38,7 @@ export class Skin {
     const over = () => group.toggleAttribute('data-over', true)
     const out = () => group.removeAttribute('data-over')
     if (body.matches(':hover')) over()
-    this.parts.push(cleanup(body, 'pointerenter', over), cleanup(body, 'pointerleave', out))
+    this.#parts.push(cleanup(body, 'pointerenter', over), cleanup(body, 'pointerleave', out))
   }
   part(key: PartName, element: HTMLElement, id: string, selected = true, label = '') {
     const s = this.s
@@ -46,12 +46,13 @@ export class Skin {
     if (!render) return
     if (key === 'dropIndicator') {
       const identity = JSON.stringify([id, label, element.dataset.invalid])
-      if (identity === this.currentIndicator) return
+      if (identity === this.#currentIndicator) return
       this.clearIndicator()
-      this.currentIndicator = identity
+      this.#currentIndicator = identity
       element.textContent = label
     }
     element.dataset.part = key
+    const group = s.projection.groups.find((g) => g.active === id || g.tabs.includes(id))
     const dispose = render({
       element,
       host: s.host,
@@ -59,13 +60,14 @@ export class Skin {
       windowId: s.id,
       selected,
       compact: s.projection.compact,
-      floating: !!s.projection.groups.find((g) => g.active === id || g.tabs.includes(id))?.floating,
+      floating: !!group?.floating,
+      collapsed: group?.collapsed,
       label,
     })
     if (typeof dispose !== 'function') return
-    if (key === 'menu') this.dismissMenu = dispose
-    else if (key === 'dropIndicator') this.dismissIndicator = dispose
-    else this.parts.push(dispose)
+    if (key === 'menu') this.#dismissMenu = dispose
+    else if (key === 'dropIndicator') this.#dismissIndicator = dispose
+    else this.#parts.push(dispose)
   }
   observeMenu(menu: HTMLElement, position: () => void) {
     // React portals and asynchronously loaded content can change the menu's height.
@@ -79,32 +81,32 @@ export class Skin {
         })
     })
     observer.observe(menu)
-    const release = this.dismissMenu
-    this.dismissMenu = () => {
+    const release = this.#dismissMenu
+    this.#dismissMenu = () => {
       observer.disconnect()
       win.cancelAnimationFrame(frame)
       release?.()
     }
   }
   closeMenu() {
-    this.dismissMenu?.()
-    this.dismissMenu = undefined
+    this.#dismissMenu?.()
+    this.#dismissMenu = undefined
   }
   clearIndicator() {
-    this.dismissIndicator?.()
-    this.dismissIndicator = undefined
-    this.currentIndicator = undefined
+    this.#dismissIndicator?.()
+    this.#dismissIndicator = undefined
+    this.#currentIndicator = undefined
     delete this.s.overlay.dataset.part
   }
   configure(a?: Appearance) {
     const { root, overlay } = this.s
-    if (this.divider) {
-      root.style.setProperty('--dx-divider-color', this.divider.color)
-      root.style.setProperty('--dx-divider-size', this.divider.size)
-      this.divider = undefined
+    if (this.#divider) {
+      root.style.setProperty('--dx-divider-color', this.#divider.color)
+      root.style.setProperty('--dx-divider-size', this.#divider.size)
+      this.#divider = undefined
     }
     if (a?.divider)
-      this.divider = {
+      this.#divider = {
         color: root.style.getPropertyValue('--dx-divider-color'),
         size: root.style.getPropertyValue('--dx-divider-size'),
       }
@@ -117,7 +119,7 @@ export class Skin {
     if (a?.dropIndicator?.radius !== undefined)
       overlay.style.setProperty('--dx-radius', limit(a.dropIndicator.radius, 12, 0, 128) + 'px')
 
-    const old = this.background
+    const old = this.#background
     if (
       a &&
       old &&
@@ -127,9 +129,9 @@ export class Skin {
       old.reducedTransparency === a.reducedTransparency
     )
       return
-    this.release?.()
-    this.release = undefined
-    this.background = a && {
+    this.#release?.()
+    this.#release = undefined
+    this.#background = a && {
       background: a.background,
       lowPower: a.lowPower,
       reducedMotion: a.reducedMotion,
@@ -156,7 +158,7 @@ export class Skin {
         release = a.background({ element: bg, windowId: id, motion, transparency })
       else if (a.background) bg.style.background = a.background
     }
-    this.release = () => {
+    this.#release = () => {
       media.removeEventListener('change', refresh)
       contrast.removeEventListener('change', refresh)
       release?.()

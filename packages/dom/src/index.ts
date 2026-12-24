@@ -4,6 +4,8 @@ export {
   containsPoint,
   type Appearance,
   type PanelStyle,
+  type CollapseStyle,
+  type StripAction,
   type Shape,
   type Material,
   type PanelComponents,

@@ -2,12 +2,15 @@ package com.dexagonal.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
@@ -69,6 +72,9 @@ fun PanelWorkspace(
             if (wide) store.project(width.value, height.value, theme.gap.value) else null
         }
         val dock = projection?.takeIf { !it.compact && !single && pair == null }
+        val scope = rememberCoroutineScope()
+        val preview = remember(store, dock, appearance) { StripPreview(scope) }
+        DisposableEffect(preview) { onDispose { preview.dismiss() } }
         SideEffect { drag.update(dock, scale, design) }
         val backdrop = workspaceBackground(design)
         val first = if (store.focus == pair) pairAnchor ?: store.focus else store.focus
@@ -77,13 +83,14 @@ fun PanelWorkspace(
                 store.panel(id).policy.minWidth + store.panel(first).policy.minWidth + theme.gap.value <= width.value
         }
         val panes = dock?.paneOrder ?: if (second != null) listOf(first, second) else listOf(store.focus)
-        val host = Host(store, theme, labels, design, backdrop, compare, wide, dock != null, drag, content, panes, tabs,
+        val host = Host(store, theme, labels, design, backdrop, compare, wide, dock, preview, drag, content, panes, tabs,
             focusTab = { id -> if (store.focus != id) store.select(id); requestedTab = id },
             show = { single = it; pair = null },
             compare = { active, other -> store.select(active); pairAnchor = active; pair = other },
             inspect = { sheet = it })
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             if (event.key == Key.Escape && drag.current != null) { drag.clear(); true }
+            else if (event.key == Key.Escape && preview.id != null) { preview.dismiss(); true }
             else host.handleKey(event, settings)
         }.focusRequester(requester).focusable()) {
             LaunchedEffect(requester) { requester.requestFocus() }
@@ -122,7 +129,8 @@ internal class Host(
     val backdrop: Backdrop?,
     val canPair: Boolean,
     val wide: Boolean,
-    val docked: Boolean,
+    val dock: Projection?,
+    val preview: StripPreview,
     val drag: PanelDrag,
     val content: @Composable (String) -> Unit,
     val panes: List<String>,
@@ -132,6 +140,8 @@ internal class Host(
     val compare: (String, String) -> Unit,
     val inspect: (String) -> Unit
 ) {
+    val docked get() = dock != null
+
     @Composable
     fun Body(id: String) {
         key(id) {
@@ -153,15 +163,37 @@ private fun Modifier.position(frame: Frame) = absoluteOffset(frame.x.dp, frame.y
 @Composable
 private fun Dock(host: Host, projection: Projection) {
     Box(Modifier.fillMaxSize()) {
+        val preview = host.preview
+        if (preview.id != null) {
+            Box(Modifier.matchParentSize().zIndex(5f).pointerInput(preview) {
+                detectTapGestures { preview.dismiss() }
+            })
+        }
         for (group in projection.groups) key(group.active) {
-            val frame = Modifier.position(group.frame)
+            val showing = preview.id?.takeIf { it in group.tabs && group.overlay != null }
+            val frame = Modifier.position(group.overlay ?: group.frame)
+            val placement = when {
+                showing != null -> frame.zIndex(7f).previewInput(host)
+                group.collapsed != null -> frame.unplaced()
+                group.floating -> frame.zIndex(4f)
+                else -> frame
+            }
             PanelCard(host, group.tabs, group.active, false,
-                if (group.floating) frame.zIndex(4f) else frame, floating = group.floating)
+                placement, floating = group.floating, collapsed = group.collapsed, showing = showing)
+            if (group.collapsed != null) {
+                val context = PanelGroup(group.tabs, group.active, collapsed = group.collapsed)
+                val style = host.appearance.resolve(context, host.store.source(group.active))
+                val rail = Modifier.position(group.frame).zIndex(if (preview.id == null) 0f else 6f)
+                PanelSurface(host, context, style, rail) {
+                    PanelRail(host, context, side = group.collapsed == PanelAxis.X)
+                }
+            }
         }
         for (split in projection.dividers) key(split.path) {
             ResizeHandle(host, split.horizontal, split.offset, split.low, split.high,
-                split.span, split.enabled, Modifier.position(split.frame),
-                guides = remember(split, projection) { split.guides(projection.dividers) }) {
+                split.span, split.enabled, Modifier.position(split.frame).testTag("divider-${split.path}"),
+                guides = remember(split, projection) { split.guides(projection.dividers) },
+                toggle = split.toggle) {
                 host.store.resize(split.path, it.toDouble())
             }
         }

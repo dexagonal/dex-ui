@@ -15,6 +15,7 @@ pub(super) struct Parts<'a> {
     pub id: &'a str,
     pub compact: bool,
     pub floating: bool,
+    pub collapsed: Option<dex_panels::Axis>,
 }
 impl Parts<'_> {
     pub fn render(
@@ -39,6 +40,7 @@ impl Parts<'_> {
                 selected,
                 compact: self.compact,
                 floating: self.floating,
+                collapsed: self.collapsed,
             },
             child,
         )
@@ -56,6 +58,7 @@ impl PanelWindow {
             board,
             id,
             compact: scene.compact,
+            collapsed: None,
             floating: board.appearance().component.is_some()
                 && board
                     .displayed_layout()
@@ -265,11 +268,11 @@ impl PanelWindow {
             id,
             compact,
             floating: g.floating,
+            collapsed: g.collapsed,
         };
         let base = box_at(screen_rect(g.rect))
             .id(format!("panel-{id}"))
-            .occlude()
-            .overflow_hidden();
+            .occlude();
         let surface = material::surface(base, b, g, s);
         surface
             .when(b.appearance().component.is_some(), |d| {
@@ -280,8 +283,12 @@ impl PanelWindow {
                     div().absolute().inset_0(),
                 ))
             })
-            .when(s.header.position != HeaderPosition::Hidden, |d| {
-                d.child(self.header(g, parts, s))
+            .map(|surface| match g.collapsed {
+                Some(axis) => surface.child(self.rail(g, parts, axis)),
+                None if s.header.position != HeaderPosition::Hidden => {
+                    surface.child(self.header(g, parts, s))
+                }
+                None => surface,
             })
     }
 }

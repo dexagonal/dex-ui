@@ -111,6 +111,13 @@ pub enum Axis {
     Y,
 }
 
+#[derive(Clone, Debug, PartialEq, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    First,
+    Second,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Node {
@@ -125,6 +132,9 @@ pub enum Node {
         second: Box<Node>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         link: Option<String>,
+        /// A collapsed stack keeps its original ratio in the split.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        collapsed: Option<Side>,
     },
 }
 
@@ -143,6 +153,14 @@ pub enum Zone {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Command {
+    Collapse {
+        id: String,
+    },
+    Expand {
+        id: String,
+        #[serde(default)]
+        select: bool,
+    },
     Split {
         id: String,
         axis: Axis,
@@ -209,6 +227,7 @@ impl Node {
             first: Box::new(first),
             second: Box::new(second),
             link: None,
+            collapsed: None,
         }
     }
 

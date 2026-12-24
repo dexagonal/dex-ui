@@ -1,25 +1,37 @@
 import SwiftUI
 
 extension PanelWorkspace {
-    func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool, floating: Bool = false)
+    func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool, floating: Bool = false,
+              collapsed: PanelAxis? = nil, showing: String? = nil)
         -> some View
     {
-        let group = PanelGroup(tabs: tabs, active: active, floating: floating, compact: compact)
-        let style = effectiveAppearance.resolve(group, id: store.source(active))
+        let group = PanelGroup(tabs: tabs, active: active, floating: floating, compact: compact, collapsed: collapsed)
+        let style = effectiveAppearance.resolve(group, id: store.source(showing ?? active))
         let h = style.header
         return VStack(spacing: 0) {
-            if h.position == .top {
+            if let showing {
+                previewHeader(showing)
+                Divider()
+            } else if h.position == .top && collapsed == nil {
                 header(group, h, canPair)
                 Divider()
             }
-            panelBody(active, headerHidden: h.position == .hidden)
+            panelBody(active, headerHidden: h.position == .hidden && collapsed == nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(showing == nil || showing == active ? 1 : 0)
+                .allowsHitTesting(showing == nil || showing == active)
+                .accessibilityHidden(showing != nil && showing != active)
+                .overlay {
+                    if let showing, showing != active {
+                        panelBody(showing, headerHidden: false)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if floating, store.panel(active)?.policy.resize == true {
                         resizeCorner(active)
                     }
                 }
-            if h.position == .bottom {
+            if h.position == .bottom && collapsed == nil {
                 Divider()
                 header(group, h, canPair)
             }
@@ -27,7 +39,8 @@ extension PanelWorkspace {
         .modifier(
             PanelSurface(
                 group: group, appearance: effectiveAppearance, style: style, theme: theme,
-                focused: store.focus == active, dragging: titleDrag?.id == active, motion: motion))
+                focused: store.focus == active, dragging: titleDrag?.id == active, motion: motion,
+                contributesOutline: collapsed == nil))
     }
 
     @ViewBuilder private func panelBody(_ id: String, headerHidden: Bool) -> some View {

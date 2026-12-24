@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { mergePanelStyles, type Appearance, type PanelStyle } from '@dexagonal/panels-dom'
 import { backgrounds } from './appearance.js'
-import { choice, FrameFields, HeaderFields, MaterialFields } from './appearanceFields.js'
+import { choice, FrameFields, HeaderFields, MaterialFields, StripFields } from './appearanceFields.js'
 import { Icon, panelIds } from './icons.js'
 import { text } from './strings.js'
 import './appearance.css'
@@ -34,6 +34,14 @@ export function AppearanceEditor({ value, change, focus, select, close, reset }:
     })
   const backdrop =
     value.background === backgrounds.aurora ? 'aurora' : value.background ? 'dusk' : 'none'
+  function applyToAll() {
+    const { collapse, ...frame } = style
+    change({
+      ...value,
+      workspace: { ...value.workspace, collapse: { ...value.workspace?.collapse, ...collapse } },
+      panels: Object.fromEntries(panelIds.map((target) => [target, frame])),
+    })
+  }
   return (
     <aside
       id="appearance-editor"
@@ -65,6 +73,7 @@ export function AppearanceEditor({ value, change, focus, select, close, reset }:
             </button>
           ))}
         </div>
+        {section === 'header' && <StripFields panel={id} value={value} change={change} />}
         <Fields style={style} change={patch} />
         {section === 'material' && (
           <div className="lab-wall">
@@ -89,15 +98,7 @@ export function AppearanceEditor({ value, change, focus, select, close, reset }:
         <button type="button" onClick={reset}>
           {labels.reset}
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            change({
-              ...value,
-              panels: Object.fromEntries(panelIds.map((target) => [target, style])),
-            })
-          }
-        >
+        <button type="button" onClick={applyToAll}>
           {labels.apply}
         </button>
       </footer>

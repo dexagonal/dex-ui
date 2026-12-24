@@ -5,6 +5,7 @@ export const defaults = {
   nextPane: 'Alt+Shift+ArrowDown',
   move: 'Alt+Shift+KeyM',
   resize: 'Alt+Shift+KeyR',
+  toggleGroup: 'Alt+Shift+KeyH',
   splitRight: 'Alt+Shift+KeyL',
   splitBelow: 'Alt+Shift+KeyD',
   clone: 'Alt+Shift+KeyC',

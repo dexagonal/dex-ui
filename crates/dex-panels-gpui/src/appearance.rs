@@ -180,9 +180,43 @@ impl Default for Border {
         }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CollapsedTabs {
+    #[default]
+    Both,
+    Icons,
+    Labels,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StripAction {
+    Expand,
+    Overlay,
+    None,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PanelCollapse {
+    pub tabs: CollapsedTabs,
+    pub click: StripAction,
+    pub hover: StripAction,
+    pub hover_delay_ms: u64,
+}
+impl Default for PanelCollapse {
+    fn default() -> Self {
+        Self {
+            tabs: CollapsedTabs::Both,
+            click: StripAction::Expand,
+            hover: StripAction::None,
+            hover_delay_ms: 300,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct PanelStyle {
     pub header: Header,
+    pub collapse: PanelCollapse,
     pub material: Material,
     pub border: Border,
     pub shape: crate::Shape,
@@ -233,6 +267,7 @@ pub struct PartContext<'a> {
     pub label: &'a str,
     pub floating: bool,
     pub compact: bool,
+    pub collapsed: Option<dex_panels::Axis>,
 }
 pub type Component = Rc<dyn Fn(PartContext<'_>, AnyElement) -> AnyElement>;
 pub type StyleRule = Rc<dyn Fn(&mut PanelStyle)>;
@@ -256,6 +291,8 @@ pub struct Appearance {
     /// Wrap or replace the supplied native visual. The outer interaction element stays intact.
     pub component: Option<Component>,
     pub background: Option<Background>,
+    /// Keep a shared background or shader inside the outlines of the docked groups.
+    pub clip_background_to_panels: bool,
     /// Custom backgrounds are static at zero. A shader defaults to 24 frames per second.
     /// Both are capped at 60.
     pub fps: u8,
@@ -316,6 +353,7 @@ impl Panels {
         &self.options.appearance
     }
     pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut gpui::Context<Self>) {
+        self.clear_preview();
         self.gesture = None;
         self.options.appearance = appearance;
         cx.notify();
@@ -339,6 +377,45 @@ mod tests {
     }
 
     #[test]
+    fn collapsed_tabs_allow_distinct_group_and_panel_actions() {
+        let group = Group {
+            rect: Rect {
+                x: 0.,
+                y: 0.,
+                w: 44.,
+                h: 320.,
+            },
+            tabs: vec!["a".into(), "b".into()],
+            active: "a".into(),
+            floating: false,
+            collapsed: Some(dex_panels::Axis::X),
+            collapsible: false,
+            overlay: None,
+        };
+        let mut a = Appearance::default();
+        a.defaults.collapse.hover = StripAction::Overlay;
+        a.group = Some(Rc::new(|g, s| {
+            if g.collapsed == Some(dex_panels::Axis::X) {
+                s.collapse.tabs = CollapsedTabs::Icons;
+            }
+        }));
+        a.panels.insert(
+            "b".into(),
+            Rc::new(|s| s.collapse.click = StripAction::None),
+        );
+        assert_eq!(a.resolve(&group, "a").collapse.click, StripAction::Expand);
+        assert_eq!(
+            a.resolve(&group, "b").collapse,
+            PanelCollapse {
+                tabs: CollapsedTabs::Icons,
+                click: StripAction::None,
+                hover: StripAction::Overlay,
+                hover_delay_ms: 300
+            }
+        );
+    }
+
+    #[test]
     fn styles_are_scoped_and_fallbacks_ignore_invalid_values() {
         let g = Group {
             rect: Rect {
@@ -350,6 +427,9 @@ mod tests {
             tabs: vec!["a".into(), "b".into()],
             active: "b".into(),
             floating: false,
+            collapsed: None,
+            collapsible: false,
+            overlay: None,
         };
         let mut a = Appearance::default();
         a.defaults.material.kind = MaterialKind::Glass;

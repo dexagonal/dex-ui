@@ -12,6 +12,8 @@ export interface Split {
   first: Node
   second: Node
   link?: string
+  /** The ratio always describes the expanded split. Only a direct tab group can collapse. */
+  collapsed?: 'first' | 'second'
 }
 export type Node = Split | Stack
 export interface Rect {
@@ -51,6 +53,8 @@ export interface Policy {
 }
 export type Catalog = Readonly<Record<string, Policy>>
 export type Command =
+  | { type: 'collapse'; id: string }
+  | { type: 'expand'; id: string; select?: boolean }
   | { type: 'split'; id: string; axis: Axis }
   | { type: 'clone'; id: string }
   | { type: 'closeCopy'; id: string }

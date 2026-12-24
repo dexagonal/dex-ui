@@ -139,6 +139,7 @@ pub fn presets() -> Vec<(String, Layout)> {
         axis: Axis::X,
         ratio: 0.5,
         link: Some("columns".into()),
+        collapsed: None,
     };
     let grid = Node::split(
         Axis::Y,

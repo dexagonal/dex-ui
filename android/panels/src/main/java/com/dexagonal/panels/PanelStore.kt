@@ -76,6 +76,11 @@ class PanelStore(
 
     fun closeCopy(id: String) = send(command("closeCopy").put("id", id))
 
+    fun collapse(id: String) = send(command("collapse").put("id", id))
+
+    fun expand(id: String, select: Boolean = false) =
+        send(command("expand").put("id", id).put("select", select))
+
     fun move(id: String, target: String, edge: Edge, drag: Boolean = false) =
         send(command("place").put("window", "main").put("id", id)
             .put("target", target).put("zone", edge.name.lowercase()).put("drag", drag))

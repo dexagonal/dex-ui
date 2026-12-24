@@ -124,20 +124,27 @@ impl PanelWindow {
         let t = b.theme();
         let x = d.axis == Axis::X;
         let active = matches!(&b.menu,Some((id,Menu::Resize(i))) if id==&self.id&&scene.dividers.iter().filter(|t|t.enabled).nth(*i)==Some(d));
+        let label = b.t(if !d.enabled && d.toggle.is_some() {
+            "Expand group"
+        } else {
+            "Resize panels"
+        });
         let bar = box_at(screen_rect(d.rect))
             .id(format!("divider-{}", d.path))
             .role(Role::Splitter)
-            .aria_label(b.t("Resize panels"))
+            .aria_label(label.clone())
             .aria_numeric_value(d.offset / d.span * 100.)
             .flex()
             .items_center()
             .justify_center();
-        if !d.enabled {
+        if !d.enabled && d.toggle.is_none() {
             return bar;
         }
         let a = b.appearance();
         let thick = a.divider_width();
-        bar.cursor(if x {
+        bar.cursor(if !d.enabled {
+            CursorStyle::PointingHand
+        } else if x {
             CursorStyle::ResizeLeftRight
         } else {
             CursorStyle::ResizeUpDown
@@ -152,7 +159,7 @@ impl PanelWindow {
             self.parts(b, id, scene).render(
                 Part::Divider,
                 active,
-                &b.t("Resize panels"),
+                &label,
                 div()
                     .rounded_full()
                     .w(px(if x { thick } else { 30. }))

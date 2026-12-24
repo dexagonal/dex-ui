@@ -34,6 +34,15 @@ export const templates = {
     'scope',
   ),
   stack: workspace(stack('scope', 'library', 'spectrum', 'controls', 'notes')),
+  collapsed: workspace({
+    ...split(
+      'x',
+      0.72,
+      { ...split('y', 0.62, stack('scope'), stack('spectrum', 'notes')), collapsed: 'second' },
+      stack('controls', 'library'),
+    ),
+    collapsed: 'second',
+  }),
 }
 export type Template = keyof typeof templates
 export const names = Object.keys(templates) as Template[]
@@ -42,7 +51,7 @@ function signature(n: Node | null): string {
     ? ''
     : n.kind === 'stack'
       ? n.tabs.join(',')
-      : '(' + signature(n.first) + n.axis + signature(n.second) + ')'
+      : '(' + signature(n.first) + n.axis + (n.collapsed ?? '') + signature(n.second) + ')'
 }
 export function identify(layout: Layout) {
   return names.find(

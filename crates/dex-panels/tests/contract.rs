@@ -4,6 +4,14 @@ use serde_json::{Value, json};
 const TRACE: &str = include_str!("fixtures/trace.json");
 
 #[test]
+fn shared_collapse_trace() {
+    compare_trace(
+        include_str!("fixtures/collapse.json"),
+        "collapse-expected.json",
+    )
+}
+
+#[test]
 fn shared_copy_trace() {
     compare_trace(include_str!("fixtures/copies.json"), "copies-expected.json")
 }
@@ -381,6 +389,7 @@ fn linked_rows_align_on_first_projection_despite_different_minima() {
         axis: Axis::X,
         ratio: 0.3,
         link: Some("grid".into()),
+        collapsed: None,
     };
     c.get_mut("c").unwrap().min_width = 360.;
     let layout = Layout::new(Node::split(Axis::Y, 0.5, row("a", "b"), row("c", "d")), "a");

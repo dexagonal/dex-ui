@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -17,7 +18,7 @@ import androidx.compose.ui.unit.sp
 
 /** Register only focus targets actually composed by the host's header. */
 @Composable
-private fun Modifier.panelFocus(host: Host, id: String): Modifier {
+internal fun Modifier.panelFocus(host: Host, id: String): Modifier {
     val targets = host.tabs
     val target = remember { FocusRequester() }
     DisposableEffect(targets, id, target) {
@@ -29,25 +30,31 @@ private fun Modifier.panelFocus(host: Host, id: String): Modifier {
 
 @Composable
 internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: Boolean, modifier: Modifier,
-                       floating: Boolean = false) {
-    val group = PanelGroup(tabs, active, compact, floating)
-    val style = host.appearance.resolve(group, host.store.source(active))
+                       floating: Boolean = false, collapsed: PanelAxis? = null, showing: String? = null) {
+    val group = PanelGroup(tabs, active, compact, floating, collapsed)
+    val style = host.appearance.resolve(group, host.store.source(showing ?: active))
     val position = style.header.position
     val focused = host.panes.size > 1 && active == host.store.focus
     val line = if (focused) host.theme.accent else host.theme.muted.copy(alpha = 0.18f)
     PanelSurface(host, group, style, modifier) {
         Column(Modifier.fillMaxSize()) {
-            if (position == HeaderPosition.Top) {
+            if (showing != null) {
+                PreviewHeader(host, showing)
+                HorizontalDivider(color = line)
+            } else if (position == HeaderPosition.Top && collapsed == null) {
                 Header(host, group, style.header)
                 HorizontalDivider(color = line)
             }
-            val focus = if (position == HeaderPosition.Hidden)
+            val focus = if (position == HeaderPosition.Hidden && collapsed == null)
                 Modifier.panelFocus(host, active).focusable().semantics {
                     contentDescription = host.store.panel(active).title
                 }
                 else Modifier
             Box(Modifier.weight(1f).fillMaxWidth().then(focus)) {
-                host.Body(active)
+                Box(if (showing != null && showing != active) Modifier.unplaced() else Modifier.fillMaxSize()) {
+                    host.Body(active)
+                }
+                if (showing != null && showing != active) host.Body(showing)
                 if (floating && host.store.panel(active).policy.resize) {
                     Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
                         .panelMotion(host, active, Handle.Corner).testTag("corner-$active")
@@ -56,13 +63,17 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
                     }
                 }
             }
-            if (position == HeaderPosition.Bottom) {
+            if (position == HeaderPosition.Bottom && collapsed == null) {
                 HorizontalDivider(color = line)
                 Header(host, group, style.header)
             }
         }
     }
 }
+
+// Keep the panel's composition, including its view state, while it is off screen.
+internal fun Modifier.unplaced() = clearAndSetSemantics {}
+    .layout { _, constraints -> layout(constraints.minWidth, constraints.minHeight) {} }
 
 @Composable
 private fun Header(host: Host, group: PanelGroup, h: PanelHeader) {
