@@ -326,6 +326,20 @@ impl Probe {
         eprintln!("Hover preview appeared after {:?}", start.elapsed());
     }
 
+    fn switch_preview(&self, notes: XY, target: &str, cx: &mut App) {
+        let point = if target == "notes" {
+            notes
+        } else {
+            (notes.0 - 36., notes.1)
+        };
+        self.mouse("main", point, Mouse::Hover, cx);
+        assert_eq!(
+            self.board.read(cx).preview("main"),
+            None,
+            "stale preview while hovering {target}"
+        );
+    }
+
     fn enter_preview(&self, cx: &mut App) -> XY {
         let board = self.board.read(cx);
         assert_eq!(board.preview("main"), Some("notes"));
@@ -863,6 +877,11 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         let notes = cx.update(|cx|test.preview_hover(cx));
         test.wait_for_preview(cx).await;
+        for target in ["spectrum", "notes"] {
+            cx.update(|cx| test.switch_preview(notes,target,cx));
+            test.wait_for_preview(cx).await;
+            cx.update(|cx| assert_eq!(test.board.read(cx).preview("main"), Some(target)));
+        }
         let editor = cx.update(|cx|test.enter_preview(cx));
         frame(cx).await;
         cx.update(|cx|test.edit_preview(editor,cx));

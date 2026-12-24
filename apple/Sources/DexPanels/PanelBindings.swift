@@ -92,7 +92,7 @@ extension PanelWorkspace {
             ForEach(PanelAction.allCases, id: \.self) { action in
                 if let shortcut = store.bindings.values[action]?.shortcut,
                     store.allows(action, for: keyboardPane ?? store.focus),
-                    action != .toggleGroup || toggleTarget(keyboardPane ?? store.focus) != nil,
+                    action != .toggleGroup || toggleTarget(preview ?? keyboardPane ?? store.focus) != nil,
                     action != .settings || settings != nil
                 {
                     Button(action.title(labels)) { invoke(action) }.keyboardShortcut(shortcut)

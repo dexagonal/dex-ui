@@ -188,7 +188,7 @@ impl PanelWindow {
                         if *inside {
                             b.hover_tab(&window, &panel, rule, cx)
                         } else {
-                            b.leave_preview(cx)
+                            b.leave_tab(&panel, cx)
                         }
                     });
                 })

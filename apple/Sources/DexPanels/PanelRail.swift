@@ -10,7 +10,7 @@ extension PanelWorkspace {
 
     func toggleGroup(_ id: String, select: Bool = false) {
         guard let group = toggleTarget(id) else { return }
-        dismissPreview()
+        strip.dismiss()
         if group.collapsed == nil {
             store.collapse(id)
         } else {
@@ -74,7 +74,11 @@ extension PanelWorkspace {
         }
         .background(selected ? (header.selection ?? theme.accent.opacity(0.14)) : .clear)
         .focused($keyboardPane, equals: panel.id)
-        .onHover { inside in hoverTab(panel.id, rule: rule, inside: inside) }
+        .onHover { inside in
+            strip.hoverTab(panel.id, inside: inside, rule: rule) {
+                activateTab(panel.id, action: rule.hover, hover: true)
+            }
+        }
         .accessibilityLabel(panel.title)
         .accessibilityHint(rule.click == .expand ? labels.expandGroup : "")
         .disabled(rule.click == .none)

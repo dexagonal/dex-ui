@@ -21,9 +21,8 @@ public struct PanelWorkspace<Content: View>: View {
     let settings: (() -> Void)?
     let content: (String, String) -> Content
     @State var pair: String?
-    @State var preview: String?
-    @State var keepPreview = false
-    @State var hoverTask: Task<Void, Never>?
+    @State var strip = StripPreview()
+    var preview: String? { strip.id }
     @State var pairAnchor: String?
     @FocusState var keyboardPane: String?
     @State var sheet: Panel?
@@ -106,14 +105,14 @@ public struct PanelWorkspace<Content: View>: View {
             .onChange(
                 of: Constraints(size: proxy.size, revision: store.revision, gap: theme.gap), initial: true
             ) {
-                if geometry != nil { dismissPreview() }
+                if geometry != nil { strip.dismiss() }
                 workspaceSize = proxy.size
                 geometry = wide ? store.project(proxy.size, gap: theme.gap) : nil
                 if let pair, store.panel(pair) == nil { self.pair = nil }
                 if let sheet, store.panel(sheet.id) == nil { self.sheet = nil }
                 if pair != store.focus { pairAnchor = store.focus }
             }
-            .onDisappear { dismissPreview() }
+            .onDisappear { strip.dismiss() }
             .sheet(item: $sheet) { panel in
                 sheetContent(panel)
                     .presentationDetents([.medium, .large])
@@ -160,7 +159,7 @@ public struct PanelWorkspace<Content: View>: View {
     private func dock(_ layout: Projection) -> some View {
         ZStack(alignment: .topLeading) {
             if preview != nil {
-                Color.clear.contentShape(Rectangle()).onTapGesture { dismissPreview() }
+                Color.clear.contentShape(Rectangle()).onTapGesture { strip.dismiss() }
                     .accessibilityHidden(true).zIndex(4)
             }
             ForEach(layout.groups, id: \.active) { group in

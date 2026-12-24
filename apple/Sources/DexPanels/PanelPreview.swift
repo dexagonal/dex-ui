@@ -1,50 +1,84 @@
 import SwiftUI
 
-extension PanelWorkspace {
-    func dismissPreview() {
-        hoverTask?.cancel()
-        hoverTask = nil
-        preview = nil
-        keepPreview = false
+@MainActor @Observable
+final class StripPreview {
+    private(set) var id: String?
+    private var sticky = false
+    private var hovered: String?
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    func dismiss() {
+        timer?.cancel()
+        timer = nil
+        hovered = nil
+        id = nil
+        sticky = false
     }
 
-    func activateTab(_ id: String, action: PanelCollapse.Action, hover: Bool = false) {
-        hoverTask?.cancel()
-        guard toggleTarget(id)?.collapsed != nil else { return }
-        switch action {
-        case .expand:
-            toggleGroup(id, select: true)
-        case .overlay:
-            if keepPreview && preview == id {
-                dismissPreview()
-            } else {
-                preview = id
-                keepPreview = !hover
-            }
-        case .none: break
+    func overlay(_ tab: String, hover: Bool) {
+        let closing = sticky && tab == id
+        dismiss()
+        if !closing {
+            id = tab
+            sticky = !hover
+            if hover { hovered = tab }
         }
     }
 
-    func hoverTab(_ id: String, rule: PanelCollapse, inside: Bool) {
-        guard !keepPreview, rule.hover != .none else { return }
+    func keep(_ tab: String) {
+        guard id == tab else { return }
+        timer?.cancel()
+        sticky = true
+    }
+
+    func hoverTab(_ tab: String, inside: Bool, rule: PanelCollapse, activate: @escaping @MainActor () -> Void) {
+        guard !sticky else { return }
         if !inside {
-            leavePreview()
+            // Another tab's enter can arrive before this tab's exit.
+            if hovered == tab {
+                hovered = nil
+                leave()
+            }
             return
         }
-        hoverTask?.cancel()
-        hoverTask = Task { @MainActor in
+        timer?.cancel()
+        hovered = tab
+        guard tab != id else { return }
+        id = nil
+        guard rule.hover != .none else { return }
+        timer = Task {
             try? await Task.sleep(for: .milliseconds(min(5000, max(0, rule.hoverDelay))))
-            guard !Task.isCancelled, !keepPreview else { return }
-            activateTab(id, action: rule.hover, hover: true)
+            if !Task.isCancelled { activate() }
         }
     }
 
-    private func leavePreview() {
-        hoverTask?.cancel()
-        guard preview != nil, !keepPreview else { return }
-        hoverTask = Task { @MainActor in
+    func hoverBody(_ tab: String, inside: Bool) {
+        guard id == tab, !sticky else { return }
+        if inside {
+            hovered = nil
+            timer?.cancel()
+        } else if hovered == nil {
+            leave()
+        }
+    }
+
+    private func leave() {
+        timer?.cancel()
+        guard id != nil else { return }
+        timer = Task {
             try? await Task.sleep(for: .milliseconds(180))
-            if !Task.isCancelled && !keepPreview { dismissPreview() }
+            if !Task.isCancelled { dismiss() }
+        }
+    }
+}
+
+extension PanelWorkspace {
+    func activateTab(_ id: String, action: PanelCollapse.Action, hover: Bool = false) {
+        guard toggleTarget(id)?.collapsed != nil else { return }
+        switch action {
+        case .expand: toggleGroup(id, select: true)
+        case .overlay: strip.overlay(id, hover: hover)
+        case .none: break
         }
     }
 
@@ -60,11 +94,10 @@ extension PanelWorkspace {
             .opacity(hidden ? 0 : 1)
             .accessibilityHidden(hidden).allowsHitTesting(!hidden)
             .onHover { inside in
-                guard showing != nil else { return }
-                if inside { hoverTask?.cancel() } else { leavePreview() }
+                if let showing { strip.hoverBody(showing, inside: inside) }
             }
             .simultaneousGesture(TapGesture().onEnded {
-                if showing != nil && preview != nil { keepPreview = true }
+                if let showing { strip.keep(showing) }
             }, including: showing == nil ? .subviews : .all)
             .offset(x: frame.x, y: frame.y)
             .zIndex(showing != nil ? 6 : group.floating ? 3 : 0)
@@ -88,7 +121,7 @@ extension PanelWorkspace {
                 Image(systemName: "pin").frame(width: 44, height: 44)
             }.accessibilityLabel(labels.pinOpen).accessibilityIdentifier("pin-" + id)
             Button {
-                dismissPreview()
+                strip.dismiss()
                 keyboardPane = id
             } label: {
                 Image(systemName: "xmark").frame(width: 44, height: 44)

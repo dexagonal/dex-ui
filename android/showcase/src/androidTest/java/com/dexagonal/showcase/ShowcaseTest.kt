@@ -131,6 +131,15 @@ class ShowcaseTest {
         notes.performMouseInput { moveTo(center) }
         ui.mainClock.advanceTimeBy(500)
         pin.assertIsDisplayed()
+        val spectrumPin = ui.onNodeWithTag("pin-spectrum")
+        ui.onNodeWithTag("rail-spectrum").performMouseInput { moveTo(center) }
+        pin.assertDoesNotExist()
+        ui.mainClock.advanceTimeBy(500)
+        spectrumPin.assertIsDisplayed()
+        notes.performMouseInput { moveTo(center) }
+        spectrumPin.assertDoesNotExist()
+        ui.mainClock.advanceTimeBy(500)
+        pin.assertIsDisplayed()
         pin.performMouseInput { moveTo(center) }
         ui.mainClock.advanceTimeBy(400)
         pin.assertIsDisplayed()

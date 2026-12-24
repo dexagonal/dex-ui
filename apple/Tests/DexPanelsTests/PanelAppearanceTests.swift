@@ -4,6 +4,29 @@ import XCTest
 @testable import DexPanels
 
 final class PanelAppearanceTests: XCTestCase {
+    @MainActor func testSwitchingHoverClearsTheOldPreviewAndIgnoresLateExits() async {
+        let preview = StripPreview()
+        let slow = PanelCollapse(hover: .overlay, hoverDelay: 5000)
+        let fast = PanelCollapse(hover: .overlay, hoverDelay: 0)
+        let shown = expectation(description: "Show the newly hovered tab")
+        preview.overlay("a", hover: true)
+        preview.hoverTab("b", inside: true, rule: slow) { XCTFail("Cancelled hover") }
+        XCTAssertNil(preview.id)
+        preview.hoverTab("c", inside: true, rule: fast) {
+            preview.overlay("c", hover: true)
+            shown.fulfill()
+        }
+        preview.hoverTab("b", inside: false, rule: slow) {}
+        await fulfillment(of: [shown], timeout: 2)
+        XCTAssertEqual(preview.id, "c")
+        preview.hoverTab("d", inside: true, rule: .init()) { XCTFail("Hover is disabled") }
+        XCTAssertNil(preview.id)
+        preview.overlay("d", hover: false)
+        preview.hoverTab("b", inside: true, rule: slow) { XCTFail("Clicked preview is sticky") }
+        XCTAssertEqual(preview.id, "d")
+        preview.dismiss()
+    }
+
     @MainActor func testSeparatorFollowsTheContentEdgeAndCanHideEvenWhenFocused() throws {
         var line = PanelHeader().separator
         XCTAssertEqual(line.extent, 1)

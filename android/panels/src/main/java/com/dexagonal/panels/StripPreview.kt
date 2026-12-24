@@ -20,11 +20,13 @@ internal class StripPreview(private val scope: CoroutineScope) {
     var id by mutableStateOf<String?>(null)
         private set
     private var sticky = false
+    private var hovered: String? = null
     private var timer: Job? = null
 
     fun dismiss() {
         timer?.cancel()
         sticky = false
+        hovered = null
         id = null
     }
 
@@ -45,8 +47,12 @@ internal class StripPreview(private val scope: CoroutineScope) {
 
     fun enter(host: Host, tab: String?, rule: PanelCollapse?) {
         if (sticky) return
+        hovered = tab
         timer?.cancel()
-        if (rule == null || tab == null || rule.hover == StripAction.None) return
+        // Crossing into the preview or returning to its own tab cancels dismissal.
+        if (tab == null || tab == id) return
+        id = null
+        if (rule == null || rule.hover == StripAction.None) return
         timer = scope.launch {
             delay(rule.hoverDelay.coerceIn(0, 5000).toLong())
             activate(host, tab, rule.hover, hover = true)
@@ -58,9 +64,12 @@ internal class StripPreview(private val scope: CoroutineScope) {
         sticky = true
     }
 
-    fun leave() {
+    fun leave(tab: String?) {
+        // An old tab's exit can arrive after the next tab has started its timer.
+        if (tab != hovered || sticky) return
+        hovered = null
         timer?.cancel()
-        if (id != null && !sticky) timer = scope.launch {
+        if (id != null) timer = scope.launch {
             delay(180)
             dismiss()
         }
@@ -76,7 +85,7 @@ internal fun Modifier.previewInput(host: Host, tab: String? = null, rule: PanelC
                 if (event.changes.none { it.type == PointerType.Mouse || it.type == PointerType.Stylus }) continue
                 when (event.type) {
                     PointerEventType.Enter -> host.preview.enter(host, tab, rule)
-                    PointerEventType.Exit -> host.preview.leave()
+                    PointerEventType.Exit -> host.preview.leave(tab)
                 }
             }
         }

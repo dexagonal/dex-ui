@@ -6,6 +6,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AppearanceTest {
+    @Test fun iconFallbackKeepsTheFirstCharacterIntact() {
+        assertEquals("📁", collapsedInitial("📁 Files"))
+        assertEquals("E\u0301", collapsedInitial(" E\u0301diteur"))
+        assertEquals("?", collapsedInitial(" "))
+    }
+
     @Test fun cascadeRespectsExplicitZeroAndRestoresAReadableFallback() {
         val group = PanelGroup(listOf("a","b"),"a")
         val design = PanelAppearance(

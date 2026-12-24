@@ -75,9 +75,13 @@ impl Panels {
         if self.preview(window) == Some(id) {
             return;
         }
+        // Dismiss the previous tab before waiting for this tab's hover delay.
+        if self.preview.take().is_some() {
+            cx.notify();
+        }
         let window = window.to_owned();
-        let id = id.to_owned();
-        self.hover = Some(cx.spawn(async move |this, cx| {
+        let target = id.to_owned();
+        let timer = cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(rule.hover_delay_ms.min(5000)))
                 .await;
@@ -87,24 +91,29 @@ impl Panels {
                     && b.projection(&window).is_ok_and(|s| {
                         s.groups
                             .iter()
-                            .any(|g| g.overlay.is_some() && g.tabs.contains(&id))
+                            .any(|g| g.overlay.is_some() && g.tabs.contains(&target))
                     })
                 {
-                    b.strip_action(&window, id, rule.hover, true, cx);
+                    b.strip_action(&window, target, rule.hover, true, cx);
                 }
             })
             .ok();
-        }));
+        });
+        self.hover = Some((id.into(), timer));
     }
 
-    pub(super) fn leave_preview(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn leave_tab(&mut self, id: &str, cx: &mut Context<Self>) {
+        // GPUI can deliver the new tab's enter before the previous tab's exit.
+        if self.hover.as_ref().is_some_and(|(target, _)| target != id) {
+            return;
+        }
+        self.leave_preview(cx);
+    }
+
+    fn leave_preview(&mut self, cx: &mut Context<Self>) {
         self.hover = None;
-        if self
-            .preview
-            .as_ref()
-            .is_some_and(|p| !p.sticky && !p.inside)
-        {
-            self.hover = Some(cx.spawn(async move |this, cx| {
+        if let Some(p) = self.preview.as_ref().filter(|p| !p.sticky && !p.inside) {
+            let timer = cx.spawn(async move |this, cx| {
                 cx.background_executor()
                     .timer(Duration::from_millis(180))
                     .await;
@@ -113,7 +122,8 @@ impl Panels {
                     cx.notify();
                 })
                 .ok();
-            }));
+            });
+            self.hover = Some((p.id.clone(), timer));
         }
     }
 

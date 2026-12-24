@@ -16,6 +16,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.text.BreakIterator
+
+internal fun collapsedInitial(title: String): String {
+    val text = title.trimStart()
+    if (text.isEmpty()) return "?"
+    val characters = BreakIterator.getCharacterInstance()
+    characters.setText(text)
+    return text.substring(0, characters.next())
+}
 
 internal fun Host.toggleTarget(id: String) = dock?.groups?.firstOrNull {
     (it.collapsible || it.collapsed != null) && id in it.tabs
@@ -95,7 +104,8 @@ private fun RailTab(host: Host, group: PanelGroup, id: String, side: Boolean) {
                     if (!icons) Spacer(Modifier.width(6.dp))
                 }
                 if (!icons || panel.icon == null) {
-                    Text(if (icons) panel.title.take(1) else panel.title, color = color, style = h.textStyle,
+                    val labelText = if (icons) remember(panel.title) { collapsedInitial(panel.title) } else panel.title
+                    Text(labelText, color = color, style = h.textStyle,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

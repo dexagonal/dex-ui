@@ -45,7 +45,7 @@ pub struct Panels {
     pending: Option<Layout>,
     gesture: Option<Gesture>,
     preview: Option<preview::Preview>,
-    hover: Option<gpui::Task<()>>,
+    hover: Option<(String, gpui::Task<()>)>,
     menu: Option<(String, Menu)>,
     menu_index: usize,
     message: Option<String>,
