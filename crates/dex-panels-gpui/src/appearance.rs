@@ -309,7 +309,8 @@ impl Appearance {
 }
 impl Panels {
     pub(super) fn style(&self, group: &Group, id: &str) -> PanelStyle {
-        self.appearance().resolve(group, self.layout().source(id))
+        self.appearance()
+            .resolve(group, self.displayed_layout().source(id))
     }
     pub fn appearance(&self) -> &Appearance {
         &self.options.appearance

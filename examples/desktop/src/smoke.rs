@@ -557,6 +557,21 @@ impl Probe {
         eprintln!(
             "Verified tear-off of a copy, split and clone in that window, and closing its last view."
         );
+        self.key("main", "alt-shift-z", cx);
+        assert!(self.board.read(cx).busy());
+    }
+    fn reopened_copy(&self, cx: &mut App) {
+        let b = self.board.read(cx);
+        let id = b.layout().focus.clone();
+        let window = b.layout().owner(&id).unwrap().id.clone();
+        assert_ne!(window, "main");
+        assert_eq!(b.layout().source(&id), "notes");
+        self.capture(&window, "Desktop reopened copy", cx);
+        assert!(self.model.editors.borrow().contains_key(&id));
+        self.key(&window, "alt-shift-y", cx);
+        assert!(self.board.read(cx).window(&window).is_none());
+        self.check_draft(cx);
+        eprintln!("Verified undo and redo of closing the only copy in a detached window.");
     }
     fn recovered(&self, cx: &mut App) {
         let b = self.board.read(cx);
@@ -649,8 +664,10 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx|test.tear_off_copy(cx));
         frame(cx).await;
+        cx.update(|cx|test.copies_in_popout(cx));
+        frame(cx).await;
         cx.update(|cx| {
-            test.copies_in_popout(cx);
+            test.reopened_copy(cx);
             std::fs::write(test.directory.join("passed.txt"), "All native interactions passed.\n")
                 .expect("record completed smoke run");
             eprintln!("Passed native tear-off, floating title, undo, cross-window drag, policy enforcement and draft recovery.");

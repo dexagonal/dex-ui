@@ -214,7 +214,7 @@ impl PanelWindow {
         let state = self.panels.read(cx);
         let factory = state.options.content.clone();
         let info = PanelFrame {
-            source: state.layout().source(&id).into(),
+            source: state.displayed_layout().source(&id).into(),
             id: id.clone(),
             window: self.id.clone(),
             body: r,
@@ -301,7 +301,7 @@ impl PanelWindow {
         let active = scene
             .groups
             .iter()
-            .find(|g| g.active == board.layout().focus)
+            .find(|g| g.active == board.displayed_layout().focus)
             .or_else(|| scene.groups.first())
             .map(|g| g.active.as_str())
             .unwrap_or_default();

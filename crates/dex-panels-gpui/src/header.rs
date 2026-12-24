@@ -32,7 +32,7 @@ impl Parts<'_> {
             PartContext {
                 part,
                 id: self.id,
-                source: self.board.layout().source(self.id),
+                source: self.board.displayed_layout().source(self.id),
                 window: &self.window.id,
                 theme: self.board.theme(),
                 label,
@@ -58,7 +58,7 @@ impl PanelWindow {
             compact: scene.compact,
             floating: board.appearance().component.is_some()
                 && board
-                    .layout()
+                    .displayed_layout()
                     .owner(id)
                     .is_ok_and(|w| w.floats.iter().any(|f| f.id == id)),
         }

@@ -56,7 +56,7 @@ impl Panels {
         self.store.catalog()
     }
     fn policy(&self, id: &str) -> &dex_panels::Policy {
-        &self.catalog()[self.layout().source(id)]
+        &self.catalog()[self.displayed_layout().source(id)]
     }
     pub fn tear_off_disabled(&self) -> &std::collections::BTreeSet<String> {
         &self.options.tear_off_disabled
@@ -131,7 +131,7 @@ impl Panels {
         (self.options.translate)(label)
     }
     fn title(&self, id: &str) -> String {
-        let source = self.layout().source(id);
+        let source = self.displayed_layout().source(id);
         let title = self
             .options
             .titles
@@ -186,14 +186,17 @@ impl Panels {
     fn project(&self, layout: &Layout, id: &str) -> Result<Projection> {
         layout.project(id, self.viewport(id)?, self.catalog())
     }
-    pub fn projection(&self, id: &str) -> Result<Projection> {
-        let layout = self
-            .gesture
+    // Restoring a window can draw copies before their host is ready to commit the edit.
+    // Resolve their metadata from the same layout that supplied the projected groups.
+    fn displayed_layout(&self) -> &Layout {
+        self.gesture
             .as_ref()
             .and_then(|g| g.preview.as_ref())
             .or(self.pending.as_ref())
-            .unwrap_or(self.layout());
-        self.project(layout, id)
+            .unwrap_or_else(|| self.layout())
+    }
+    pub fn projection(&self, id: &str) -> Result<Projection> {
+        self.project(self.displayed_layout(), id)
     }
     fn active(&self, window: &str) -> String {
         if self
