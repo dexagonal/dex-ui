@@ -522,6 +522,58 @@ test('changing only a material reuses controls and clears stale filters', async 
   )
 })
 
+test('undo releases only copies when an application switches the active panel catalog', async ({
+  page,
+}) => {
+  const result = await page.evaluate(() => {
+    const { PanelStore, PanelWorkspace, workspace, stack } = window.Dex
+    const all = { editor: { clone: true }, dashboard: {} }
+    let active = new PanelStore(workspace(stack('editor', 'dashboard')), all)
+    let notify
+    const adapter = {
+      get layout() {
+        return active.layout
+      },
+      get catalog() {
+        return active.catalog
+      },
+      source: (id) => active.source(id),
+      policy: (id) => active.policy(id),
+      subscribe(fn) {
+        notify = fn
+        return () => {}
+      },
+    }
+    const released = []
+    const mount = (_, id) => () => released.push(id)
+    const root = document.createElement('main')
+    root.style.cssText = 'width:940px;height:540px'
+    document.body.append(root)
+    const host = new PanelWorkspace(root, adapter, {
+      panels: {
+        editor: { title: 'Editor', mount },
+        dashboard: { title: 'Dashboard', mount },
+      },
+    })
+    const dashboard = host.bodies.get('dashboard')
+    const full = active
+    active = new PanelStore(workspace(stack('editor')), { editor: all.editor })
+    dashboard.remove()
+    notify({ reason: 'policy' })
+    active.subscribe(notify)
+    active.clone('editor')
+    active.history('undo')
+    const same = host.bodies.get('dashboard') === dashboard
+    active = full
+    if (same) notify({ reason: 'policy' })
+    const restored = dashboard.isConnected
+    const stops = released.slice()
+    host.destroy()
+    return { same, restored, stops }
+  })
+  expect(result).toEqual({ same: true, restored: true, stops: ['editor.2'] })
+})
+
 test('each DOM copy mounts and releases exactly once per lifetime and inherits its source style', async ({
   page,
 }) => {

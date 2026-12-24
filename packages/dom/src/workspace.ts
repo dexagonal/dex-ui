@@ -17,6 +17,7 @@ export class PanelWorkspace {
   readonly prefix = 'dx-' + uuid() + '-'
   private cleanups: (() => void)[] = []
   private releases = new Map<string, () => void>()
+  private copies?: Layout['copies']
   private shortcuts: Keymap
   private theme: Theme
   private design?: Appearance
@@ -42,7 +43,7 @@ export class PanelWorkspace {
       this.attach(root, 'main', this.labels.main)
       this.cleanups.push(
         store.subscribe(({ reason, copiedFrom }) => {
-          if (copiedFrom || ['closeCopy', 'restore', 'undo', 'redo'].includes(reason))
+          if (['split', 'clone', 'closeCopy', 'restore', 'undo', 'redo'].includes(reason))
             this.syncViews(copiedFrom)
           this.sync(reason === 'focus')
         }),
@@ -105,19 +106,23 @@ export class PanelWorkspace {
     return source === id ? view : { ...view, title: view.title + ' · ' + id.split('.').at(-1) }
   }
   private syncViews(copiedFrom?: string) {
-    const { catalog, layout } = this.store
-    const ids = [...Object.keys(catalog), ...Object.keys(layout.copies ?? {})]
-    let changed = false
-    for (const [id, body] of this.bodies) {
-      if (Object.hasOwn(catalog, id) || Object.hasOwn(layout.copies ?? {}, id)) continue
+    // Registered views belong to the host for its lifetime, even if an app
+    // temporarily excludes one from its current layout. Only copies can close.
+    const { copies } = this.store.layout
+    const added = this.bodies.size ? [] : Object.keys(this.store.catalog)
+    for (const id of Object.keys(copies ?? {})) {
+      if (!this.bodies.has(id)) added.push(id)
+    }
+    const removed = Object.keys(this.copies ?? {}).filter((id) => !copies || !Object.hasOwn(copies, id))
+    this.copies = copies
+    if (!added.length && !removed.length) return
+    for (const id of removed) {
       this.releases.get(id)?.()
       this.releases.delete(id)
-      body.remove()
+      this.bodies.get(id)!.remove()
       this.bodies.delete(id)
-      changed = true
     }
-    for (const id of ids) {
-      if (this.bodies.has(id)) continue
+    for (const id of added) {
       const body = el(this.root.ownerDocument, 'section', 'dx-body')
       body.id = this.prefix + id + '-panel'
       body.dataset.panel = id
@@ -128,9 +133,8 @@ export class PanelWorkspace {
       this.bodies.set(id, body)
       const release = this.options.panels[this.store.source(id)]!.mount(body, id, copiedFrom)
       if (release) this.releases.set(id, release)
-      changed = true
     }
-    if (changed) this.options.onViewsChange?.(this.bodies)
+    this.options.onViewsChange?.(this.bodies)
   }
   getSurface(id: string) {
     return this.windows.get(owner(this.store.layout, id).id)!
