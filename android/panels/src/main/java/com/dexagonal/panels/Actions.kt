@@ -104,7 +104,7 @@ internal fun PanelSheet(host: Host, id: String, dismiss: () -> Unit) {
     val style = host.appearance.resolve(group, host.store.source(id))
     val h = style.header
     val title = host.store.panel(id).title
-    val bar: @Composable () -> Unit = {
+    val content: @Composable () -> Unit = {
         host.appearance.Part(PanelPart.Header,group,label = title) {
             Row(Modifier.fillMaxWidth().height(h.extent.coerceAtLeast(48.dp)).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -117,6 +117,9 @@ internal fun PanelSheet(host: Host, id: String, dismiss: () -> Unit) {
                 }
             }
         }
+    }
+    val bar: @Composable () -> Unit = {
+        HeaderBar(h.separator, host.theme.muted.copy(alpha = 0.18f), h.position == HeaderPosition.Bottom, content)
     }
     ModalBottomSheet(onDismissRequest = dismiss, containerColor = host.theme.surface) {
         PanelSurface(host,group,style,Modifier.fillMaxWidth(),backdrop = null) {

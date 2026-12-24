@@ -101,6 +101,15 @@
 .lab-editor input {
   accent-color: var(--accent);
 }
+.lab-editor input[type='color'] {
+  width: 70px;
+  height: 34px;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  cursor: pointer;
+}
 .lab-editor .lab-adjust {
   display: grid;
   grid-template-columns: 1fr auto;

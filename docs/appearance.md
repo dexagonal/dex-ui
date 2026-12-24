@@ -6,7 +6,7 @@ Choose **Use Aurora panels** in Signal Lab. The Scope panel has two cut corners.
 
 In the web example, the brush button opens [Panel appearance](../examples/web/src/appearanceEditor.tsx). Edit the selected panel, switch panels to compare them or apply the changes to all panels. Background and motion controls affect the whole workspace. Style changes last until you reset, switch presets or reload. Run `npm run standalone` and open `dist/Panel appearance.html` to start with the editor open.
 
-![Signal Lab with a chamfered Scope, a bottom tab strip and the material editor open](images/appearance.jpg)
+![Signal Lab with Aurora’s top and bottom tab bars and the Header separator switch turned off](images/appearance.jpg)
 
 | Renderer | Where to change the example | How to apply a style |
 | --- | --- | --- |
@@ -39,14 +39,17 @@ const appearance: Appearance = {
     shape: { type: 'continuous', size: 16 },
     border: { width: 1, color: '#b4bff488', glowColor: '#7681f480', innerGlow: 6 },
     effects: { focusGlow: 12, hoverGlow: 8, dragGlow: 18, duration: 140 },
-    header: { height: 46, padding: 8, size: 13, weight: 600 },
+    header: { height: 46, padding: 8, size: 13, weight: 600, separator: { visible: false } },
     tabs: { style: 'pill', padding: 10, gap: 4 }
   },
   workspace: { header: { font: 'system-ui' } },
   group: g => g.tabs.length > 1 ? { header: { position: 'bottom' } } : undefined,
   panels: {
     tools: { dragHandle: { position: 'right', source: 'handle' } },
-    plot: { shape: { type: 'chamfer', corners: [0, 18, 0, 18] } }
+    plot: {
+      shape: { type: 'chamfer', corners: [0, 18, 0, 18] },
+      header: { separator: { visible: true, thickness: 2, color: 'var(--dx-accent)' } }
+    }
   },
   divider: { thickness: 3, color: '#8998ee' },
   dropIndicator: { fill: '#8896ff38', color: '#7062ec', radius: 12 },
@@ -92,6 +95,22 @@ const workspaceView = (
 
 Use CSS for simple backgrounds such as `background: 'url(/grid.webp) center / cover'`. A callback receives an inert layer and the owning window ID. It can return a disposer. `videoBackground(url, posterCSS)` uses muted looping video. `shaderBackground({ fragment })` accepts a trusted WebGL 1 fragment with `varying vec2 uv`, `uniform float time` and `uniform vec2 resolution`. Both helpers live in the optional `@dexagonal/panels-dom/materials` entry point.
 
+### Header separator
+
+`header.separator` controls the line between the tab bar and the panel body. It sits below a top bar and above a bottom bar. The active tab supplies the group setting. A collapsed strip has no separator. Its preview uses the previewed panel’s setting.
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `visible` | `true` | Hide the line with `false` and keep its colour and thickness for later. |
+| `color` | Theme colour | Supply a CSS colour on the web, a 24-bit RGB value in GPUI or a native `Color` on mobile. |
+| `thickness` | `1` | Use 0 to 16 CSS pixels, logical pixels, points or dp. Zero hides the line. |
+
+Dex reserves space for the controls before drawing the line. A thick separator can increase the height of a short header. SwiftUI and Compose place it outside the 44-point and 48-dp touch areas.
+
+The panel frame, active tab underline and resize dividers have separate settings. Aurora hides the separator on every platform. To try it in web Signal Lab, open **Panel appearance**, choose **Header** and turn on **Header separator**. Set the thickness and choose **Theme**, **Accent** or **Custom**. Choose **Apply to all panels** to copy the entire panel style to the workspace.
+
+Open `/?appearance=aurora&edit=header` in the web example to start on these controls. Use `edit=frame` to start on frame settings, or `edit` to open the material editor.
+
 ### Tab strips
 
 Dex brings the selected tab into view inside its own strip after layout, including when a React icon loads or header actions change width. The compact switcher and detached windows use the same behaviour. Users can scroll away to browse other tabs. Keep the built-in `children` for a title that truncates with an ellipsis.
@@ -121,6 +140,7 @@ fn panel_appearance() -> Appearance {
     a.defaults.material.kind = MaterialKind::Glass;
     a.defaults.material.opacity = Some(0.72);
     a.defaults.header.tab_style = TabStyle::Pill;
+    a.defaults.header.separator.visible = false;
     a.defaults.shape = Shape::Continuous([16.; 4]);
     a.group = Some(Rc::new(|g, s| {
         if g.tabs.len() > 1 {
@@ -151,6 +171,7 @@ func panelAppearance() -> PanelAppearance {
     a.defaults.material = PanelMaterial(.glass, opacity: 0.72, blur: 14)
     a.defaults.header.font = .subheadline.weight(.semibold)
     a.defaults.header.tabStyle = .pill
+    a.defaults.header.separator = HeaderSeparator(visible: false)
     a.defaults.shape = .continuous(16)
     a.group = { group, style in
         if group.tabs.count > 1 { style.header.position = .bottom }
@@ -175,7 +196,7 @@ val appearance = PanelAppearance(
     background = PanelBackground.Aurora,
     defaults = PanelStyle(
         material = PanelMaterial(MaterialKind.Glass, opacity = 0.72f, blur = 14.dp),
-        header = PanelHeader(tabStyle = TabStyle.Pill),
+        header = PanelHeader(tabStyle = TabStyle.Pill, separator = HeaderSeparator(visible = false)),
         shape = PanelShape(ShapeKind.Continuous, size = 16.dp)
     ),
     group = { group, style ->
@@ -205,6 +226,8 @@ Set `collapse` on the same panel style as the header and material. A workspace c
 Use `group.collapsed` in a group rule. An x split collapses to a vertical strip and a y split to a horizontal strip. An expanded group has no collapsed axis. If you replace a tab’s content, use the same axis to choose its label or icon. Dex keeps ownership of the button, keyboard actions and accessible name.
 
 In web Signal Lab, choose **Collapsed** to display workspace defaults in the footer. Open **Panel appearance**, select a panel and choose **Header**. Change one action, choose a different label style or set the hover delay. Each field inherits its workspace value until you change it. Choose **Use workspace settings** to remove the selected panel’s overrides for its collapsed tab. The native examples use **Aurora** for icon previews and **Paper** for labels with hover previews.
+
+Aurora puts the selected tab’s dot in the corner of icon-only tabs. When adding a status badge to a custom tab, draw it over the icon’s container so the icon stays centred. In web Signal Lab, `.dx-icon-tab .lab-status` positions the dot independently of the icon.
 
 ![Signal Lab showing the Library preview from the right strip. The bottom strip and the click and hover settings remain visible.](images/collapsed.jpg)
 

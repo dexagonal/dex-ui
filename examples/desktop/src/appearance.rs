@@ -24,16 +24,24 @@ pub fn aurora() -> Appearance {
         component: Some(Rc::new(|ctx, child| {
             if ctx.part == Part::DragHandle {
                 div().text_size(px(11.)).child("╱╱").into_any_element()
-            } else if ctx.part == Part::Tab
-                && ctx.selected
-                && !ctx.compact
-                && ctx.collapsed.is_none()
-            {
+            } else if ctx.part == Part::Tab && ctx.selected && !ctx.compact {
+                let dot = div().rounded_full().size(px(6.)).bg(rgb(ctx.theme.accent));
+                if ctx.collapsed.is_some() {
+                    return div()
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(32.))
+                        .child(child)
+                        .child(dot.absolute().top(px(2.)).right(px(2.)))
+                        .into_any_element();
+                }
                 div()
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .child(div().rounded_full().size(px(6.)).bg(rgb(ctx.theme.accent)))
+                    .child(dot)
                     .child(child)
                     .into_any_element()
             } else {
@@ -66,6 +74,7 @@ pub fn aurora() -> Appearance {
     s.border.hover_glow = Some(12.);
     s.border.drag_glow = Some(20.);
     s.header.height = 48.;
+    s.header.separator.visible = false;
     s.header.tab_style = TabStyle::Pill;
     s.header.tab_gap = 4.;
     s.header.padding = 8.;

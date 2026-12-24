@@ -47,6 +47,32 @@ test('the appearance editor overrides one tab and lets it inherit workspace sett
   await expect(group(p, 'notes')).not.toHaveAttribute('data-collapsed')
 })
 
+test('Aurora centres icon-only tabs on both axes with a corner status dot', async ({ lab: p }) => {
+  await btn(p, 'Collapsed').click()
+  await btn(p, 'Use Aurora panels').click()
+  await change(p, 'Collapsed tabs', 'icons')
+  await change(p, 'On click', 'overlay')
+  for (const id of ['spectrum', 'controls']) {
+    const button = tab(p, id)
+    const dot = button.locator('.lab-status')
+    await expect(dot).toBeVisible()
+    const box = await button.boundingBox()
+    const icon = await button.locator('svg').boundingBox()
+    const status = await dot.boundingBox()
+    expect(Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2)).toBeLessThan(1)
+    expect(Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2)).toBeLessThan(1)
+    expect(status.x).toBeGreaterThanOrEqual(icon.x + icon.width)
+    expect(status.y + status.height).toBeLessThanOrEqual(icon.y)
+    expect(status.x + status.width).toBeLessThan(box.x + box.width)
+    expect(status.y).toBeGreaterThan(box.y)
+  }
+  await tab(p, 'library').click()
+  await expect(preview(p).locator('.dx-header')).toHaveCSS('border-bottom-width', '0px')
+  await p.keyboard.press('Escape')
+  await change(p, 'Collapsed tabs', 'both')
+  await expect(tab(p, 'controls').locator('.lab-status')).not.toHaveCSS('position', 'absolute')
+})
+
 test.describe('touch overlays', () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 740 } })
   test('tapping an icon follows the click rule even with hover expansion enabled', async ({

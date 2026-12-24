@@ -1,5 +1,17 @@
 import SwiftUI
 
+extension View {
+    func panelSeparator(_ line: HeaderSeparator, bottom: Bool = false, focusColor: Color? = nil) -> some View {
+        padding(bottom ? .top : .bottom, line.extent)
+            .overlay(alignment: bottom ? .top : .bottom) {
+                if line.extent > 0 {
+                    Rectangle().fill(line.color ?? focusColor ?? Color(uiColor: .separator))
+                        .frame(height: line.extent).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+}
+
 extension PanelWorkspace {
     func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool, floating: Bool = false,
               collapsed: PanelAxis? = nil, showing: String? = nil)
@@ -10,11 +22,9 @@ extension PanelWorkspace {
         let h = style.header
         return VStack(spacing: 0) {
             if let showing {
-                previewHeader(showing)
-                Divider()
+                previewHeader(showing).panelSeparator(h.separator)
             } else if h.position == .top && collapsed == nil {
                 header(group, h, canPair)
-                Divider()
             }
             panelBody(active, headerHidden: h.position == .hidden && collapsed == nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -32,7 +42,6 @@ extension PanelWorkspace {
                     }
                 }
             if h.position == .bottom && collapsed == nil {
-                Divider()
                 header(group, h, canPair)
             }
         }
@@ -101,11 +110,8 @@ extension PanelWorkspace {
                 if h.grip == .right { grip(group, h) }
             }.padding(.leading, bounded(h.padding, 12, 80))
         }.frame(height: h.extent).background(h.background ?? .clear)
-            .overlay(alignment: h.position == .bottom ? .top : .bottom) {
-                if store.focus == id && paneOrder.count > 1 {
-                    Rectangle().fill(theme.accent).frame(height: 2).allowsHitTesting(false)
-                }
-            }
+            .panelSeparator(h.separator, bottom: h.position == .bottom,
+                            focusColor: store.focus == id && paneOrder.count > 1 ? theme.accent : nil)
     }
 
     @ViewBuilder private func grip(_ group: PanelGroup, _ h: PanelHeader) -> some View {

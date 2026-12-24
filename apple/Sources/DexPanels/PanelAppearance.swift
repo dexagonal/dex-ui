@@ -39,6 +39,21 @@ func bounded<T: BinaryFloatingPoint>(_ value: T?, _ fallback: T, _ maximum: T) -
     return max(0, min(maximum, value))
 }
 
+/// The rule between a panel header and its content. Thickness is measured in points.
+public struct HeaderSeparator {
+    public var visible: Bool
+    public var color: Color?
+    public var thickness: CGFloat
+
+    public init(visible: Bool = true, color: Color? = nil, thickness: CGFloat = 1) {
+        self.visible = visible
+        self.color = color
+        self.thickness = thickness
+    }
+
+    var extent: CGFloat { visible ? bounded(thickness, 1, 16) : 0 }
+}
+
 public struct PanelHeader {
     public enum Position: Sendable { case top, bottom, hidden }
     public enum TabStyle: Sendable { case plain, underline, pill, boxed }
@@ -50,6 +65,7 @@ public struct PanelHeader {
         var titleEnabled: Bool { self == .all || self == .title }
     }
     public var position = Position.top
+    public var separator = HeaderSeparator()
     public var height: CGFloat = 44
     public var padding: CGFloat = 12
     public var background: Color?

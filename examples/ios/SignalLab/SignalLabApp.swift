@@ -159,6 +159,7 @@ private enum LabStyle {
             a.defaults.material = PanelMaterial(.glass, opacity: 0.64, blur: 12, saturation: 1.35)
             a.defaults.shape = .continuous(18)
             a.defaults.header.height = 48
+            a.defaults.header.separator.visible = false
             a.defaults.header.tabStyle = .pill
             a.defaults.header.tabPadding = 8
             a.defaults.header.padding = 4
@@ -186,9 +187,16 @@ private enum LabStyle {
                         Image(systemName: "equal").font(.headline).rotationEffect(.degrees(-60)))
                 }
                 if context.part == .tab && context.selected && !context.group.compact {
+                    let dot = Circle().fill(.indigo).frame(width: 6, height: 6)
+                        .accessibilityHidden(true).allowsHitTesting(false)
+                    if context.group.collapsed != nil {
+                        return AnyView(child.frame(width: 24, height: 24).overlay(alignment: .topTrailing) {
+                            dot.offset(x: 4, y: -4)
+                        })
+                    }
                     return AnyView(
                         HStack(spacing: 4) {
-                            Circle().fill(.indigo).frame(width: 6, height: 6)
+                            dot
                             child
                         })
                 }

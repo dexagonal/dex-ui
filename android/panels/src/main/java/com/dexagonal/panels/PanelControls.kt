@@ -29,6 +29,21 @@ internal fun Modifier.panelFocus(host: Host, id: String): Modifier {
 }
 
 @Composable
+internal fun HeaderBar(separator: HeaderSeparator, color: Color, bottom: Boolean = false,
+                      content: @Composable () -> Unit) {
+    val line: @Composable () -> Unit = {
+        if (separator.extent > 0.dp) {
+            HorizontalDivider(thickness = separator.extent, color = separator.color ?: color)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        if (bottom) line()
+        content()
+        if (!bottom) line()
+    }
+}
+
+@Composable
 internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: Boolean, modifier: Modifier,
                        floating: Boolean = false, collapsed: PanelAxis? = null, showing: String? = null) {
     val group = PanelGroup(tabs, active, compact, floating, collapsed)
@@ -39,11 +54,9 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
     PanelSurface(host, group, style, modifier) {
         Column(Modifier.fillMaxSize()) {
             if (showing != null) {
-                PreviewHeader(host, showing)
-                HorizontalDivider(color = line)
+                HeaderBar(style.header.separator, line) { PreviewHeader(host, showing) }
             } else if (position == HeaderPosition.Top && collapsed == null) {
-                Header(host, group, style.header)
-                HorizontalDivider(color = line)
+                HeaderBar(style.header.separator, line) { Header(host, group, style.header) }
             }
             val focus = if (position == HeaderPosition.Hidden && collapsed == null)
                 Modifier.panelFocus(host, active).focusable().semantics {
@@ -64,8 +77,7 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
                 }
             }
             if (position == HeaderPosition.Bottom && collapsed == null) {
-                HorizontalDivider(color = line)
-                Header(host, group, style.header)
+                HeaderBar(style.header.separator, line, bottom = true) { Header(host, group, style.header) }
             }
         }
     }

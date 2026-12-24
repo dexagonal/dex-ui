@@ -8,6 +8,27 @@ const group = {
   floating: false,
   rect: { x: 10, y: 15, w: 320, h: 128 },
 }
+test('header separators cascade independently from the tab bar and frame', () => {
+  const separator = Object.freeze({ visible: false, thickness: 1, color: '#113355' })
+  const style = resolveAppearance(
+    {
+      defaults: { header: { separator }, border: { width: 2 } },
+      workspace: { header: { separator: { thickness: 3 } } },
+      group: () => ({ header: { position: 'bottom' } }),
+      panels: { logs: { header: { separator: { visible: true } } } },
+    },
+    group,
+  )
+  assert.deepEqual(style.header, {
+    position: 'bottom',
+    separator: { visible: true, thickness: 3, color: '#113355' },
+  })
+  assert.equal(style.border.width, 2)
+  const resolved = resolveAppearance({ defaults: { header: { separator } } }, group)
+  assert.notEqual(resolved.header.separator, separator)
+  assert.deepEqual(resolved.header.separator, separator)
+})
+
 test('app, workspace, group and panel rules cascade by property without modifying input', () => {
   const base = Object.freeze({
     material: Object.freeze({ type: 'glass', opacity: 0.6 }),

@@ -114,9 +114,39 @@ pub enum Grip {
     Hidden,
 }
 
+/// The rule between the tab bar and panel content, independent of the frame and active tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeaderSeparator {
+    pub visible: bool,
+    /// Overrides the theme's line colour (24-bit RGB).
+    pub color: Option<u32>,
+    /// Logical pixels, clamped to 0..=16.
+    pub thickness: f32,
+}
+
+impl Default for HeaderSeparator {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            color: None,
+            thickness: 1.,
+        }
+    }
+}
+impl HeaderSeparator {
+    pub(super) fn extent(self) -> f32 {
+        if self.visible {
+            finite(self.thickness, 1., 16.)
+        } else {
+            0.
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Header {
     pub position: HeaderPosition,
+    pub separator: HeaderSeparator,
     pub height: f32,
     pub padding: f32,
     pub font: Option<String>,
@@ -136,6 +166,7 @@ impl Default for Header {
     fn default() -> Self {
         Self {
             position: HeaderPosition::Top,
+            separator: HeaderSeparator::default(),
             height: 40.,
             padding: 5.,
             font: None,
@@ -226,7 +257,9 @@ impl PanelStyle {
         if self.header.position == HeaderPosition::Hidden {
             0.
         } else {
-            finite(self.header.height, 40., 144.).max(28.).into()
+            finite(self.header.height, 40., 144.)
+                .max(28. + self.header.separator.extent())
+                .into()
         }
     }
     pub(crate) fn normalise(&mut self) {
@@ -363,6 +396,27 @@ impl Panels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn header_separator_is_bounded_independently_of_frame_and_tab_style() {
+        let mut style = PanelStyle::default();
+        let line = style.header.separator;
+        assert!(line.visible);
+        assert_eq!(line.color, None);
+        assert_eq!(line.thickness, 1.);
+        style.header.separator.color = Some(0x11aaff);
+        style.header.height = 28.;
+        for (requested, expected) in [(31., 16.), (-3., 0.), (f32::NAN, 1.), (2.5, 2.5)] {
+            style.header.separator.thickness = requested;
+            assert_eq!(style.header.separator.extent(), expected);
+            assert_eq!(style.header.separator.color, Some(0x11aaff));
+            assert_eq!(style.border.width, 1.);
+            assert_eq!(style.header_height(), f64::from(28. + expected));
+        }
+        style.header.separator.visible = false;
+        assert_eq!(style.header_height(), 28.);
+        assert_eq!(style.header.separator.thickness, 2.5);
+    }
+
     #[test]
     fn drag_geometry_and_opacity_ignore_non_finite_values() {
         let style = Appearance {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { mergePanelStyles, type Appearance, type PanelStyle } from '@dexagonal/panels-dom'
-import { backgrounds } from './appearance.js'
+import { backgrounds, initialSection } from './appearance.js'
 import { choice, FrameFields, HeaderFields, MaterialFields, StripFields } from './appearanceFields.js'
 import { Icon, panelIds } from './icons.js'
 import { text } from './strings.js'
@@ -20,7 +20,7 @@ interface Props {
 }
 export function AppearanceEditor({ value, change, focus, select, close, reset }: Props) {
   const [id, choose] = useState(focus)
-  const [section, show] = useState<keyof typeof fields>('material')
+  const [section, show] = useState<keyof typeof fields>(initialSection)
   const Fields = fields[section]
   // Show explicit panel settings. "Automatic" lets the group choose the title bar position.
   const style = mergePanelStyles(value.defaults, value.panels?.[id])
@@ -73,8 +73,8 @@ export function AppearanceEditor({ value, change, focus, select, close, reset }:
             </button>
           ))}
         </div>
-        {section === 'header' && <StripFields panel={id} value={value} change={change} />}
         <Fields style={style} change={patch} />
+        {section === 'header' && <StripFields panel={id} value={value} change={change} />}
         {section === 'material' && (
           <div className="lab-wall">
             {choice(labels.backdrop, labels.backgrounds, backdrop, (key) =>

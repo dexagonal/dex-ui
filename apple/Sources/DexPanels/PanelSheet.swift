@@ -16,6 +16,7 @@ extension PanelWorkspace {
                 }
             }.padding(.horizontal, bounded(h.padding, 12, 80))
         }.frame(minHeight: max(44, h.extent)).background(h.background ?? .clear)
+            .panelSeparator(h.separator, bottom: h.position == .bottom)
         return VStack(spacing: 0) {
             if h.position != .bottom { bar }
             content(panel.source, panel.id).id(panel.id).frame(maxWidth: .infinity, maxHeight: .infinity)

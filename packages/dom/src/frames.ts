@@ -7,10 +7,13 @@ import { paintMaterial, placeBody, type Contours } from './material.js'
 
 type Frame = ReturnType<typeof addGroup> & { bounds?: Rect; z?: number }
 
-function sameFields(a?: object, b?: object) {
+function sameFields(a?: object, b?: object): boolean {
   if (a === b) return true
   if (!a || !b || Object.keys(a).length !== Object.keys(b).length) return false
-  return Object.entries(a).every(([key, v]) => Object.hasOwn(b, key) && Reflect.get(b, key) === v)
+  return Object.entries(a).every(([key, value]) => {
+    const next = Reflect.get(b, key)
+    return Object.hasOwn(b, key) && (key === 'separator' ? sameFields(value, next) : next === value)
+  })
 }
 
 function sameFrame(a: PanelStyle, b: PanelStyle) {

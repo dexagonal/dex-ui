@@ -4,6 +4,34 @@ import XCTest
 @testable import DexPanels
 
 final class PanelAppearanceTests: XCTestCase {
+    @MainActor func testSeparatorFollowsTheContentEdgeAndCanHideEvenWhenFocused() throws {
+        var line = PanelHeader().separator
+        XCTAssertEqual(line.extent, 1)
+        XCTAssertNil(line.color)
+        line.color = .red
+        line.thickness = 4
+        for bottom in [false, true] {
+            for visible in [true, false] {
+                line.visible = visible
+                let bar = Color.black.frame(width: 100, height: 44)
+                    .panelSeparator(line, bottom: bottom, focusColor: .blue)
+                let image = try XCTUnwrap(ImageRenderer(content: bar).cgImage)
+                XCTAssertEqual(image.height, visible ? 48 : 44)
+                let pixel = try XCTUnwrap(CGContext(
+                    data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                for y in 0..<image.height {
+                    pixel.draw(image, in: CGRect(x: -50, y: y + 1 - image.height, width: image.width, height: image.height))
+                    let red = pixel.data!.load(as: UInt8.self)
+                    XCTAssertEqual(red > 220, visible && (bottom ? y < 4 : y >= 44))
+                }
+            }
+        }
+        XCTAssertEqual(HeaderSeparator(thickness: .nan).extent, 1)
+        XCTAssertEqual(HeaderSeparator(thickness: 98).extent, 16)
+        XCTAssertEqual(HeaderSeparator(thickness: -1).extent, 0)
+    }
+
     @MainActor func testSharedBackgroundFollowsThePanelOutline() throws {
         let layout = #"{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a"]},"floats":[]}]}"#
         let store = try PanelStore(panels: [Panel("a", title: "Alpha", icon: "star")], layout: Data(layout.utf8))

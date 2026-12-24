@@ -857,6 +857,12 @@ main {
   background: var(--accent);
   box-shadow: 0 0 6px var(--accent);
 }
+.dx-icon-tab .lab-status {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 7px;
+  pointer-events: none;
+}
 .lab-grip {
   width: 8px;
   height: 16px;

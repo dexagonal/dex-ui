@@ -22,6 +22,41 @@ import org.junit.Assert.assertEquals
 class PanelAppearanceTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun headerSeparatorFollowsTheContentEdgeAndCanBeHidden() {
+        val store = PanelStore(
+            listOf(Panel("a", "Alpha")),
+            """{"version":1,"focus":"a","windows":[{"id":"main","root":{"kind":"stack","active":"a","tabs":["a"]},"floats":[]}]}"""
+        )
+        val header = mutableStateOf(PanelHeader(background = Color.Black))
+        assertEquals(1.dp, header.value.separator.thickness)
+        check(!LabStyle.Aurora.appearance().defaults.header.separator.visible)
+        ui.setContent {
+            PanelWorkspace(store, Modifier.fillMaxSize().testTag("dock"),
+                appearance = PanelAppearance(defaults = PanelStyle(header = header.value))) {
+                Box(Modifier.fillMaxSize().testTag("content"))
+            }
+        }
+        for (position in listOf(HeaderPosition.Top, HeaderPosition.Bottom)) {
+            val line = HeaderSeparator(color = Color.Green, thickness = 16.dp)
+            for (separator in listOf(line, line.copy(visible = false), line.copy(thickness = 0.dp))) {
+                ui.runOnIdle { header.value = header.value.copy(position = position, separator = separator) }
+                val title = ui.onNodeWithTag("title-a", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val body = ui.onNodeWithTag("content", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val gap = if (position == HeaderPosition.Top) body.top - title.bottom else title.top - body.bottom
+                val thickness = with(ui.density) { (if (separator == line) 16.dp else 0.dp).toPx() }
+                assertEquals(thickness, gap, 1f)
+                assertEquals(with(ui.density) { 48.dp.toPx() }, title.height, 1f)
+                if (separator == line) {
+                    val dock = ui.onNodeWithTag("dock")
+                    val edge = if (position == HeaderPosition.Top) title.bottom + gap/2 else title.top - gap/2
+                    val y = (edge - dock.fetchSemanticsNode().boundsInRoot.top).toInt()
+                    val image = dock.captureToImage().toPixelMap()
+                    assertEquals(Color.Green, image[image.width / 2, y])
+                }
+            }
+        }
+    }
+
     @Test fun panelBackgroundLeavesTheCornersClear() {
         val store = PanelStore(
             listOf(Panel("a", "Alpha")),

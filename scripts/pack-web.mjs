@@ -65,7 +65,7 @@ try {
     entry,
     `
 import {PanelStore, workspace, stack, split} from '@dexagonal/panels'
-import {PanelWorkspace,type Appearance} from '@dexagonal/panels-dom'
+import {PanelWorkspace,type Appearance,type HeaderSeparator} from '@dexagonal/panels-dom'
 import {panelBackground, shaderBackground} from '@dexagonal/panels-dom/materials'
 import '@dexagonal/panels-dom/style.css'
 import {Panels} from '@dexagonal/panels-react'
@@ -79,10 +79,11 @@ store.collapse(right)
 store.expand(right, true)
 const names = {first: {title: 'First'}, second: {title: 'Second'}}
 const options = {panels: names, allowWindows: false}
+const separator:HeaderSeparator={visible:true,thickness:2,color:'#cceeff'}
 const appearance:Appearance={
   background:panelBackground(shaderBackground()),
   defaults:{material:{type:'glass'},shape:{type:'continuous'},collapse:{tabs:'icons',click:'overlay'}},
-  panels:{second:{header:{position:'bottom'}}}
+  panels:{second:{header:{position:'bottom',separator}}}
 }
 const handle = {current:null as PanelWorkspace | null}
 createRoot(document.body).render(

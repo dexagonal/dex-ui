@@ -142,9 +142,10 @@ body.dx-popout:has([data-dex-theme='dark']) {
 }
 .dx-header {
   height: var(--dx-header);
+  min-height: calc(28px + var(--dx-separator, 1px));
   padding: 0 6px;
   gap: 3px;
-  border-bottom: 1px solid var(--dx-line);
+  border-bottom: var(--dx-separator, 1px) solid var(--dx-separator-color, var(--dx-line));
 }
 .dx-tabs {
   overflow: auto;
@@ -695,7 +696,7 @@ body.dx-popout:has([data-dex-theme='dark']) {
   position: absolute;
   inset: auto 0 0;
   border-bottom: 0;
-  border-top: 1px solid var(--dx-line);
+  border-top: var(--dx-separator, 1px) solid var(--dx-separator-color, var(--dx-line));
 }
 .dx-group[data-header='hidden'] .dx-header {
   display: none;
@@ -816,7 +817,7 @@ body.dx-popout:has([data-dex-theme='dark']) {
 }
 @media (pointer: coarse) {
   .dx-group:not([data-header='hidden'], [data-collapsed]) .dx-header {
-    min-height: 48px;
+    min-height: max(48px, 44px + var(--dx-separator, 1px));
   }
 }
 @media (prefers-reduced-transparency: reduce) {

@@ -40,6 +40,38 @@ test.beforeEach(async ({ page }) => {
   await page.locator('body').evaluate(mountWorkspace)
 })
 
+test('DOM header separators respect thickness limits and leave tab underlines and frames intact', async ({
+  page,
+}) => {
+  const frame = page.locator('.dx-group[data-group=Viewer]')
+  const header = frame.locator('.dx-header')
+  for (const [thickness, width] of [
+    [-1, 0],
+    [0, 0],
+    [Infinity, 1],
+    [99, 16],
+  ]) {
+    await page.evaluate(
+      (thickness) =>
+        window.workspace.setAppearance({
+          defaults: {
+            header: { height: 28, separator: { thickness } },
+            border: { width: 3 },
+            tabs: { style: 'underline' },
+          },
+        }),
+      thickness,
+    )
+    await expect(header).toHaveCSS('border-bottom-width', width + 'px')
+    expect(await header.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(28)
+    expect((await tab(page, 'Viewer').boundingBox()).height).toBeGreaterThanOrEqual(28)
+    await expect(frame).toHaveCSS('border-top-width', '3px')
+    expect(
+      await tab(page, 'Viewer').evaluate((button) => getComputedStyle(button, '::after').height),
+    ).toBe('2px')
+  }
+})
+
 test('a panel override can preview, accept keyboard input and pin without pausing its view', async ({
   page,
 }) => {

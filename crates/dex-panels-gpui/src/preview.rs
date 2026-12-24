@@ -212,7 +212,8 @@ impl PanelWindow {
         let bar = div()
             .flex()
             .items_center()
-            .h(px(40.))
+            .h(px(style.header_height() as f32))
+            .map(|bar| header::with_separator(bar, &style.header, b.theme()))
             .px_1()
             .child(div().truncate().flex_1().px_2().child(label.clone()))
             .child(

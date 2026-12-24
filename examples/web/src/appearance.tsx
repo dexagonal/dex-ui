@@ -9,7 +9,7 @@ const aurora: Appearance = {
     material: { type: 'glass', opacity: 0.74, blur: 12, saturation: 1.35, highlight: 0.12 },
     shape: { type: 'continuous', size: 18 },
     border: { color: '#b8b9fc88', glowColor: '#9995ff91', innerGlow: 10, glow: 4 },
-    header: { height: 48, padding: 8, weight: 650 },
+    header: { height: 48, padding: 8, weight: 650, separator: { visible: false } },
     tabs: { style: 'pill', gap: 4, padding: 10 },
     effects: { focusGlow: 16, hoverGlow: 12, dragGlow: 20 },
   },
@@ -66,6 +66,8 @@ export const nextStyle: Record<Preset, Preset> = {
 }
 
 const preview = new URLSearchParams(location.search || document.documentElement.dataset.preview)
+const section = preview.get('edit')
+export const initialSection = section === 'header' || section === 'frame' ? section : 'material'
 
 export function useAppearance() {
   const [preset, setPreset] = useState<Preset>(() => {

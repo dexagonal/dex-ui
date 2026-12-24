@@ -25,6 +25,13 @@ export interface CollapseStyle {
   /** Dwell time in milliseconds before hover takes effect. */
   hoverDelay?: number
 }
+/** Line between a visible title bar and its panel content. */
+export interface HeaderSeparator {
+  visible?: boolean
+  color?: string
+  /** CSS pixels, from 0 to 16. Defaults to 1. */
+  thickness?: number
+}
 export interface PanelStyle {
   collapse?: CollapseStyle
   material?: Material
@@ -38,6 +45,7 @@ export interface PanelStyle {
     shadow?: string
   }
   header?: {
+    separator?: HeaderSeparator
     position?: 'top' | 'bottom' | 'hidden'
     height?: number
     padding?: number
@@ -134,10 +142,13 @@ export function mergePanelStyles(...layers: (PanelStyle | undefined)[]): PanelSt
   const result: PanelStyle = {}
   for (const layer of layers) {
     if (!layer) continue
+    const line = layer.header?.separator
+    const inherited = result.header?.separator
     for (const key of styleFields) {
       const patch = layer[key]
-      if (patch) Object.assign(result, { [key]: { ...result[key], ...patch } })
+      if (patch) Object.assign((result[key] ??= {}), patch)
     }
+    if (line) result.header!.separator = { ...inherited, ...line }
   }
   return result
 }

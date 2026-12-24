@@ -40,6 +40,15 @@ enum class DragSource {
     internal val handleEnabled get() = this == All || this == Handle
 }
 
+/** The rule between a panel header and its content. A null color uses the theme. */
+data class HeaderSeparator(
+    val visible: Boolean = true,
+    val color: Color? = null,
+    val thickness: Dp = 1.dp
+) {
+    internal val extent get() = if (visible) thickness.bounded(1f, 16f) else 0.dp
+}
+
 data class PanelHeader(
     val position: HeaderPosition = HeaderPosition.Top,
     val height: Dp = 48.dp,
@@ -53,7 +62,8 @@ data class PanelHeader(
     val selection: Color? = null,
     val inactive: Color? = null,
     val grip: Grip = Grip.Hidden,
-    val drag: DragSource = DragSource.All
+    val drag: DragSource = DragSource.All,
+    val separator: HeaderSeparator = HeaderSeparator()
 ) {
     internal val extent get() = if (position == HeaderPosition.Hidden) 0.dp else height.bounded(48f, 144f).coerceAtLeast(48.dp)
     internal fun contains(y: Float, h: Float) = when (position) {

@@ -39,7 +39,8 @@ internal enum class LabStyle(val label: String) {
                 shape = PanelShape(ShapeKind.Continuous, size = 18.dp),
                 border = PanelBorder(width = 1.dp, color = Color(0x88B8B9FC), glowColor = Color(0xFF9995FF),
                     innerGlow = 10.dp, glow = 4.dp, focusGlow = 16.dp, hoverGlow = 12.dp, dragGlow = 20.dp),
-                header = PanelHeader(tabStyle = TabStyle.Pill, tabGap = 4.dp, tabPadding = 8.dp, grip = Grip.Left)
+                header = PanelHeader(tabStyle = TabStyle.Pill, tabGap = 4.dp, tabPadding = 8.dp, grip = Grip.Left,
+                    separator = HeaderSeparator(visible = false))
             ),
             group = { group, s ->
                 if (group.tabs.size > 1) s.copy(header = s.header.copy(position = HeaderPosition.Bottom)) else s
@@ -57,12 +58,19 @@ internal enum class LabStyle(val label: String) {
             component = { context, content ->
                 when {
                     context.part == PanelPart.DragHandle -> Text("╱╱", color = MaterialTheme.colorScheme.primary)
-                    context.part == PanelPart.Tab && context.selected && !context.group.compact ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    context.part == PanelPart.Tab && context.selected && !context.group.compact -> {
+                        val dot = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
+                        if (context.group.collapsed != null) {
+                            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                content()
+                                Box(Modifier.align(Alignment.TopEnd).then(dot))
+                            }
+                        } else Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(dot)
                             Spacer(Modifier.width(5.dp))
                             content()
                         }
+                    }
                     else -> content()
                 }
             }

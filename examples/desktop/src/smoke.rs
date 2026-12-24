@@ -97,6 +97,33 @@ impl Probe {
             .unwrap();
     }
 
+    #[cfg(not(target_os = "linux"))]
+    fn check_header_separators(&self, visible: bool, cx: &mut App) {
+        let scope = self.rect("scope", cx);
+        let spectrum = self.rect("spectrum", cx);
+        let width = self.metrics("main", cx).width;
+        self.host("main", cx)
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let image = window.render_to_image().expect("offscreen renderer");
+                let scale = image.width() as f64 / width;
+                let green = |x: f64, y: f64| {
+                    let [r, g, b, _] = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+                    g > 230 && r < 30 && b < 30
+                };
+                // Sample inside each rule and on both sides of it.
+                for (panel, y) in [
+                    (scope, scope.y + 2. + 48. - 3.),
+                    (spectrum, spectrum.y + spectrum.h - 1. - 48. + 3.),
+                ] {
+                    let x = panel.x + panel.w / 2.;
+                    assert_eq!(green(x, y), visible, "separator at {x},{y}");
+                    assert!(!green(x, y - 5.) && !green(x, y + 5.));
+                }
+            })
+            .unwrap();
+    }
+
     fn dispatch_key(&self, id: &str, key: &'static str, cx: &mut App) -> bool {
         self.host(id, cx)
             .update(cx, |_, window, cx| {
@@ -808,6 +835,19 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx|{
             test.styled_tabs(cx);
+        });
+        #[cfg(not(target_os = "linux"))]
+        for visible in [true, false] {
+            let mut style = appearance::aurora();
+            assert!(!style.defaults.header.separator.visible);
+            style.defaults.header.separator.visible = visible;
+            style.defaults.header.separator.color = Some(0x00ff00);
+            style.defaults.header.separator.thickness = 6.;
+            cx.update(|cx| test.board.update(cx, |b, cx| b.set_appearance(style, cx)));
+            frame(cx).await;
+            cx.update(|cx| test.check_header_separators(visible, cx));
+        }
+        cx.update(|cx|{
             test.board.update(cx,|b,cx|b.set_appearance(appearance::paper(),cx));
         });
         frame(cx).await;

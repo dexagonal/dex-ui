@@ -26,6 +26,11 @@ export function paint(group: HTMLElement, header: HTMLElement, list: HTMLElement
   if (h?.height !== undefined) set('header', px(limit(h.height, 42, 28, 144)))
   if (h?.padding !== undefined) header.style.paddingInline = px(limit(h.padding, 6, 0, 80))
   if (h?.background) header.style.background = h.background
+  const line = h?.separator
+  if (line) {
+    set('separator', px(line.visible === false ? 0 : limit(line.thickness, 1, 0, 16)))
+    if (line.color) set('separator-color', line.color)
+  }
   if (tabs?.gap !== undefined) list.style.gap = px(limit(tabs.gap, 0, 0, 50))
   if (shape) group.dataset.shape = shape.type ?? 'round'
   if (border?.color) group.style.borderColor = border.color
