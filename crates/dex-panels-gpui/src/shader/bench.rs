@@ -27,6 +27,9 @@ fn benchmark_backdrop() {
                 tabs: vec![i.to_string()],
                 active: i.to_string(),
                 floating: false,
+                collapsed: None,
+                collapsible: false,
+                overlay: None,
             })
             .collect(),
     };

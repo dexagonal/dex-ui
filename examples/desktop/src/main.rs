@@ -61,6 +61,15 @@ fn run(cx: &mut App) {
         data::titles(),
         Rc::new(move |frame, window, cx| lab.render(frame, window, cx)),
     );
+    options.icons = [
+        ("library", "▦"),
+        ("scope", "∿"),
+        ("controls", "☷"),
+        ("spectrum", "▥"),
+        ("notes", "✎"),
+    ]
+    .map(|(id, icon)| (id.into(), icon.into()))
+    .into();
     options.edit_policies = true;
     options.use_dark = config.dark;
     options.keys = config.keys;

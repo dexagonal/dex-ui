@@ -422,6 +422,9 @@ mod tests {
                 tabs: vec!["a".into(), "b".into()],
                 active: "b".into(),
                 floating: false,
+                collapsed: None,
+                collapsible: false,
+                overlay: None,
             }],
             dividers: vec![],
         };

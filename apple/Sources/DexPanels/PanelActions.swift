@@ -25,6 +25,14 @@ extension PanelWorkspace {
 
     @ViewBuilder
     func actions(_ id: String, canPair: Bool) -> some View {
+        if let target = toggleTarget(id) {
+            Button {
+                toggleGroup(id)
+            } label: {
+                Text(target.collapsed == nil ? labels.collapseGroup : labels.expandGroup)
+                if let chord = store.bindings.values[.toggleGroup] { Text(chord.title) }
+            }
+        }
         ForEach([PanelAction.splitRight, .splitBelow, .clone, .closeCopy], id: \.self) { action in
             if store.allows(action, for: id) { viewButton(action, id) }
         }
@@ -124,6 +132,7 @@ struct PanelDivider: View {
     let appearance: PanelAppearance
     let active: String
     var guides: [CGFloat] = []
+    var toggle: (() -> Void)?
     let change: (CGFloat) -> Void
     @GestureState private var movement: CGFloat = 0
 
@@ -138,7 +147,7 @@ struct PanelDivider: View {
             let thickness = bounded(appearance.dividerThickness, 4, 24)
             appearance.part(.divider, group: .init(tabs: [active], active: active), label: label) {
                 Capsule().fill(
-                    enabled ? (appearance.dividerColor ?? theme.muted.opacity(0.5)) : Color.clear
+                    enabled || toggle != nil ? (appearance.dividerColor ?? theme.muted.opacity(0.5)) : Color.clear
                 )
                 .frame(width: horizontal ? thickness : 32, height: horizontal ? 32 : thickness)
             }
@@ -149,15 +158,18 @@ struct PanelDivider: View {
                         y: horizontal ? 0 : value(movement) * span - offset)
             }
         }.frame(width: horizontal ? extent : nil, height: horizontal ? nil : extent)
-            .contentShape(Rectangle().inset(by: -16))
+            .contentShape(Rectangle().inset(by: enabled ? -16 : 0))
             .gesture(
                 DragGesture(minimumDistance: 3, coordinateSpace: .global)
                     .updating($movement) { v, s, _ in
-                        s = horizontal ? v.translation.width : v.translation.height
+                        if enabled { s = horizontal ? v.translation.width : v.translation.height }
                     }
-                    .onEnded { v in change(value(horizontal ? v.translation.width : v.translation.height)) }
+                    .onEnded { v in
+                        if enabled { change(value(horizontal ? v.translation.width : v.translation.height)) }
+                    }
             )
-            .allowsHitTesting(enabled).accessibilityElement().accessibilityLabel(label)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { toggle?() })
+            .allowsHitTesting(enabled || toggle != nil).accessibilityElement().accessibilityLabel(label)
             .accessibilityValue(Text(value(0), format: .percent.precision(.fractionLength(0))))
             .accessibilityAdjustableAction { d in if enabled { change(value(d == .increment ? 24 : -24)) }
             }

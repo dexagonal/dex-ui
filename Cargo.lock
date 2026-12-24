@@ -1294,6 +1294,7 @@ dependencies = [
  "gpui",
  "image",
  "pollster 0.4.0",
+ "unicode-segmentation",
  "wgpu",
 ]
 

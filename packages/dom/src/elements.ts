@@ -11,7 +11,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (text) next.textContent = text
   return next
 }
-export function button(doc: Document, title: string, cls: string, fn: () => void) {
+export function button(doc: Document, title: string, cls: string, fn: (event: MouseEvent) => void) {
   const b = el(doc, 'button', cls)
   b.type = 'button'
   b.title = title
@@ -37,6 +37,8 @@ export const paths = {
   dismiss: 'M6 6l12 12M6 18 18 6',
   grip: 'M9 5v.1M15 5v.1M9 12v.1m6-.1v.1M9 19v.1m6-.1v.1',
   sheet: 'M4 4h16v16H4zm0 10h16',
+  expand: 'M9 7l-5 5 5 5m6-10 5 5-5 5',
+  pin: 'M14 3l7 7-2 2-2-1-5 5-1 4-7-7 4-1 5-5-1-2zM3 21l5-5',
 }
 export function icon(doc: Document, name: keyof typeof paths) {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')

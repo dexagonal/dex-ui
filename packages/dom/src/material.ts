@@ -26,6 +26,11 @@ export function paint(group: HTMLElement, header: HTMLElement, list: HTMLElement
   if (h?.height !== undefined) set('header', px(limit(h.height, 42, 28, 144)))
   if (h?.padding !== undefined) header.style.paddingInline = px(limit(h.padding, 6, 0, 80))
   if (h?.background) header.style.background = h.background
+  const line = h?.separator
+  if (line) {
+    set('separator', px(line.visible === false ? 0 : limit(line.thickness, 1, 0, 16)))
+    if (line.color) set('separator-color', line.color)
+  }
   if (tabs?.gap !== undefined) list.style.gap = px(limit(tabs.gap, 0, 0, 50))
   if (shape) group.dataset.shape = shape.type ?? 'round'
   if (border?.color) group.style.borderColor = border.color
@@ -47,16 +52,16 @@ export function paint(group: HTMLElement, header: HTMLElement, list: HTMLElement
 
 export function paintMaterial(group: HTMLElement, m: NonNullable<PanelStyle['material']>) {
   const set = (key: string, value: string) => group.style.setProperty('--dx-' + key, value)
-  const glass = m.type === 'glass' || m.type === 'acrylic'
   const type = m.type ?? 'solid'
+  const glass = type === 'glass' || type === 'acrylic'
   if (group.dataset.material !== type) group.dataset.material = type
   set('tint', m.tint ?? 'var(--dx-surface)')
   const opacity =
-    !m.type || m.type === 'solid'
+    type === 'solid'
       ? 1
       : limit(
           m.opacity,
-          m.type === 'acrylic' ? 0.78 : glass ? 0.6 : m.type === 'translucent' ? 0.72 : 1,
+          type === 'acrylic' ? 0.78 : glass ? 0.6 : type === 'translucent' ? 0.72 : 1,
           0,
           1,
         )
@@ -66,7 +71,7 @@ export function paintMaterial(group: HTMLElement, m: NonNullable<PanelStyle['mat
     set(
       'filter',
       'blur(' +
-        px(limit(m.blur, m.type === 'glass' ? 14 : 28, 0, 64)) +
+        px(limit(m.blur, type === 'glass' ? 14 : 28, 0, 64)) +
         ') saturate(' +
         limit(m.saturation, 1.3, 0, 4) +
         ')',
@@ -76,7 +81,7 @@ export function paintMaterial(group: HTMLElement, m: NonNullable<PanelStyle['mat
 
 // All continuous corners are scaled reflections of the same quarter curve.
 let quarter: [number, number][] | undefined
-function outline(shape: Shape, w: number, h: number) {
+export function outline(shape: Shape, w: number, h: number) {
   const points = polygon(shape, w, h)
   if (points || shape.type !== 'continuous') return points
   quarter ??= Array.from({ length: 11 }, (_, i) => {
@@ -154,10 +159,11 @@ export function placeBody(
     return
   }
   const poly = contour(shape, w, h, border, offset - border, paths)
+  let halo
   if (poly) {
     group.style.clipPath = poly.frame
     body.style.setProperty('--dx-body-clip', poly.body)
-    trace(group, poly.edge, r, border, style)
+    halo = trace(group, poly.edge, r, border, style)
   } else body.style.removeProperty('--dx-body-clip')
   const radius =
     poly || shape.type === 'square' || shape.type === 'polygon' ? [0, 0, 0, 0] : corners(shape, w, h)
@@ -166,6 +172,7 @@ export function placeBody(
     '--dx-body-radius',
     radius.map((c, i) => px(bar && i < 2 !== below ? 0 : Math.max(c - border, 0))).join(' '),
   )
+  return halo
 }
 
 // The glow must sit outside the clipping path. Keep its outline and the panel edge in sync.
@@ -209,4 +216,5 @@ function trace(group: HTMLElement, path: string, r: Rect, width: number, style: 
   halo.style.top = px(r.y)
   halo.style.zIndex = group.style.zIndex
   resize(halo)
+  return halo
 }

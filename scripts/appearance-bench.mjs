@@ -62,8 +62,10 @@ try {
             defaults: {
               shape: { type: 'continuous', size: 24 },
               border: { width: 2, glow: 6 },
+              header: { separator: { color: 'var(--dx-accent)' } },
               material: { type: 'glass', opacity: 0.55 + (i % 21) / 100, blur: 12 },
             },
+            workspace: { header: { separator: { thickness: 2 } } },
           })
           const host = new PanelWorkspace(root, store, {
             panels,
@@ -72,6 +74,7 @@ try {
           const s = host.main
           const last = s.projection.dividers.at(-1).path
           const item = host.bodies.get(ids.at(-1))
+          const header = root.querySelector('.dx-header')
           window.run = (mode, steps) => {
             const samples = []
             let width = 0
@@ -92,6 +95,8 @@ try {
               samples.push(performance.now() - start)
             }
             if (!width) throw Error('panel disappeared')
+            if (mode === 'style' && !header.isConnected)
+              throw Error('Changing opacity replaced a header with the same separator')
             return samples
           }
           window.finish = () => host.destroy()

@@ -131,6 +131,23 @@ impl Layout {
 
     fn execute(&mut self, cmd: &Command, c: &Rules<'_>) -> Result<()> {
         match cmd {
+            Command::Collapse { id } | Command::Expand { id, .. } => {
+                let root = self
+                    .windows
+                    .iter_mut()
+                    .find(|w| w.contains(id))
+                    .ok_or(Error::UnknownPanel)?
+                    .root
+                    .as_mut()
+                    .filter(|root| root.contains(id))
+                    .ok_or(Error::Target)?;
+                self.focus = root.set_collapsed(
+                    id,
+                    matches!(cmd, Command::Collapse { .. }),
+                    matches!(cmd, Command::Expand { select: true, .. }),
+                    c,
+                )?;
+            }
             Command::Clone { id } => self.add_copy(id, None, c)?,
             Command::Split { id, axis } => self.add_copy(id, Some(*axis), c)?,
             Command::CloseCopy { id } => self.close_copy(id)?,
@@ -183,9 +200,15 @@ impl Layout {
                     .root
                     .as_mut()
                     .ok_or(Error::Target)?;
-                let Some(Node::Split { link, .. }) = tree.at(path) else {
+                let Some(Node::Split {
+                    link, collapsed, ..
+                }) = tree.at(path)
+                else {
                     return Err(Error::Target);
                 };
+                if collapsed.is_some() {
+                    return Err(Error::ResizeDisabled);
+                }
                 tree.adjust(Some(path), link.clone().as_deref(), *ratio, c)?;
             }
             Command::Recover { window } => {

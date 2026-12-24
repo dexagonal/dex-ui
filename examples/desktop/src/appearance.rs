@@ -1,5 +1,6 @@
 use dex_panels_gpui::{
-    Appearance, Grip, HeaderPosition, Material, MaterialKind, Part, Shader, Shape, TabStyle,
+    Appearance, CollapsedTabs, Grip, HeaderPosition, Material, MaterialKind, Part, Shader, Shape,
+    StripAction, TabStyle,
 };
 use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgb};
 use std::rc::Rc;
@@ -7,6 +8,7 @@ use std::rc::Rc;
 pub fn aurora() -> Appearance {
     let mut a = Appearance {
         shader: Some(Shader::aurora()),
+        clip_background_to_panels: true,
         background: Some(Rc::new(|_, _, _| {
             div()
                 .size_full()
@@ -23,11 +25,23 @@ pub fn aurora() -> Appearance {
             if ctx.part == Part::DragHandle {
                 div().text_size(px(11.)).child("╱╱").into_any_element()
             } else if ctx.part == Part::Tab && ctx.selected && !ctx.compact {
+                let dot = div().rounded_full().size(px(6.)).bg(rgb(ctx.theme.accent));
+                if ctx.collapsed.is_some() {
+                    return div()
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(32.))
+                        .child(child)
+                        .child(dot.absolute().top(px(2.)).right(px(2.)))
+                        .into_any_element();
+                }
                 div()
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .child(div().rounded_full().size(px(6.)).bg(rgb(ctx.theme.accent)))
+                    .child(dot)
                     .child(child)
                     .into_any_element()
             } else {
@@ -42,6 +56,9 @@ pub fn aurora() -> Appearance {
         ..Default::default()
     };
     let s = &mut a.defaults;
+    s.collapse.tabs = CollapsedTabs::Icons;
+    s.collapse.click = StripAction::Overlay;
+    s.collapse.hover = StripAction::Overlay;
     s.material = Material {
         kind: MaterialKind::Glass,
         opacity: Some(0.74),
@@ -57,6 +74,7 @@ pub fn aurora() -> Appearance {
     s.border.hover_glow = Some(12.);
     s.border.drag_glow = Some(20.);
     s.header.height = 48.;
+    s.header.separator.visible = false;
     s.header.tab_style = TabStyle::Pill;
     s.header.tab_gap = 4.;
     s.header.padding = 8.;
@@ -85,6 +103,8 @@ pub fn aurora() -> Appearance {
 pub fn paper() -> Appearance {
     let mut a = Appearance::default();
     let s = &mut a.defaults;
+    s.collapse.tabs = CollapsedTabs::Labels;
+    s.collapse.hover = StripAction::Overlay;
     s.shape = Shape::Square;
     s.header.height = 38.;
     s.header.size = 12.;

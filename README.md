@@ -25,11 +25,19 @@ Open the URL Vite prints. To run offline, use `npm run standalone` and open `dis
 
 1. Choose **Copper wire**. Drag the blank part of the Scope title bar onto Controls. The centre stacks panels, the edges split them, and dropping beside a tab changes the tab order.
 2. Drag the Scope tab or its title bar past the window edge. Release over the desktop to open a new window, or over another Dex window to dock there. Press **Esc** to cancel. Try it with a draft in Notes, then close the new window to bring the draft back. Allow pop-ups in the browser.
-3. Choose **Float panel** from the panel menu. Drag the title bar to reposition the float, the corner to resize it, or the tab to dock it. Double-click a divider to centre it. The Grid preset links dividers.
+3. Choose **Float panel** from the panel menu. Drag the title bar to reposition the float, the corner to resize it, or the tab to dock it. Hold **Shift** and double-click a divider to centre it. The Grid preset links dividers.
 4. Hold **⌥⇧** (Option and Shift) on Mac or **Alt + Shift** on Windows. Press **↓** to focus the next visible pane or **↑** for the previous one. Try it from Scope. Focus moves to Spectrum, then Controls. Select Notes in place of Spectrum and repeat. Notes stays selected.
 5. Use the same modifiers with **P** to open panel options or **K** to edit shortcuts. Navigate the menu with **↑** and **↓**, choose a command with **Enter** or **Space**, and press **Esc** to return. Use **M** with the modifiers to move the panel itself.
 6. Under **Panel permissions**, turn off **Drag outside to open a window** to keep manual extraction and dragging between existing windows. Turn off **Move between windows** to pin the panel to its window.
 7. On a phone, select another panel in the bottom switcher. Drag the title bar onto a switcher item to change the local order. Use the panel menu to open a second view in a sheet. Larger tablets can show the full dock.
+
+## Collapse a group or preview a tab
+
+Choose **Collapsed** in the web example. Scope fills the workspace. Controls and Library sit on the right, and Spectrum and Notes sit along the bottom. Choose **Icons only**, set **On hover** to **Overlay** and leave **On click** set to **Expand**. Hover over Notes to edit a draft without shrinking Scope. Click the Notes tab or choose **Pin open** to dock it again.
+
+Open the panel menu and choose **Collapse group**, double-click an adjacent divider, or press **⌥⇧H** on Mac or **Alt + Shift + H** on Windows and Linux. The expand button restores the previous tab and split ratio. Try **Aurora** in the native examples to open overlays by tapping an icon on a wide layout.
+
+Apps can [configure collapsed tabs and their actions](docs/integration.md#collapse-and-preview-groups) for a workspace, a group or a single panel.
 
 ## Open another view
 

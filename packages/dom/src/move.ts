@@ -116,21 +116,21 @@ function locate(s: Surface, id: string, clientX: number, clientY: number): Candi
 }
 
 export class MoveSession {
-  private drag?: Drag
-  private candidate?: Candidate
-  private placement?: Placement
-  private index = 0
-  private paint?: { win: Window; id: number }
-  private hover?: Surface
-  private choices: Destination[] = []
+  #drag?: Drag
+  #candidate?: Candidate
+  #placement?: Placement
+  #index = 0
+  #paint?: { win: Window; id: number }
+  #hover?: Surface
+  #choices: Destination[] = []
   constructor(private host: PanelWorkspace) {}
   get moving() {
-    return !!this.drag
+    return !!this.#drag
   }
-  private begin(source: Surface, id: string, keyboard: boolean) {
+  #begin(source: Surface, id: string, keyboard: boolean) {
     this.cancel()
     const token = uuid()
-    this.drag = { id, source, revision: this.host.store.revision, keyboard, token }
+    this.#drag = { id, source, revision: this.host.store.revision, keyboard, token }
     source.tab(id)?.classList.add('dx-source')
     for (const s of this.host.windows.values()) s.root.dataset.moving = id
     return token
@@ -144,12 +144,12 @@ export class MoveSession {
         return
       }
       if (!e.dataTransfer) return
-      const token = this.begin(s, id, false)
+      const token = this.#begin(s, id, false)
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData(mime, token)
       e.dataTransfer.setDragImage(s.dragImage, 0, 0)
-      this.hover = s
-      this.ghost(s, e.clientX, e.clientY)
+      this.#hover = s
+      this.#ghost(s, e.clientX, e.clientY)
     })
     b.addEventListener('dragend', () => this.cancel())
     b.addEventListener('pointerdown', (e) => {
@@ -179,30 +179,30 @@ export class MoveSession {
       (p) => {
         if (!moving && Math.hypot(p.x, p.y) < 6) return
         if (!moving) {
-          this.begin(s, id, false)
+          this.#begin(s, id, false)
           moving = true
         }
-        if (!this.drag) return
+        if (!this.#drag) return
         const drop = route?.(p)
         if (reposition && drop?.kind === 'surface' && drop.surface === s) {
-          this.clearPreview()
+          this.#clearPreview()
           frame = reposition(p)
-          s.position(s.layout(this.host.store.preview(frame, this.drag.revision)))
+          s.position(s.layout(this.host.store.preview(frame, this.#drag.revision)))
           return
         }
         resetFrame()
-        if (!drop) this.previewAt(s, p.clientX, p.clientY)
-        else if (drop.kind === 'surface') this.previewAt(drop.surface, drop.x, drop.y)
-        else if (drop.kind === 'window') this.previewWindow(drop.placement, p)
-        else this.clearPreview()
+        if (!drop) this.#previewAt(s, p.clientX, p.clientY)
+        else if (drop.kind === 'surface') this.#previewAt(drop.surface, drop.x, drop.y)
+        else if (drop.kind === 'window') this.#previewWindow(drop.placement, p)
+        else this.#clearPreview()
       },
       () => {
         if (!moving) b.click()
-        else if (frame && this.drag) {
-          const { revision } = this.drag
+        else if (frame && this.#drag) {
+          const { revision } = this.#drag
           this.cancel()
           if (!this.host.run(frame, revision)) resetFrame()
-        } else this.commit()
+        } else this.#commit()
       },
       () => {
         resetFrame()
@@ -213,7 +213,7 @@ export class MoveSession {
   listen(s: Surface) {
     const { root } = s
     const accepts = (e: DragEvent) =>
-      !!this.drag && !this.drag.keyboard && e.dataTransfer?.types.includes(mime)
+      !!this.#drag && !this.#drag.keyboard && e.dataTransfer?.types.includes(mime)
     let lastX = 0,
       lastY = 0
     const over = (e: DragEvent) => {
@@ -222,30 +222,30 @@ export class MoveSession {
       e.dataTransfer!.dropEffect = 'move'
       lastX = e.clientX
       lastY = e.clientY
-      if (this.paint?.win === s.win) return
-      this.flush()
-      this.paint = {
+      if (this.#paint?.win === s.win) return
+      this.#flush()
+      this.#paint = {
         win: s.win,
         id: s.win.requestAnimationFrame(() => {
-          this.paint = undefined
-          this.previewAt(s, lastX, lastY)
+          this.#paint = undefined
+          this.#previewAt(s, lastX, lastY)
         }),
       }
     }
     const drop = (e: DragEvent) => {
       if (!accepts(e)) return
       e.preventDefault()
-      if (!this.drag || e.dataTransfer!.getData(mime) !== this.drag.token) {
+      if (!this.#drag || e.dataTransfer!.getData(mime) !== this.#drag.token) {
         this.cancel()
         return
       }
-      this.flush()
-      this.previewAt(s, e.clientX, e.clientY)
-      this.commit()
+      this.#flush()
+      this.#previewAt(s, e.clientX, e.clientY)
+      this.#commit()
     }
     const leave = (e: DragEvent) => {
       if (!accepts(e) || (e.relatedTarget && root.contains(e.relatedTarget as Node))) return
-      this.flush()
+      this.#flush()
       s.overlay.hidden = true
       s.ghost.hidden = true
     }
@@ -260,68 +260,68 @@ export class MoveSession {
       root.removeEventListener('drop', drop)
     }
   }
-  private flush() {
-    if (this.paint) this.paint.win.cancelAnimationFrame(this.paint.id)
-    this.paint = undefined
+  #flush() {
+    if (this.#paint) this.#paint.win.cancelAnimationFrame(this.#paint.id)
+    this.#paint = undefined
   }
   cancel() {
-    this.flush()
-    if (!this.drag) return
-    this.drag = undefined
-    this.placement = undefined
-    this.candidate = undefined
-    this.hover = undefined
+    this.#flush()
+    if (!this.#drag) return
+    this.#drag = undefined
+    this.#placement = undefined
+    this.#candidate = undefined
+    this.#hover = undefined
     for (const s of this.host.windows.values()) s.hideMove()
   }
-  private ghost(s: Surface, x: number, y: number) {
+  #ghost(s: Surface, x: number, y: number) {
     const b = s.root.getBoundingClientRect(),
       ghost = s.ghost
-    const title = this.host.view(this.drag!.id).title
+    const title = this.host.view(this.#drag!.id).title
     if (ghost.textContent !== title) ghost.textContent = title
     ghost.style.left = Math.max(0, Math.min(x - b.x + 14, b.width - 150)) + 'px'
-    ghost.style.top = Math.max(0, Math.min(y - b.y + 16, b.height - (this.placement ? 104 : 42))) + 'px'
+    ghost.style.top = Math.max(0, Math.min(y - b.y + 16, b.height - (this.#placement ? 104 : 42))) + 'px'
     ghost.hidden = false
   }
-  private previewWindow(placement: Placement, p: Pointer) {
+  #previewWindow(placement: Placement, p: Pointer) {
     const s = placement.source
-    if (!this.placement) {
-      this.clearPreview()
-      this.hover = s
+    if (!this.#placement) {
+      this.#clearPreview()
+      this.#hover = s
       s.guide.textContent = s.labels.tearOff
       s.guide.hidden = false
     }
-    this.placement = placement
-    this.ghost(s, p.clientX, p.clientY)
+    this.#placement = placement
+    this.#ghost(s, p.clientX, p.clientY)
   }
-  private clearPreview() {
-    this.placement = undefined
-    this.candidate = undefined
-    if (!this.hover) return
-    this.hover.skin.clearIndicator()
-    this.hover.overlay.hidden = true
-    this.hover.ghost.hidden = true
-    this.hover.guide.hidden = true
-    this.hover = undefined
+  #clearPreview() {
+    this.#placement = undefined
+    this.#candidate = undefined
+    if (!this.#hover) return
+    this.#hover.skin.clearIndicator()
+    this.#hover.overlay.hidden = true
+    this.#hover.ghost.hidden = true
+    this.#hover.guide.hidden = true
+    this.#hover = undefined
   }
-  private previewAt(s: Surface, x: number, y: number) {
-    if (!this.drag) return
-    if (this.placement) this.clearPreview()
-    this.ghost(s, x, y)
-    this.preview(s, locate(s, this.drag.id, x, y))
+  #previewAt(s: Surface, x: number, y: number) {
+    if (!this.#drag) return
+    if (this.#placement) this.#clearPreview()
+    this.#ghost(s, x, y)
+    this.#preview(s, locate(s, this.#drag.id, x, y))
   }
-  private command({ s, zone, target }: Candidate): Command {
-    const { id, keyboard } = this.drag!
+  #command({ s, zone, target }: Candidate): Command {
+    const { id, keyboard } = this.#drag!
     return { type: 'place', id, window: s.id, target, zone, drag: !keyboard }
   }
-  private preview(s: Surface, c: Candidate | null) {
-    const { id, revision, keyboard, source } = this.drag!
-    if (this.hover && this.hover !== s) {
-      this.hover.skin.clearIndicator()
-      this.hover.overlay.hidden = true
-      this.hover.ghost.hidden = true
+  #preview(s: Surface, c: Candidate | null) {
+    const { id, revision, keyboard, source } = this.#drag!
+    if (this.#hover && this.#hover !== s) {
+      this.#hover.skin.clearIndicator()
+      this.#hover.overlay.hidden = true
+      this.#hover.ghost.hidden = true
     }
-    this.hover = s
-    this.candidate = undefined
+    this.#hover = s
+    this.#candidate = undefined
     const overlay = s.overlay
     overlay.hidden = false
     overlay.dataset.line = 'false'
@@ -334,7 +334,7 @@ export class MoveSession {
         if (this.host.store.policy(id)?.move === false) throw new PanelError('locked')
         if (this.host.store.policy(id)?.drag === false) throw new PanelError('dragDisabled')
         layout = this.host.store.layout
-      } else layout = this.host.store.preview(this.command(c), revision)
+      } else layout = this.host.store.preview(this.#command(c), revision)
       const area = c.line ?? s.layout(layout).groups.find((g) => g.tabs.includes(id))?.rect
       if (!area) throw new PanelError('target')
       rect(overlay, area)
@@ -342,7 +342,7 @@ export class MoveSession {
       if (s.host.appearance?.components?.dropIndicator)
         s.skin.part('dropIndicator', overlay, id, true, s.labels[c.zone])
       else overlay.textContent = s.labels[c.zone]
-      this.candidate = c
+      this.#candidate = c
       if (keyboard) {
         const target = c.target ? this.host.view(c.target).title : s.labels.whole
         source.guide.hidden = false
@@ -357,12 +357,12 @@ export class MoveSession {
       rect(overlay, { x: 6, y: 6, w: s.root.clientWidth - 12, h: s.root.clientHeight - 12 })
     }
   }
-  private commit() {
-    if (!this.drag) return
-    const { id, revision } = this.drag
-    const c = this.candidate
-    if (this.placement) {
-      const placement = this.placement
+  #commit() {
+    if (!this.#drag) return
+    const { id, revision } = this.#drag
+    const c = this.#candidate
+    if (this.#placement) {
+      const placement = this.#placement
       this.cancel()
       this.host.tearOff(id, revision, placement)
       return
@@ -371,7 +371,7 @@ export class MoveSession {
       this.cancel()
       return
     }
-    const cmd = this.command(c)
+    const cmd = this.#command(c)
     this.cancel()
     if (c.mobile && c.target) c.s.reorder(id, c.target, c.zone === 'after')
     else if (!this.host.run(cmd, revision)) return
@@ -385,40 +385,40 @@ export class MoveSession {
       return
     }
     s.refreshSize()
-    this.choices = destinations(this.host, id)
-    const start = this.choices[0]
+    this.#choices = destinations(this.host, id)
+    const start = this.#choices[0]
     if (!start) {
       this.host.issue('unavailable', s)
       return
     }
-    this.begin(s, id, true)
-    this.index = 0
-    this.preview(start.s, { ...start, zone: 'stack' })
+    this.#begin(s, id, true)
+    this.#index = 0
+    this.#preview(start.s, { ...start, zone: 'stack' })
     // Move the keyboard away from the tab or button that normally owns the arrows.
     s.focusControl(s.guide)
   }
   key(e: KeyboardEvent) {
-    if (!this.drag) return false
+    if (!this.#drag) return false
     if (e.key === 'Escape') {
-      const { id, source } = this.drag
+      const { id, source } = this.#drag
       this.cancel()
       source.abortGesture?.()
       this.host.focus(id)
       e.preventDefault()
       return true
     }
-    if (!this.drag.keyboard) return false
+    if (!this.#drag.keyboard) return false
     const zone = arrow[e.key]
     if (!zone && e.key !== 'Tab' && e.key !== 'Enter') return false
     e.preventDefault()
     if (e.key === 'Enter') {
-      this.commit()
+      this.#commit()
       return true
     }
     if (e.key === 'Tab')
-      this.index = (this.index + this.choices.length + (e.shiftKey ? -1 : 1)) % this.choices.length
-    const next = this.choices[this.index]!
-    this.preview(next.s, { ...next, zone: zone ?? this.candidate?.zone ?? 'stack' })
+      this.#index = (this.#index + this.#choices.length + (e.shiftKey ? -1 : 1)) % this.#choices.length
+    const next = this.#choices[this.#index]!
+    this.#preview(next.s, { ...next, zone: zone ?? this.#candidate?.zone ?? 'stack' })
     return true
   }
 }

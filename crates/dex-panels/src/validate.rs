@@ -39,7 +39,14 @@ fn visit<'a>(
             first,
             second,
             link,
+            collapsed,
         } => {
+            if let Some(side) = collapsed {
+                let group = if *side == Side::First { first } else { second };
+                if !matches!(**group, Node::Stack { .. }) {
+                    return Err(Error::Invalid);
+                }
+            }
             if !(*ratio > 0. && *ratio < 1.) {
                 return Err(Error::Invalid);
             }

@@ -1,33 +1,55 @@
 import SwiftUI
 
+extension View {
+    func panelSeparator(_ line: HeaderSeparator, bottom: Bool = false, focusColor: Color? = nil) -> some View {
+        padding(bottom ? .top : .bottom, line.extent)
+            .overlay(alignment: bottom ? .top : .bottom) {
+                if line.extent > 0 {
+                    Rectangle().fill(line.color ?? focusColor ?? Color(uiColor: .separator))
+                        .frame(height: line.extent).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+}
+
 extension PanelWorkspace {
-    func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool, floating: Bool = false)
+    func card(_ tabs: [String], active: String, compact: Bool, canPair: Bool, floating: Bool = false,
+              collapsed: PanelAxis? = nil, showing: String? = nil)
         -> some View
     {
-        let group = PanelGroup(tabs: tabs, active: active, floating: floating, compact: compact)
-        let style = effectiveAppearance.resolve(group, id: store.source(active))
+        let group = PanelGroup(tabs: tabs, active: active, floating: floating, compact: compact, collapsed: collapsed)
+        let style = effectiveAppearance.resolve(group, id: store.source(showing ?? active))
         let h = style.header
         return VStack(spacing: 0) {
-            if h.position == .top {
+            if let showing {
+                previewHeader(showing).panelSeparator(h.separator)
+            } else if h.position == .top && collapsed == nil {
                 header(group, h, canPair)
-                Divider()
             }
-            panelBody(active, headerHidden: h.position == .hidden)
+            panelBody(active, headerHidden: h.position == .hidden && collapsed == nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(showing == nil || showing == active ? 1 : 0)
+                .allowsHitTesting(showing == nil || showing == active)
+                .accessibilityHidden(showing != nil && showing != active)
+                .overlay {
+                    if let showing, showing != active {
+                        panelBody(showing, headerHidden: false)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if floating, store.panel(active)?.policy.resize == true {
                         resizeCorner(active)
                     }
                 }
-            if h.position == .bottom {
-                Divider()
+            if h.position == .bottom && collapsed == nil {
                 header(group, h, canPair)
             }
         }
         .modifier(
             PanelSurface(
                 group: group, appearance: effectiveAppearance, style: style, theme: theme,
-                focused: store.focus == active, dragging: titleDrag?.id == active, motion: motion))
+                focused: store.focus == active, dragging: titleDrag?.id == active, motion: motion,
+                contributesOutline: collapsed == nil))
     }
 
     @ViewBuilder private func panelBody(_ id: String, headerHidden: Bool) -> some View {
@@ -88,11 +110,8 @@ extension PanelWorkspace {
                 if h.grip == .right { grip(group, h) }
             }.padding(.leading, bounded(h.padding, 12, 80))
         }.frame(height: h.extent).background(h.background ?? .clear)
-            .overlay(alignment: h.position == .bottom ? .top : .bottom) {
-                if store.focus == id && paneOrder.count > 1 {
-                    Rectangle().fill(theme.accent).frame(height: 2).allowsHitTesting(false)
-                }
-            }
+            .panelSeparator(h.separator, bottom: h.position == .bottom,
+                            focusColor: store.focus == id && paneOrder.count > 1 ? theme.accent : nil)
     }
 
     @ViewBuilder private func grip(_ group: PanelGroup, _ h: PanelHeader) -> some View {

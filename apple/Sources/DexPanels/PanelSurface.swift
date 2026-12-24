@@ -8,6 +8,7 @@ struct PanelSurface: ViewModifier {
     let focused: Bool
     let dragging: Bool
     let motion: Bool
+    var contributesOutline = true
     @State private var hovered = false
     private var outline: PanelShape { style.shape.resolved(theme.radius) }
     private var edge: PanelBorder { style.border }
@@ -53,6 +54,10 @@ struct PanelSurface: ViewModifier {
             .overlay { ZStack { border }.allowsHitTesting(false) }
             .clipShape(outline, style: FillStyle(eoFill: true))
             .contentShape(outline, eoFill: true)
+            .anchorPreference(key: PanelOutlines.self, value: .bounds) { frame in
+                appearance.clipBackgroundToPanels && contributesOutline && !group.floating
+                    ? [.init(frame: frame, shape: outline)] : []
+            }
             .background {
                 if glow > 0 {
                     outline.stroke(lamp.opacity(0.8), lineWidth: 2).blur(radius: glow / 3)

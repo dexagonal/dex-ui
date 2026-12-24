@@ -10,6 +10,7 @@ const icons = {
   studio: 'M3 4h18v16H3zm5 0v16m8 0V4m-8 9h8',
   grid: 'M3 4h18v16H3zm9 0v16M3 12h18',
   stack: 'M3 4h18v16H3zM3 9h18m-12-5v5m6-5v5',
+  collapsed: 'M3 4h18v16H3zM17 4v16M3 16h14M8 8l3 2-3 2',
   undo: 'M9 5 3 11l6 6M3 11h10a8 8 0 0 1 8 8',
   redo: 'm15 5 6 6-6 6m6-6H11a8 8 0 0 0-8 8',
   reset: 'M4 10a8.3 8.3 0 1 1 1 7M4 4v6h6',

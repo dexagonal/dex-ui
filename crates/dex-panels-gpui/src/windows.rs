@@ -63,6 +63,8 @@ impl Panels {
                 busy: false,
                 pending: None,
                 gesture: None,
+                preview: None,
+                hover: None,
                 menu: None,
                 menu_index: 0,
                 message: None,

@@ -22,6 +22,73 @@ final class SignalLabUITests: XCTestCase {
         add(attachment)
     }
 
+    func testGroupCollapseAndTabActivation() {
+        let app = start()
+        XCTAssertTrue(app.buttons["actions-scope"].waitForExistence(timeout: 8))
+        let collapse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Collapse group'")).firstMatch
+        if !app.buttons["actions-library"].exists {
+            app.buttons["actions-scope"].tap()
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Split right'"))
+                .firstMatch.waitForExistence(timeout: 4))
+            XCTAssertFalse(collapse.exists)
+            return
+        }
+        app.buttons["tab-notes"].tap()
+        app.buttons["actions-notes"].tap()
+        XCTAssertTrue(collapse.waitForExistence(timeout: 4))
+        collapse.tap()
+        let rail = app.buttons["rail-notes"]
+        XCTAssertTrue(rail.waitForExistence(timeout: 4))
+        XCTAssertTrue(rail.isSelected)
+        XCTAssertFalse(app.buttons["actions-notes"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(rail.waitForExistence(timeout: 8))
+        app.buttons["rail-spectrum"].tap()
+        XCTAssertTrue(app.buttons["actions-spectrum"].waitForExistence(timeout: 4))
+        app.buttons["actions-controls"].tap()
+        XCTAssertTrue(collapse.waitForExistence(timeout: 4))
+        collapse.tap()
+        XCTAssertTrue(app.buttons["rail-controls"].waitForExistence(timeout: 4))
+        capture("Collapsed side group", in: app)
+        connectKeyboard(app)
+        app.typeKey("h", modifierFlags: [.alternate, .shift])
+        XCTAssertTrue(app.buttons["actions-controls"].waitForExistence(timeout: 4))
+        let divider = app.descendants(matching: .any)["divider-10"]
+        XCTAssertTrue(divider.waitForExistence(timeout: 4))
+        divider.doubleTap()
+        let expand = app.buttons["expand-spectrum"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 4))
+        expand.tap()
+        XCTAssertEqual(app.buttons["actions-spectrum"].value as? String, "Focused pane")
+    }
+
+    func testOverlayKeepsTheDockUntilPinned() {
+        let app = start()
+        XCTAssertTrue(app.buttons["actions-scope"].waitForExistence(timeout: 8))
+        guard app.buttons["actions-library"].exists else { return }
+        app.buttons["panel-style"].tap()
+        app.buttons["actions-spectrum"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Collapse group'")).firstMatch.tap()
+        let notes = app.buttons["rail-notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 4))
+        XCTAssertEqual(notes.label, "Notes")
+        XCTAssertLessThanOrEqual(notes.frame.width, 48)
+        let scope = app.buttons["actions-scope"].frame
+        notes.tap()
+        let pin = app.buttons["pin-notes"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 4))
+        XCTAssertEqual(scope, app.buttons["actions-scope"].frame)
+        XCTAssertTrue(app.buttons["rail-spectrum"].isSelected)
+        capture("Notes preview", in: app)
+        app.buttons["close-preview"].tap()
+        XCTAssertTrue(pin.waitForNonExistence(timeout: 4))
+        notes.tap()
+        pin.tap()
+        XCTAssertTrue(app.buttons["actions-notes"].waitForExistence(timeout: 4))
+        XCTAssertFalse(notes.exists)
+    }
+
     func testRepeatedPanelCopies() {
         let app = start()
         func button(_ id: String) -> XCUIElement {

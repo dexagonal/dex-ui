@@ -4,6 +4,20 @@
 
 The checks below ran against the standalone libraries and examples. Signal Lab uses a shared signal model, a notes editor and five panels. Scratchpad uses three plain DOM views. Neither requires accounts, services or product data. The [specification](panels.md) describes the intended contract. This report separates the checks run so far from the remaining release work.
 
+## Collapsed groups, panel outlines and header separators on 24 December 2026
+
+The [shared fixture](../crates/dex-panels/tests/fixtures/collapse.json) checks Rust and TypeScript against the same commands and geometry. Tests cover side and row strips, nested splits, saved selection and ratios, linked dividers, changed permissions, constrained space and undo/redo. A separate local comparison ran 10,000 generated commands through TypeScript and the Rust mobile API. The layouts, projected geometry and error results matched.
+
+| Target | Local verification |
+| --- | --- |
+| Web | On each of macOS and Linux, 33 unit tests and 315 browser tests passed with nine platform-specific skips. Chromium, WebKit and Firefox covered separator settings, both strip orientations, touch targets, graphemes in icon fallbacks and moving an open preview between windows. Pixel checks covered rounded corners with CSS lengths during a live theme change, resizing and viewport changes. |
+| Packaging | The three npm archives compiled in a separate consumer using `HeaderSeparator`, collapse, expand and a clipped shader. React with the DOM renderer, core and CSS measured 30,714 bytes gzip against a 30 KiB budget. The optional materials entry point measured 3,065 bytes gzip. The Rust engine package built and passed Cargo verification. |
+| Rust and desktop | 34 workspace tests and two Metal shader checks passed. Clippy passed with warnings denied, including the GPUI build without default features. The macOS test sampled the rendered corners with the shader and glow enabled and checked custom and hidden separators in both header positions. Native interactions on macOS and Linux included switching between tabs with delayed previews. Windows x64 cross-compiled locally. The [desktop workflow](../.github/workflows/desktop.yml) runs the interaction suite on Windows. |
+| SwiftUI | 16 package tests passed, including rapid hover changes and pixel checks for rounded and cut corners, both separator positions and hiding the line while focused. Nine UI tests passed on each of the iPhone and iPad simulators. |
+| Compose | Six unit tests, lint and the release AAR build passed. All 19 instrumentation tests passed on each of the phone and tablet emulator layouts. Pixel checks covered the background and both separator positions. At maximum thickness the separator left the 48-dp title area intact. |
+
+These runs used simulators and emulators for mobile. They do not measure physical device performance.
+
 ## Copy lifecycle checks on 24 December 2026
 
 | Target | Result |

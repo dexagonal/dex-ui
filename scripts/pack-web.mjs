@@ -65,8 +65,8 @@ try {
     entry,
     `
 import {PanelStore, workspace, stack, split} from '@dexagonal/panels'
-import {PanelWorkspace,type Appearance} from '@dexagonal/panels-dom'
-import {shaderBackground} from '@dexagonal/panels-dom/materials'
+import {PanelWorkspace,type Appearance,type HeaderSeparator} from '@dexagonal/panels-dom'
+import {panelBackground, shaderBackground} from '@dexagonal/panels-dom/materials'
 import '@dexagonal/panels-dom/style.css'
 import {Panels} from '@dexagonal/panels-react'
 import {createRoot} from 'react-dom/client'
@@ -75,9 +75,16 @@ const store = new PanelStore(layout, {first: {split: true, clone: true}, second:
 const right = store.split('first', 'x')
 const tab = store.clone(right)
 store.closeCopy(tab)
+store.collapse(right)
+store.expand(right, true)
 const names = {first: {title: 'First'}, second: {title: 'Second'}}
 const options = {panels: names, allowWindows: false}
-const appearance:Appearance={background:shaderBackground(),defaults:{material:{type:'glass'},shape:{type:'continuous'}},panels:{second:{header:{position:'bottom'}}}}
+const separator:HeaderSeparator={visible:true,thickness:2,color:'#cceeff'}
+const appearance:Appearance={
+  background:panelBackground(shaderBackground()),
+  defaults:{material:{type:'glass'},shape:{type:'continuous'},collapse:{tabs:'icons',click:'overlay'}},
+  panels:{second:{header:{position:'bottom',separator}}}
+}
 const handle = {current:null as PanelWorkspace | null}
 createRoot(document.body).render(
   <Panels ref={handle} options={options} store={store} appearance={appearance} components={{Tab:({label})=><strong>{label}</strong>}}>{(source, id) => <p data-view={id}>{source}</p>}</Panels>

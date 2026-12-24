@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 enum class PanelAction {
     Previous, Next, PreviousPane, NextPane, Undo, Redo, Earlier, Later, Settings,
-    SplitRight, SplitBelow, Clone, CloseCopy;
+    SplitRight, SplitBelow, Clone, CloseCopy, ToggleGroup;
 
     internal fun label(text: PanelText) = when (this) {
         Previous -> text.previous
@@ -22,6 +22,7 @@ enum class PanelAction {
         SplitBelow -> text.splitBelow
         Clone -> text.clone
         CloseCopy -> text.closeCopy
+        ToggleGroup -> text.toggleGroup
     }
 }
 
@@ -60,7 +61,8 @@ data class PanelBindings(val values: Map<PanelAction, PanelChord> = mapOf(
     PanelAction.Earlier to PanelChord("b"), PanelAction.Later to PanelChord("a"),
     PanelAction.Settings to PanelChord("k"),
     PanelAction.SplitRight to PanelChord("l"), PanelAction.SplitBelow to PanelChord("d"),
-    PanelAction.Clone to PanelChord("c"), PanelAction.CloseCopy to PanelChord("x")
+    PanelAction.Clone to PanelChord("c"), PanelAction.CloseCopy to PanelChord("x"),
+    PanelAction.ToggleGroup to PanelChord("h")
 )) {
     val valid get() = values.values.all { it.key in PanelChord.keys } && values.values.distinct().size == values.size
 
@@ -97,6 +99,11 @@ internal fun Host.handleKey(event: KeyEvent, settings: (() -> Unit)?): Boolean {
         PanelAction.Earlier -> store.reorder(store.focus, index - 1)
         PanelAction.Later -> store.reorder(store.focus, index + 1)
         PanelAction.Settings -> settings?.invoke() ?: return false
+        PanelAction.ToggleGroup -> {
+            val id = preview.id ?: store.focus
+            if (toggleTarget(id) == null) return false
+            if (event.nativeKeyEvent.repeatCount == 0) toggleGroup(id, select = preview.id != null)
+        }
         PanelAction.SplitRight, PanelAction.SplitBelow, PanelAction.Clone, PanelAction.CloseCopy -> {
             if (action !in store.viewActions(store.focus)) return false
             if (event.nativeKeyEvent.repeatCount > 0) return true

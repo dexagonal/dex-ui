@@ -190,6 +190,14 @@ public final class PanelStore: ObservableObject {
         send(["type": "resize", "window": "main", "path": path, "ratio": ratio])
     }
 
+    public func collapse(_ id: String) {
+        send(["type": "collapse", "id": id])
+    }
+
+    public func expand(_ id: String, select: Bool = false) {
+        send(["type": "expand", "id": id, "select": select])
+    }
+
     func send(_ command: [String: Any], remember edit: Bool = true, replacingOrder: [String]? = nil) {
         do {
             let result = try Core.send(["layout": document, "catalog": catalog, "command": command])

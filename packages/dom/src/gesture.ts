@@ -13,11 +13,11 @@ export function track(
   update: (p: Pointer) => void,
   complete: () => void,
   abort: () => void,
+  root = s.root,
 ) {
   if (down.button !== 0 || !down.isPrimary) return
   s.abortGesture?.()
   const { pointerId: id, clientX: x, clientY: y } = down
-  const root = s.root
   let frame = 0
   let sample: Pointer | undefined
   const flush = () => {
@@ -49,7 +49,7 @@ export function track(
     if (root.hasPointerCapture(id)) root.releasePointerCapture(id)
     s.win.cancelAnimationFrame(frame)
     s.abortGesture = undefined
-    delete root.dataset.resizing
+    delete s.root.dataset.resizing
   }
   const cancel = (event?: Event) => {
     if (event && 'pointerId' in event && (event.pointerId !== id || event.target !== root)) return
@@ -73,7 +73,7 @@ export function track(
   down.preventDefault()
 }
 
-function change(s: Surface, e: PointerEvent, build: (p: Pointer) => Command) {
+function change(s: Surface, e: PointerEvent, build: (p: Pointer) => Command, capture?: HTMLElement) {
   if (e.button !== 0 || !e.isPrimary) return
   const rev = s.host.store.revision
   let last: Command | undefined
@@ -90,17 +90,50 @@ function change(s: Surface, e: PointerEvent, build: (p: Pointer) => Command) {
       else s.position(s.projection)
     },
     () => s.position(s.projection),
+    capture,
   )
   s.root.dataset.resizing = 'true'
+}
+
+/** WebKit can label the click after a touch as mouse input. Track the original pointer. */
+export function doubleClick(b: HTMLElement, activate: (event: MouseEvent) => void) {
+  let touch = false
+  let tap: PointerEvent | undefined
+  b.addEventListener('pointerdown', (event) => {
+    touch = event.pointerType === 'touch' && event.isPrimary
+  })
+  b.addEventListener('click', (event) => {
+    const previous = tap
+    tap = touch && event.detail ? event : undefined
+    touch = false
+    if (
+      tap &&
+      previous &&
+      tap.timeStamp - previous.timeStamp < 400 &&
+      Math.hypot(tap.clientX - previous.clientX, tap.clientY - previous.clientY) < 20
+    ) {
+      tap = undefined
+      activate(event)
+    }
+  })
+  b.addEventListener('dblclick', (event) => {
+    // A native double-click may follow the two touch events on the old element.
+    if (b.isConnected) activate(event)
+  })
 }
 
 export function splitter(s: Surface, b: HTMLElement, d: Divider) {
   const command = (ratio: number): Command => ({ type: 'resize', window: s.id, path: d.path, ratio })
   b.addEventListener('pointerdown', (e) => {
     b.focus({ preventScroll: true })
-    change(s, e, (p) => command(share(d, p[d.axis], s.projection.dividers)))
+    // Keep both clicks targeted at the separator when capturing a drag.
+    change(s, e, (p) => command(share(d, p[d.axis], s.projection.dividers)), b)
   })
-  b.addEventListener('dblclick', () => s.host.run(command(0.5)))
+  if (d.toggle) b.title += ' ' + s.labels.toggleGuide
+  doubleClick(b, (e) => {
+    if (e.shiftKey || !d.toggle) s.host.run(command(0.5))
+    else s.host.invoke('toggleGroup', d.toggle)
+  })
   b.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     const step = e.shiftKey ? 2 : Math.max(12, d.span * 0.04)

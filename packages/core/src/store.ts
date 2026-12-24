@@ -60,6 +60,12 @@ export class PanelStore {
   closeCopy(id: string) {
     this.dispatch({ type: 'closeCopy', id })
   }
+  collapse(id: string) {
+    this.dispatch({ type: 'collapse', id })
+  }
+  expand(id: string, select = false) {
+    this.dispatch({ type: 'expand', id, select })
+  }
   get revision() {
     return this.serial
   }

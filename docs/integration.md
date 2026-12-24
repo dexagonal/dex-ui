@@ -236,6 +236,49 @@ fun Monitor(store: PanelStore) {
 
 Hold the store in a retained model or remember it and restore a saved snapshot after recreation. Provide `PanelTheme` and `PanelText` for brand and locale. Use `onPreferences` for keymap and policy changes. See the [Android showcase](../android/showcase).
 
+## Collapse and preview groups
+
+Pass any tab ID in a docked group. A collapse hides the whole stack and gives its sibling the space. The saved split keeps its ratio, tab order and selection. Restoring a saved layout, undoing or redoing an edit, and resizing the window all use that same split. An app can keep its document and editor state keyed by view ID.
+
+| Action | Web | Rust command | Swift | Kotlin |
+| --- | --- | --- | --- | --- |
+| Collapse | `store.collapse(id)` | `Command::Collapse { id }` | `store.collapse(id)` | `store.collapse(id)` |
+| Restore the previous tab | `store.expand(id)` | `Command::Expand { id, select: false }` | `store.expand(id)` | `store.expand(id)` |
+| Expand and select this tab | `store.expand(id, true)` | `Command::Expand { id, select: true }` | `store.expand(id, select: true)` | `store.expand(id, select = true)` |
+
+Use `host.invoke('toggleGroup', id)` in DOM or React to move keyboard focus with the action. In GPUI, call `Panels::dispatch`. The rebindable shortcut is **⌥⇧H** on Apple keyboards and **Alt + Shift + H** on Windows, Linux and Android. The panel menu, the strip’s expand button and a double-click or double-tap on the divider also work. To centre a resizable divider on the web, press **Enter** on it or **Shift** and double-click. Desktop supports **Shift** and double-click.
+
+`PanelStyle.collapse` configures the tabs while the group is collapsed. Apps can set each field separately, including different actions for a tap and a mouse hover.
+
+| Field | Default | Choices |
+| --- | --- | --- |
+| `tabs` | `both` | `icons`, `labels` or `both`. Icons use the panel’s icon, with the first letter as a fallback in icon-only mode. The full title stays available to assistive technology. |
+| `click` | `expand` | `expand`, `overlay` or `none`. Applies to a click, tap or tab activation. |
+| `hover` | `none` | `expand`, `overlay` or `none`. Touch users can use the click action and the expand button. |
+| `hoverDelay` | `300` | Milliseconds from 0 to 5000. In GPUI the field is `hover_delay_ms`. |
+
+This example puts icons on the side, labels along the bottom and a tap-to-preview action on Notes. The other tabs expand on click.
+
+```ts
+import type { Appearance } from '@dexagonal/panels-dom'
+
+const appearance: Appearance = {
+  workspace: { collapse: { hover: 'overlay', hoverDelay: 250 } },
+  group: (group) => ({
+    collapse: { tabs: group.collapsed === 'x' ? 'icons' : 'labels' },
+  }),
+  panels: { notes: { collapse: { click: 'overlay' } } },
+}
+```
+
+Pass `appearance` to `PanelWorkspace` or React `Panels`. To update a running workspace, call `host.setAppearance(appearance)` or change the React prop. A custom tab receives the collapsed axis. The [appearance guide](appearance.md#collapsed-tabs) covers native equivalents and icon providers.
+
+An overlay uses the real panel content. It leaves space allocation, selection and undo history alone. A hover preview waits 180 ms on exit so the pointer can cross the gap. A preview opened by clicking stays open when the pointer leaves. Click the same tab, use the close control, press **Esc** or click outside to dismiss it. **Pin open** expands the group and selects the previewed view in one undoable edit. On the web, **Tab** from an open preview’s tab enters its content. Setting both actions to `none` keeps the expand button available.
+
+For a custom renderer, inspect `Group.collapsible`, `Group.collapsed`, `Group.overlay` and `Divider.toggle` in the projection. A collapsed x split produces a 44-unit vertical strip. A collapsed y split produces a 44-unit horizontal strip. The preview rectangle fits inside the same parent. The split stores `collapsed: 'first' | 'second'` alongside its existing ratio. Keep preferences and open previews outside the saved layout. A compact switcher shows all the views and restores the strips when space permits.
+
+Only a direct stack child of a split can collapse. A split can have one collapsed child. A `resize: false` rule anywhere in that split blocks collapse. It still allows expansion so a change of permissions cannot strand a hidden group.
+
 ## Split and clone panels
 
 Register a panel once. Its policy controls which commands can create more views. Set `split` to offer **Split right** and **Split below**. Set `clone` to offer **Clone as tab**. Rust names this field `clone_tab` and serializes it as `clone`. Each permission works independently of the other and of dragging, moving and resizing. Dragging an existing view to a dock edge still uses the move rules.

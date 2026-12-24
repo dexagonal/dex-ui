@@ -1,6 +1,7 @@
 /** Opt-in renderers. Import from @dexagonal/panels-dom/materials. */
 import { limit, type Background, type BackgroundContext } from './appearance.js'
 import { FrameClock } from './timing.js'
+export { panelBackground } from './panel-background.js'
 
 export const aurora = `
 precision highp float;

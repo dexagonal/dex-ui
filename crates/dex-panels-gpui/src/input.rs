@@ -32,6 +32,8 @@ impl Menu {
 pub(super) enum Request {
     Open(Menu),
     Close,
+    Strip(String, StripAction),
+    ClosePreview,
     Action(Action, String),
     Command(Command),
     Zoom(String),
@@ -124,6 +126,7 @@ impl Panels {
         self.message = None;
         match request {
             Request::Open(menu) => {
+                self.clear_preview();
                 self.menu_index = match &menu {
                     Menu::Keys(Some(action)) => {
                         ACTIONS.iter().position(|a| a == action).unwrap_or(0)
@@ -133,6 +136,8 @@ impl Panels {
                 self.menu = Some((window.into(), menu))
             }
             Request::Close => self.menu = None,
+            Request::Strip(id, action) => self.strip_action(window, id, action, false, cx),
+            Request::ClosePreview => self.clear_preview(),
             Request::Action(action, id) => self.invoke(window, &id, action, cx),
             Request::Command(command) => self.perform(command, cx),
             Request::Zoom(panel) => {
@@ -292,6 +297,11 @@ impl Panels {
             ),
             Action::Clone => self.perform(Command::Clone { id }, cx),
             Action::CloseCopy => self.perform(Command::CloseCopy { id }, cx),
+            Action::ToggleGroup => {
+                if let Some(command) = self.group_action(panel) {
+                    self.perform(command, cx);
+                }
+            }
             Action::Extract => self.extract(id, None, cx),
             Action::Float => self.float_or_dock(window, id, cx),
             Action::Move => {
@@ -460,6 +470,25 @@ impl Panels {
         );
         true
     }
+    pub(super) fn group_action(&self, id: &str) -> Option<Command> {
+        let window = &self.layout().owner(id).ok()?.id;
+        let scene = self.projection(window).ok()?;
+        let group = scene
+            .groups
+            .iter()
+            .find(|g| g.tabs.iter().any(|tab| tab == id))?;
+        if group.collapsed.is_some() {
+            Some(Command::Expand {
+                id: id.into(),
+                select: false,
+            })
+        } else {
+            group
+                .collapsible
+                .then(|| Command::Collapse { id: id.into() })
+        }
+    }
+
     pub(super) fn allows_view_action(&self, action: Action, id: &str) -> bool {
         let allowed = match action {
             Action::SplitRight | Action::SplitBelow => {
@@ -467,6 +496,7 @@ impl Panels {
             }
             Action::Clone => self.store.policy(id).is_some_and(|p| p.clone_tab),
             Action::CloseCopy => return self.layout().copies.contains_key(id),
+            Action::ToggleGroup => return self.group_action(id).is_some(),
             _ => return true,
         };
         allowed
@@ -484,6 +514,11 @@ impl Panels {
     ) -> bool {
         let k = &event.keystroke;
         if k.key == "escape" {
+            if self.preview(window).is_some() || self.hover.is_some() {
+                self.clear_preview();
+                cx.notify();
+                return true;
+            }
             if matches!(&self.menu, Some((origin, Menu::Keys(Some(_)))) if origin == window) {
                 self.menu = Some((window.into(), Menu::Keys(None)));
                 self.message = None;
@@ -537,6 +572,18 @@ impl Panels {
         else {
             return false;
         };
+        if a == Action::ToggleGroup
+            && let Some(id) = self.preview(window)
+        {
+            self.perform(
+                Command::Expand {
+                    id: id.into(),
+                    select: true,
+                },
+                cx,
+            );
+            return true;
+        }
         let id = source.unwrap_or_else(|| self.active(window));
         if !self.allows_view_action(a, &id) {
             return false;

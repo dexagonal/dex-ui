@@ -1,4 +1,10 @@
-import type { PanelStyle, Shape } from '@dexagonal/panels-dom'
+import type {
+  Appearance,
+  CollapseStyle,
+  HeaderSeparator,
+  PanelStyle,
+  Shape,
+} from '@dexagonal/panels-dom'
 import { text } from './strings.js'
 
 const labels = text.edit
@@ -141,6 +147,82 @@ export function FrameFields({ style, change }: Edit) {
   )
 }
 
+interface StripProps {
+  value: Appearance
+  change: (style: Appearance) => void
+  panel?: string
+}
+
+export function StripFields({ value, change, panel }: StripProps) {
+  const l = text.strips
+  const target = panel ? value.panels?.[panel] : value.workspace
+  const current = { ...value.defaults?.collapse, ...value.workspace?.collapse, ...target?.collapse }
+  const set = (next?: CollapseStyle) => {
+    const style = { ...target, collapse: next && { ...target?.collapse, ...next } }
+    change(
+      panel ? { ...value, panels: { ...value.panels, [panel]: style } } : { ...value, workspace: style },
+    )
+  }
+  return (
+    <div className="lab-strips" role="group" aria-label={l.group}>
+      {panel && <strong>{l.group}</strong>}
+      {choice(l.tabs, l.modes, current.tabs ?? 'both', (tabs) => set({ tabs }))}
+      {choice(l.click, l.actions, current.click ?? 'expand', (click) => set({ click }))}
+      {choice(l.hover, l.actions, current.hover ?? 'none', (hover) => set({ hover }))}
+      {panel &&
+        current.hover &&
+        current.hover !== 'none' &&
+        range(l.delay, current.hoverDelay ?? 300, 0, 5000, (hoverDelay) => set({ hoverDelay }), 'ms')}
+      {panel && target?.collapse && (
+        <button type="button" onClick={() => set()}>
+          {l.inherit}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function SeparatorFields({ style, change }: Edit) {
+  const header = style.header
+  const line = header?.separator
+  const visible = line?.visible !== false
+  const update = (patch: HeaderSeparator) =>
+    change({ header: { ...header, separator: { ...line, ...patch } } })
+  const accent = 'var(--dx-accent)'
+  const color = !line?.color ? 'theme' : line.color === accent ? 'accent' : 'custom'
+  return (
+    <>
+      <label>
+        {labels.separator}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={visible}
+          onChange={(e) => update({ visible: e.target.checked })}
+        />
+      </label>
+      {visible && (
+        <>
+          {range(labels.thickness, line?.thickness ?? 1, 1, 16, (thickness) => update({ thickness }))}
+          {choice(labels.separatorColor, labels.separatorColors, color, (key) =>
+            update({ color: key === 'theme' ? undefined : key === 'accent' ? accent : '#9995ff' }),
+          )}
+          {color === 'custom' && (
+            <label>
+              {labels.customColor}
+              <input
+                type="color"
+                value={line?.color}
+                onChange={(e) => update({ color: e.target.value })}
+              />
+            </label>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
 export function HeaderFields({ style, change }: Edit) {
   const h = style.header ?? {}
   const d = style.dragHandle ?? {}
@@ -158,6 +240,7 @@ export function HeaderFields({ style, change }: Edit) {
           {choice(labels.tabs, labels.tabStyles, style.tabs?.style ?? 'underline', (tab) =>
             change({ tabs: { ...style.tabs, style: tab } }),
           )}
+          <SeparatorFields style={style} change={change} />
           {range(labels.height, h.height ?? 44, 32, 76, (height) =>
             change({ header: { ...h, height } }),
           )}

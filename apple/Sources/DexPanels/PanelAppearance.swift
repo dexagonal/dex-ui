@@ -39,6 +39,21 @@ func bounded<T: BinaryFloatingPoint>(_ value: T?, _ fallback: T, _ maximum: T) -
     return max(0, min(maximum, value))
 }
 
+/// The rule between a panel header and its content. Thickness is measured in points.
+public struct HeaderSeparator {
+    public var visible: Bool
+    public var color: Color?
+    public var thickness: CGFloat
+
+    public init(visible: Bool = true, color: Color? = nil, thickness: CGFloat = 1) {
+        self.visible = visible
+        self.color = color
+        self.thickness = thickness
+    }
+
+    var extent: CGFloat { visible ? bounded(thickness, 1, 16) : 0 }
+}
+
 public struct PanelHeader {
     public enum Position: Sendable { case top, bottom, hidden }
     public enum TabStyle: Sendable { case plain, underline, pill, boxed }
@@ -50,6 +65,7 @@ public struct PanelHeader {
         var titleEnabled: Bool { self == .all || self == .title }
     }
     public var position = Position.top
+    public var separator = HeaderSeparator()
     public var height: CGFloat = 44
     public var padding: CGFloat = 12
     public var background: Color?
@@ -88,7 +104,25 @@ public struct PanelBorder {
     public init() {}
 }
 
+public struct PanelCollapse: Equatable, Sendable {
+    public enum Tabs: Sendable { case both, icons, labels }
+    public enum Action: Sendable { case expand, overlay, none }
+    public var tabs: Tabs
+    public var click: Action
+    public var hover: Action
+    /// Delay in milliseconds before a pointer hover takes effect.
+    public var hoverDelay: Int
+
+    public init(tabs: Tabs = .both, click: Action = .expand, hover: Action = .none, hoverDelay: Int = 300) {
+        self.tabs = tabs
+        self.click = click
+        self.hover = hover
+        self.hoverDelay = hoverDelay
+    }
+}
+
 public struct PanelStyle {
+    public var collapse = PanelCollapse()
     public var material = PanelMaterial()
     public var header = PanelHeader()
     public var shape = PanelShape.theme
@@ -101,11 +135,13 @@ public struct PanelGroup: Sendable {
     public var active: String
     public var floating: Bool
     public var compact: Bool
-    public init(tabs: [String], active: String, floating: Bool = false, compact: Bool = false) {
+    public var collapsed: PanelAxis?
+    public init(tabs: [String], active: String, floating: Bool = false, compact: Bool = false, collapsed: PanelAxis? = nil) {
         self.tabs = tabs
         self.active = active
         self.floating = floating
         self.compact = compact
+        self.collapsed = collapsed
     }
 }
 public enum PanelPart: Sendable {
@@ -127,6 +163,8 @@ public struct PanelAppearance {
     public var panels: [String: Rule] = [:]
     public var component: Component?
     public var background: PanelBackground?
+    /// Keep a shared background inside the docked or compact panel outlines.
+    public var clipBackgroundToPanels = false
     public var dividerColor: Color?
     public var dividerThickness: CGFloat = 4
     public var dropColor: Color?

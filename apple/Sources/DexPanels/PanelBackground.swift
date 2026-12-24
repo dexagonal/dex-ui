@@ -31,6 +31,28 @@ public struct PanelBackground {
     }
 }
 
+// Resolve anchors after SwiftUI has sized the panels. The tablet dock, phone
+// switcher and side-by-side comparison can all use the same background.
+struct PanelOutlines: PreferenceKey {
+    struct Outline {
+        let frame: Anchor<CGRect>
+        let shape: PanelShape
+    }
+
+    static var defaultValue: [Outline] { [] }
+    static func reduce(value: inout [Outline], nextValue: () -> [Outline]) {
+        value.append(contentsOf: nextValue())
+    }
+
+    static func mask(_ outlines: [Outline], in proxy: GeometryProxy) -> Path {
+        var path = Path()
+        for outline in outlines {
+            path.addPath(outline.shape.path(in: proxy[outline.frame]))
+        }
+        return path
+    }
+}
+
 struct WorkspaceBackground: View {
     let layer: PanelBackground
     let motion: Bool

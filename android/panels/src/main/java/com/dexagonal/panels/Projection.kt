@@ -25,6 +25,13 @@ internal class Group(data: JSONObject) {
     val tabs = data.getJSONArray("tabs").strings()
     val active = data.getString("active")
     val floating = data.getBoolean("floating")
+    val collapsed = when (data.optString("collapsed")) {
+        "x" -> PanelAxis.X
+        "y" -> PanelAxis.Y
+        else -> null
+    }
+    val overlay = data.optJSONObject("overlay")?.let(::Frame)
+    val collapsible = data.optBoolean("collapsible")
 }
 
 internal class Splitter(data: JSONObject) {
@@ -32,6 +39,7 @@ internal class Splitter(data: JSONObject) {
     val path = data.getString("path")
     val horizontal = data.getString("axis") == "x"
     val enabled = data.getBoolean("enabled")
+    val toggle = data.optString("toggle", "").ifEmpty { null }
     val low = data.number("low")
     val high = data.number("high")
     val span = data.number("span")

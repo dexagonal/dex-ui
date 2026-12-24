@@ -1,18 +1,26 @@
 import type { Divider, Group } from '@dexagonal/panels'
 import { button, el, symbol } from './elements.js'
-import { splitter, floatControl } from './gesture.js'
+import { reveal } from './tab-strip.js'
+import { doubleClick, splitter, floatControl } from './gesture.js'
 import type { Surface } from './surface.js'
 import { ariaBinding } from './shortcuts.js'
 import { openMenu, chooseCompanion } from './menu.js'
 
 import { paint, styleTab } from './material.js'
+
+let initials: Intl.Segmenter | undefined
+
 function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: Group) {
   const { doc, host } = s,
     view = host.view(id)
+  const g = group ?? s.group(id) ?? s.projection.groups[0]!
+  const style = s.skin.resolve(g, id)
+  const collapse = g.collapsed ? style.collapse : undefined
   const b = button(doc, view.title, bottom ? 'dx-nav-tab' : 'dx-tab', () => {
     if (s.sheet) s.showSheet()
     if (bottom && s.mode === 'compare' && s.companion === id) s.companion = s.active()
-    host.select(id, !bottom)
+    if (g.collapsed) s.preview.activate(b, g, collapse?.click ?? 'expand')
+    else host.select(id, !bottom)
     if (bottom) s.focusControl(doc.getElementById(b.id))
   })
   b.setAttribute('role', 'tab')
@@ -21,15 +29,29 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
   b.dataset.tab = id
   b.id = host.prefix + id + (bottom ? '-nav' : '-tab')
   b.setAttribute('aria-controls', host.bodies.get(id)!.id)
-  const icon = view.icon?.(doc)
+  styleTab(b, style)
+  const icon = collapse?.tabs === 'labels' ? null : view.icon?.(doc)
   if (icon) b.append(icon)
-  b.append(el(doc, 'span', 'dx-title', view.title))
+  if (collapse?.tabs === 'icons') {
+    b.classList.add('dx-icon-tab')
+    b.style.paddingInline = ''
+    if (!icon) {
+      initials ??= new Intl.Segmenter()
+      b.append(initials.segment(view.title.trimStart()).containing(0)?.segment ?? '?')
+    }
+  } else b.append(el(doc, 'span', 'dx-title', view.title))
+  if (g.collapsed && collapse?.hover && collapse.hover !== 'none') s.preview.hover(b, g, collapse)
   b.addEventListener('contextmenu', (e) => {
     e.preventDefault()
     openMenu(s, id)
   })
   b.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.key === 'Tab' && !e.shiftKey && s.preview.id === id) {
+      e.preventDefault()
+      s.focusControl(host.bodies.get(id)!)
+      return
+    }
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault()
       openMenu(s, id)
@@ -37,21 +59,33 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
     }
     const list = [...b.parentElement!.querySelectorAll<HTMLButtonElement>('[role=tab]')]
     const at = list.indexOf(b)
+    const vertical = group?.collapsed === 'x'
     const index = (
-      { Home: 0, End: list.length - 1, ArrowRight: at + 1, ArrowLeft: at - 1 } as Record<string, number>
+      {
+        Home: 0,
+        End: list.length - 1,
+        [vertical ? 'ArrowDown' : 'ArrowRight']: at + 1,
+        [vertical ? 'ArrowUp' : 'ArrowLeft']: at - 1,
+      } as Record<string, number>
     )[e.key]
     if (index === undefined) return
     e.preventDefault()
     const next = list[(index + list.length) % list.length]!
+    if (g.collapsed) {
+      s.focusControl(next)
+      reveal(next, b.parentElement!)
+    }
     next.click()
   })
   const policy = host.store.policy(id)!
-  const g = group ?? s.projection.groups.find((g) => g.tabs.includes(id)) ?? s.projection.groups[0]!
-  const style = s.skin.resolve(g, id)
   const source = style.dragHandle?.source ?? 'all'
-  styleTab(b, style)
   s.skin.part('tab', b, id, active, view.title)
-  if (policy.move !== false && policy.drag !== false && (source === 'all' || source === 'tabs'))
+  if (
+    !g.collapsed &&
+    policy.move !== false &&
+    policy.drag !== false &&
+    (source === 'all' || source === 'tabs')
+  )
     host.moves.enable(b, s, id, bottom)
   return b
 }
@@ -77,7 +111,7 @@ export function addGroup(s: Surface, g: Group, index: number) {
   const grip = symbol(doc, 'grip', labels.drag, () => host.showMove(id))
   grip.classList.add('dx-grip')
   grip.id = host.prefix + id + '-grip'
-  if (policy.move !== false && policy.drag !== false && !sheet) {
+  if (policy.move !== false && policy.drag !== false && !sheet && !g.collapsed) {
     const titleBar = el(doc, 'div', 'dx-title-space')
     titleBar.setAttribute('aria-hidden', 'true')
     const attach = (element: HTMLElement) => {
@@ -97,9 +131,15 @@ export function addGroup(s: Surface, g: Group, index: number) {
     }
   }
   for (const t of s.projection.compact ? [id] : g.tabs) list.append(tab(s, t, t === id, false, g))
+  if (g.collapsed === 'x') list.setAttribute('aria-orientation', 'vertical')
   s.strips.observe(list, host.store.layout.focus)
   header.append(list)
-  if (sheet) header.append(symbol(doc, 'dismiss', labels.dismiss, () => s.showSheet()))
+  if (g.collapsed) {
+    group.dataset.collapsed = g.collapsed
+    group.dataset.header = 'top'
+    header.style.paddingInline = ''
+    header.append(expandControl(s, id))
+  } else if (sheet) header.append(symbol(doc, 'dismiss', labels.dismiss, () => s.showSheet()))
   else {
     const tools = el(doc, 'div', 'dx-tools')
     if (
@@ -145,7 +185,7 @@ export function addGroup(s: Surface, g: Group, index: number) {
     header.append(tools)
   }
   group.append(header)
-  s.skin.part('header', header, id, true, host.view(id).title)
+  if (!g.collapsed) s.skin.part('header', header, id, true, host.view(id).title)
   if (host.appearance?.components?.surface) {
     const layer = el(doc, 'div', 'dx-surface-layer')
     layer.inert = true
@@ -170,24 +210,44 @@ export function addGroup(s: Surface, g: Group, index: number) {
   return { group, header, corner, style, body: host.bodies.get(id)!, bar: 0, inset: 0 }
 }
 
+function expandControl(s: Surface, id: string, divider = false) {
+  const expand = () => s.host.invoke('toggleGroup', id)
+  let b
+  if (divider) {
+    b = button(s.doc, s.labels.expand + ' · ' + s.host.view(id).title, 'dx-divider', (e) => {
+      // Assistive technology and keyboard clicks have no pointer click count.
+      if (!e.detail) expand()
+    })
+    doubleClick(b, expand)
+  } else b = symbol(s.doc, 'expand', s.labels.expand, expand)
+  b.setAttribute('aria-expanded', 'false')
+  b.setAttribute('aria-controls', s.host.bodies.get(id)!.id)
+  return b
+}
+
 export function addDivider(s: Surface, d: Divider) {
-  const b = el(s.doc, 'div', 'dx-divider')
+  const folded = !d.enabled && d.toggle
+  let b
+  if (folded) b = expandControl(s, folded, true)
+  else {
+    b = el(s.doc, 'div', 'dx-divider')
+    b.tabIndex = d.enabled ? 0 : -1
+    const percent = (n: number) => String(Math.round((n / d.span) * 100))
+    b.setAttribute('role', 'separator')
+    b.setAttribute('aria-orientation', d.axis === 'x' ? 'vertical' : 'horizontal')
+    b.setAttribute('aria-label', s.labels.resize)
+    b.setAttribute('aria-valuemin', percent(d.low))
+    b.setAttribute('aria-valuemax', percent(d.high))
+    b.setAttribute('aria-valuenow', percent(d.offset))
+    b.setAttribute('aria-disabled', String(!d.enabled))
+    b.title = d.enabled ? s.labels.resizeGuide : s.labels.resizeDisabled
+    if (d.enabled) splitter(s, b, d)
+  }
   b.dataset.axis = d.axis
   b.dataset.path = d.path
-  b.tabIndex = d.enabled ? 0 : -1
   b.id = s.host.prefix + s.id + '-separator-' + d.path
-  const percent = (n: number) => String(Math.round((n / d.span) * 100))
-  b.setAttribute('role', 'separator')
-  b.setAttribute('aria-orientation', d.axis === 'x' ? 'vertical' : 'horizontal')
-  b.setAttribute('aria-label', s.labels.resize)
-  b.setAttribute('aria-valuemin', percent(d.low))
-  b.setAttribute('aria-valuemax', percent(d.high))
-  b.setAttribute('aria-valuenow', percent(d.offset))
-  b.setAttribute('aria-disabled', String(!d.enabled))
-  b.title = d.enabled ? s.labels.resizeGuide : s.labels.resizeDisabled
-  if (d.enabled) splitter(s, b, d)
   if (s.host.appearance?.components?.divider)
-    s.skin.part('divider', b, s.active() ?? '', d.enabled, s.labels.resize)
+    s.skin.part('divider', b, s.active() ?? '', d.enabled, folded ? s.labels.expand : s.labels.resize)
   s.chrome.append(b)
   return b
 }

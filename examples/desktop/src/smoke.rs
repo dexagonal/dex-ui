@@ -18,7 +18,9 @@ struct Probe {
 type XY = (f64, f64);
 enum Mouse {
     Down,
+    Double,
     Move,
+    Hover,
     Up,
 }
 
@@ -63,6 +65,65 @@ impl Probe {
             })
             .unwrap();
     }
+    // Sample the real composited frame with the shader and edge lighting on.
+    // X11 has no offscreen readback and is covered by the interaction tests.
+    #[cfg(not(target_os = "linux"))]
+    fn check_cutouts(&self, cx: &mut App) {
+        let left = self.rect("library", cx);
+        let scope = self.rect("scope", cx);
+        let width = self.metrics("main", cx).width;
+        self.host("main", cx)
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let image = window.render_to_image().expect("offscreen renderer");
+                let scale = image.width() as f64 / width;
+                let pixel =
+                    |x: f64, y: f64| image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+                let canvas = pixel(4., 15.);
+                for (x, y) in [
+                    (left.x + 1., left.y + 1.),
+                    (left.x + 1., left.y + left.h - 2.),
+                    (scope.x + scope.w - 2., scope.y + 1.),
+                    (scope.x + 1., scope.y + scope.h - 2.),
+                ] {
+                    let edge = pixel(x, y);
+                    // Allow the soft outer glow but catch a rectangular inset or shader.
+                    assert!(
+                        edge.iter().zip(canvas).all(|(v, c)| v.abs_diff(c) < 26),
+                        "Panel cutout at {x},{y}: {edge:?}, canvas {canvas:?}"
+                    );
+                }
+            })
+            .unwrap();
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn check_header_separators(&self, visible: bool, cx: &mut App) {
+        let scope = self.rect("scope", cx);
+        let spectrum = self.rect("spectrum", cx);
+        let width = self.metrics("main", cx).width;
+        self.host("main", cx)
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let image = window.render_to_image().expect("offscreen renderer");
+                let scale = image.width() as f64 / width;
+                let green = |x: f64, y: f64| {
+                    let [r, g, b, _] = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+                    g > 230 && r < 30 && b < 30
+                };
+                // Sample inside each rule and on both sides of it.
+                for (panel, y) in [
+                    (scope, scope.y + 2. + 48. - 3.),
+                    (spectrum, spectrum.y + spectrum.h - 1. - 48. + 3.),
+                ] {
+                    let x = panel.x + panel.w / 2.;
+                    assert_eq!(green(x, y), visible, "separator at {x},{y}");
+                    assert!(!green(x, y - 5.) && !green(x, y + 5.));
+                }
+            })
+            .unwrap();
+    }
+
     fn dispatch_key(&self, id: &str, key: &'static str, cx: &mut App) -> bool {
         self.host(id, cx)
             .update(cx, |_, window, cx| {
@@ -81,7 +142,7 @@ impl Probe {
                 let position = point(px(p.0 as f32), px(p.1 as f32));
                 let button = MouseButton::Left;
                 let event = match kind {
-                    Mouse::Down => {
+                    Mouse::Down | Mouse::Double => {
                         window.dispatch_event(
                             PlatformInput::MouseMove(MouseMoveEvent {
                                 position,
@@ -92,13 +153,13 @@ impl Probe {
                         PlatformInput::MouseDown(MouseDownEvent {
                             button,
                             position,
-                            click_count: 1,
+                            click_count: if matches!(kind, Mouse::Double) { 2 } else { 1 },
                             ..Default::default()
                         })
                     }
-                    Mouse::Move => PlatformInput::MouseMove(MouseMoveEvent {
+                    Mouse::Move | Mouse::Hover => PlatformInput::MouseMove(MouseMoveEvent {
                         position,
-                        pressed_button: Some(button),
+                        pressed_button: matches!(kind, Mouse::Move).then_some(button),
                         ..Default::default()
                     }),
                     Mouse::Up => PlatformInput::MouseUp(MouseUpEvent {
@@ -187,6 +248,167 @@ impl Probe {
         self.key("main", "alt-shift-z", cx);
         eprintln!("Verified native preset, slider, separator, targeted resize and keyboard undo.");
     }
+    fn groups(&self, cx: &mut App) {
+        let divider = |path: &str, cx: &mut App| {
+            let rect = self
+                .board
+                .read(cx)
+                .projection("main")
+                .unwrap()
+                .dividers
+                .into_iter()
+                .find(|d| d.path == path)
+                .unwrap()
+                .rect;
+            let point = (rect.x + 12. + rect.w / 2., rect.y + 60. + rect.h / 2.);
+            for kind in [Mouse::Down, Mouse::Up, Mouse::Double, Mouse::Up] {
+                self.mouse("main", point, kind, cx);
+            }
+        };
+        let width = self.rect("controls", cx).w;
+        divider("1", cx);
+        assert_eq!(self.rect("controls", cx).w, 44.);
+        self.edit(Command::Focus { id: "notes".into() }, cx);
+        let height = self.rect("notes", cx).h;
+        self.key("main", "alt-shift-h", cx);
+        assert_eq!(self.rect("notes", cx).h, 44.);
+        self.capture("main", "Desktop collapsed groups", cx);
+        self.key("main", "alt-shift-z", cx);
+        assert_eq!(self.rect("notes", cx).h, height);
+        self.key("main", "alt-shift-y", cx);
+        self.key("main", "alt-shift-h", cx);
+        assert_eq!(self.rect("notes", cx).h, height);
+        divider("10", cx);
+        let strip = self.rect("notes", cx);
+        assert_eq!(strip.h, 44.);
+        let first = (strip.x + 28., strip.y + 22.);
+        self.mouse("main", first, Mouse::Down, cx);
+        self.mouse("main", first, Mouse::Up, cx);
+        assert_eq!(self.rect("spectrum", cx).h, height);
+        assert_eq!(self.board.read(cx).layout().focus, "spectrum");
+        divider("1", cx);
+        assert_eq!(self.rect("controls", cx).w, width);
+        self.edit(Command::Focus { id: "scope".into() }, cx);
+        eprintln!("Verified native group collapse, history, divider gestures and tab activation.");
+    }
+
+    fn preview_hover(&self, cx: &mut App) -> XY {
+        let mut style = appearance::aurora();
+        style.defaults.collapse.hover_delay_ms = 80;
+        self.board.update(cx, |b, cx| b.set_appearance(style, cx));
+        self.edit(
+            Command::Focus {
+                id: "spectrum".into(),
+            },
+            cx,
+        );
+        self.key("main", "alt-shift-h", cx);
+        let strip = self.rect("spectrum", cx);
+        let notes = (strip.x + 56., strip.y + 22.);
+        self.mouse("main", notes, Mouse::Hover, cx);
+        assert!(self.board.read(cx).preview("main").is_none());
+        notes
+    }
+
+    async fn wait_for_preview(&self, cx: &AsyncApp) {
+        // The hover timer starts on the foreground executor. A software-rendered
+        // frame can delay it, so wait for the real transition before moving in.
+        let start = std::time::Instant::now();
+        while cx.update(|cx| self.board.read(cx).preview("main").is_none()) {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "hover preview did not open"
+            );
+            cx.background_executor()
+                .timer(Duration::from_millis(20))
+                .await;
+        }
+        eprintln!("Hover preview appeared after {:?}", start.elapsed());
+    }
+
+    fn switch_preview(&self, notes: XY, target: &str, cx: &mut App) {
+        let point = if target == "notes" {
+            notes
+        } else {
+            (notes.0 - 36., notes.1)
+        };
+        self.mouse("main", point, Mouse::Hover, cx);
+        assert_eq!(
+            self.board.read(cx).preview("main"),
+            None,
+            "stale preview while hovering {target}"
+        );
+    }
+
+    fn enter_preview(&self, cx: &mut App) -> XY {
+        let board = self.board.read(cx);
+        assert_eq!(board.preview("main"), Some("notes"));
+        let rect = board
+            .projection("main")
+            .unwrap()
+            .groups
+            .into_iter()
+            .find(|g| g.active == "spectrum")
+            .unwrap()
+            .overlay
+            .unwrap();
+        let editor = (rect.x + 12. + rect.w / 2., rect.y + 60. + rect.h / 2.);
+        self.mouse("main", editor, Mouse::Hover, cx);
+        editor
+    }
+
+    fn edit_preview(&self, editor: XY, cx: &mut App) {
+        assert_eq!(self.board.read(cx).preview("main"), Some("notes"));
+        self.mouse("main", editor, Mouse::Down, cx);
+        self.mouse("main", editor, Mouse::Up, cx);
+        self.mouse("main", (18., 24.), Mouse::Hover, cx);
+        let view = self.model.editors.borrow()["notes"].clone();
+        self.host("main", cx)
+            .update(cx, |_, window, cx| {
+                view.update(cx, |input, cx| {
+                    input.replace_all("Preview draft", window, cx)
+                });
+            })
+            .unwrap();
+    }
+
+    fn preview_input(&self, notes: XY, cx: &mut App) {
+        let layout = self.board.read(cx).layout().clone();
+        assert_eq!(layout.focus, "spectrum");
+        assert_eq!(self.board.read(cx).preview("main"), Some("notes"));
+        self.capture("main", "Desktop preview", cx);
+        self.key("main", "escape", cx);
+        let click = |cx: &mut App| {
+            self.mouse("main", notes, Mouse::Down, cx);
+            self.mouse("main", notes, Mouse::Up, cx);
+        };
+        assert!(self.board.read(cx).preview("main").is_none());
+        click(cx);
+        assert_eq!(self.board.read(cx).preview("main"), Some("notes"));
+        assert_eq!(
+            self.model.editors.borrow()["notes"]
+                .read(cx)
+                .value()
+                .as_ref(),
+            "Preview draft"
+        );
+        click(cx);
+        assert!(self.board.read(cx).preview("main").is_none());
+        click(cx);
+        assert_eq!(self.board.read(cx).layout(), &layout);
+        self.key("main", "alt-shift-h", cx);
+        assert!(self.board.read(cx).preview("main").is_none());
+        assert_eq!(self.board.read(cx).layout().focus, "notes");
+        assert!(self.rect("notes", cx).h > 44.);
+        self.key("main", "alt-shift-z", cx);
+        assert_eq!(self.board.read(cx).layout(), &layout);
+        self.key("main", "alt-shift-h", cx);
+        self.edit(Command::Focus { id: "scope".into() }, cx);
+        self.board
+            .update(cx, |b, cx| b.set_appearance(Default::default(), cx));
+        eprintln!("Verified native hover, preview, dismissal, pin and undo.");
+    }
+
     fn copies(&self, cx: &mut App) {
         self.edit(Command::Focus { id: "notes".into() }, cx);
         self.key("main", "alt-shift-l", cx);
@@ -616,6 +838,8 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx|{
             test.capture("main","Desktop Aurora later",cx);
+            #[cfg(not(target_os = "linux"))]
+            test.check_cutouts(cx);
             assert!(!seen.get());
             test.edit(Command::Focus { id: "notes".into() }, cx);
         });
@@ -625,6 +849,19 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         frame(cx).await;
         cx.update(|cx|{
             test.styled_tabs(cx);
+        });
+        #[cfg(not(target_os = "linux"))]
+        for visible in [true, false] {
+            let mut style = appearance::aurora();
+            assert!(!style.defaults.header.separator.visible);
+            style.defaults.header.separator.visible = visible;
+            style.defaults.header.separator.color = Some(0x00ff00);
+            style.defaults.header.separator.thickness = 6.;
+            cx.update(|cx| test.board.update(cx, |b, cx| b.set_appearance(style, cx)));
+            frame(cx).await;
+            cx.update(|cx| test.check_header_separators(visible, cx));
+        }
+        cx.update(|cx|{
             test.board.update(cx,|b,cx|b.set_appearance(appearance::paper(),cx));
         });
         frame(cx).await;
@@ -635,6 +872,21 @@ pub fn verify(board: Entity<Panels>, model: Lab, directory: PathBuf, cx: &mut Ap
         });
         frame(cx).await;
         cx.update(|cx|test.basic_input(cx));
+        frame(cx).await;
+        cx.update(|cx|test.groups(cx));
+        frame(cx).await;
+        let notes = cx.update(|cx|test.preview_hover(cx));
+        test.wait_for_preview(cx).await;
+        for target in ["spectrum", "notes"] {
+            cx.update(|cx| test.switch_preview(notes,target,cx));
+            test.wait_for_preview(cx).await;
+            cx.update(|cx| assert_eq!(test.board.read(cx).preview("main"), Some(target)));
+        }
+        let editor = cx.update(|cx|test.enter_preview(cx));
+        frame(cx).await;
+        cx.update(|cx|test.edit_preview(editor,cx));
+        frame(cx).await;
+        cx.update(|cx|test.preview_input(notes,cx));
         frame(cx).await;
         cx.update(|cx|test.copies(cx));
         frame(cx).await;

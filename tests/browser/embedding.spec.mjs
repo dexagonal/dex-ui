@@ -1,5 +1,5 @@
 import { buildSync } from 'esbuild'
-import { test, expect, tab, panel, drag } from './fixtures.mjs'
+import { test, expect, tab, panel, drag, sampleBackdrop } from './fixtures.mjs'
 
 // Exercise the public DOM adapter with valid consumer IDs and application markup.
 const bundle = buildSync({
@@ -8,7 +8,7 @@ const bundle = buildSync({
     contents:
       "export { PanelStore, stack, split, workspace } from '@dexagonal/panels'\n" +
       "export { PanelWorkspace } from '@dexagonal/panels-dom'\n" +
-      "export { shaderBackground, videoBackground } from '@dexagonal/panels-dom/materials'",
+      "export { panelBackground, shaderBackground, videoBackground } from '@dexagonal/panels-dom/materials'",
   },
   bundle: true,
   write: false,
@@ -38,6 +38,194 @@ test.beforeEach(async ({ page }) => {
   await page.addStyleTag({ path: 'packages/dom/src/style.css' })
   await page.addScriptTag({ content: bundle })
   await page.locator('body').evaluate(mountWorkspace)
+})
+
+test('the panel background follows CSS lengths and a live theme change', async ({ page }) => {
+  await page.addStyleTag({
+    content: `
+    html { font-size: 16px }
+    .dx-surface[data-dex-theme=light] { --dx-radius: 2rem }
+    .dx-surface[data-dex-theme=dark] { --dx-radius: 8px }
+  `,
+  })
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setTheme('light')
+    host.setAppearance({
+      background: window.Dex.panelBackground('magenta'),
+      panels: { Viewer: { tokens: { '--dx-radius': 'calc(1rem + 12px)' } } },
+    })
+  })
+  const left = await page.locator('.dx-group[data-group="logs-tab"]').boundingBox()
+  const right = await page.locator('.dx-group[data-group="Viewer"]').boundingBox()
+  const corners = [left, right].flatMap(({ x, y }) => [
+    [x + 5, y + 5],
+    [x + 16, y + 16],
+  ])
+  expect(await sampleBackdrop(page, corners)).toEqual([false, true, false, true])
+  await page.evaluate(() => window.workspace.setTheme('dark'))
+  expect(await sampleBackdrop(page, corners)).toEqual([true, true, false, true])
+})
+
+test('DOM header separators respect thickness limits and leave tab underlines and frames intact', async ({
+  page,
+}) => {
+  const frame = page.locator('.dx-group[data-group=Viewer]')
+  const header = frame.locator('.dx-header')
+  for (const [thickness, width] of [
+    [-1, 0],
+    [0, 0],
+    [Infinity, 1],
+    [99, 16],
+  ]) {
+    await page.evaluate(
+      (thickness) =>
+        window.workspace.setAppearance({
+          defaults: {
+            header: { height: 28, separator: { thickness } },
+            border: { width: 3 },
+            tabs: { style: 'underline' },
+          },
+        }),
+      thickness,
+    )
+    await expect(header).toHaveCSS('border-bottom-width', width + 'px')
+    expect(await header.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(28)
+    expect((await tab(page, 'Viewer').boundingBox()).height).toBeGreaterThanOrEqual(28)
+    await expect(frame).toHaveCSS('border-top-width', '3px')
+    expect(
+      await tab(page, 'Viewer').evaluate((button) => getComputedStyle(button, '::after').height),
+    ).toBe('2px')
+  }
+})
+
+test('icon-only tabs use a whole first character when the host supplies no icon', async ({ page }) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.options.panels['logs-tab'].title = '👩‍💻 Code'
+    host.options.panels.logs.title = 'e\u0301diter'
+    host.setAppearance({ defaults: { collapse: { tabs: 'icons' } } })
+    host.store.collapse('logs')
+  })
+  await expect(tab(page, 'logs-tab')).toHaveText('👩‍💻')
+  await expect(tab(page, 'logs')).toHaveText('e\u0301')
+  await expect(tab(page, 'logs')).toHaveAccessibleName('e\u0301diter')
+})
+
+test('a panel override can preview, accept keyboard input and pin without pausing its view', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setAppearance({
+      defaults: { collapse: { click: 'none' } },
+      group: (g) => (g.collapsed === 'x' ? { collapse: { tabs: 'icons' } } : {}),
+      panels: { logs: { collapse: { click: 'overlay' } } },
+    })
+    host.store.collapse('logs')
+    window.visibility = []
+    host.options.onVisibility = (id, shown) => window.visibility.push([id, shown])
+  })
+  const rail = tab(page, 'logs-tab')
+  const logs = tab(page, 'logs')
+  await expect(logs).toHaveText('l')
+  await expect(logs).toHaveAccessibleName('logs')
+  await rail.press('Enter')
+  await expect(panel(page, 'logs-tab')).toBeHidden()
+  await rail.press('ArrowDown')
+  await expect(logs).toBeFocused()
+  await expect(panel(page, 'logs')).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(panel(page, 'logs')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(panel(page, 'logs').getByRole('button')).toBeFocused()
+  await page.keyboard.press('Alt+Shift+h')
+  await expect(page.locator('.dx-preview')).toHaveCount(0)
+  await expect(panel(page, 'logs')).toBeVisible()
+  expect(await page.evaluate(() => window.visibility)).toEqual([['logs', true]])
+})
+
+test('moving an open preview out of a pop-out leaves the panel visible in its destination', async ({
+  page,
+}) => {
+  const popup = page.waitForEvent('popup')
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setAppearance({ workspace: { collapse: { click: 'overlay' } } })
+    host.run({ type: 'extract', id: 'logs', window: 'tools' })
+    host.run({ type: 'place', id: 'logs-tab', window: 'tools', target: 'logs', zone: 'right' })
+    host.store.collapse('logs')
+  })
+  const tools = await popup
+  await tab(tools, 'logs').click()
+  await expect(tools.locator('.dx-preview')).toBeVisible()
+  await page.evaluate(() => {
+    const host = window.workspace
+    window.visibility = []
+    host.options.onVisibility = (id, shown, owner) => {
+      if (id === 'logs') window.visibility.push([owner, shown])
+    }
+    host.run({ type: 'place', id: 'logs', window: 'main', target: 'Viewer', zone: 'right' })
+  })
+  await expect(tools.locator('.dx-preview')).toHaveCount(0)
+  await expect(panel(page, 'logs')).toBeVisible()
+  await expect(panel(page, 'logs')).toHaveCSS('z-index', '1')
+  expect(await page.evaluate(() => window.visibility.at(-1))).toEqual(['main', true])
+})
+
+test('clicking a hover preview lets Tab enter its content', async ({ page }) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setAppearance({
+      workspace: { collapse: { click: 'overlay', hover: 'overlay', hoverDelay: 0 } },
+    })
+    host.store.collapse('logs')
+  })
+  await tab(page, 'Viewer').focus()
+  await tab(page, 'logs').hover()
+  await expect(page.locator('.dx-preview')).toBeVisible()
+  await expect(tab(page, 'Viewer')).toBeFocused()
+  await tab(page, 'logs').click()
+  await expect(tab(page, 'logs')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(panel(page, 'logs')).toBeFocused()
+})
+
+test('pinning a visible preview keeps the panel continuously visible', async ({ page }) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    host.setAppearance({ workspace: { collapse: { click: 'overlay' } } })
+    host.store.collapse('logs')
+    window.visibility = []
+    host.options.onVisibility = (id, shown) => window.visibility.push([id, shown])
+  })
+  await tab(page, 'logs').click()
+  await page.getByRole('button', { name: 'Pin open' }).click()
+  await expect(panel(page, 'logs')).toBeVisible()
+  expect(await page.evaluate(() => window.visibility)).toEqual([['logs', true]])
+})
+
+test('a narrow horizontal icon strip keeps its icon visible with generous tab padding', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const host = window.workspace
+    const { stack, split, workspace } = window.Dex
+    host.store.configure({ logs: { minWidth: 96 }, 'logs-tab': {}, Viewer: { minWidth: 96 } })
+    const left = split('y', 0.6, stack('Viewer'), stack('logs'))
+    host.store.dispatch({
+      type: 'restore',
+      layout: workspace(split('x', 0.11, left, stack('logs-tab'))),
+    })
+    host.options.panels.logs.icon = (doc) => doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    host.setAppearance({ defaults: { tabs: { padding: 60 }, collapse: { tabs: 'icons' } } })
+    host.store.collapse('logs')
+  })
+  const logs = tab(page, 'logs')
+  await expect(logs.locator('svg')).toBeVisible()
+  const strip = page.locator('[data-collapsed="y"]')
+  expect((await strip.boundingBox()).width).toBeLessThan(128)
+  expect((await logs.boundingBox()).width).toBeLessThanOrEqual(44)
 })
 
 test('panels with suffixes like -tab have independent labels and controls', async ({ page }) => {

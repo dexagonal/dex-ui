@@ -8,6 +8,20 @@ use input::Request;
 use pointer::Handle;
 use view::box_at;
 
+pub(super) fn with_separator(bar: Div, h: &Header, theme: Theme) -> Div {
+    let line = h.separator;
+    let thickness = line.extent();
+    if thickness == 0. || h.position == HeaderPosition::Hidden {
+        return bar;
+    }
+    let bar = bar.border_color(rgb(line.color.unwrap_or(theme.line)));
+    if h.position == HeaderPosition::Bottom {
+        bar.border_t(px(thickness))
+    } else {
+        bar.border_b(px(thickness))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Parts<'a> {
     pub window: &'a PanelWindow,
@@ -15,6 +29,7 @@ pub(super) struct Parts<'a> {
     pub id: &'a str,
     pub compact: bool,
     pub floating: bool,
+    pub collapsed: Option<dex_panels::Axis>,
 }
 impl Parts<'_> {
     pub fn render(
@@ -39,6 +54,7 @@ impl Parts<'_> {
                 selected,
                 compact: self.compact,
                 floating: self.floating,
+                collapsed: self.collapsed,
             },
             child,
         )
@@ -56,6 +72,7 @@ impl PanelWindow {
             board,
             id,
             compact: scene.compact,
+            collapsed: None,
             floating: board.appearance().component.is_some()
                 && board
                     .displayed_layout()
@@ -182,14 +199,13 @@ impl PanelWindow {
         let p = b.policy(id);
         let h = &s.header;
         let area = strip(g, s);
+        let tab_height = area.h as f32 - h.separator.extent();
         let mut bar = div()
             .size_full()
             .flex()
             .items_center()
-            .when(h.position == HeaderPosition::Bottom, |d| d.border_t_1())
-            .when(h.position == HeaderPosition::Top, |d| d.border_b_1())
+            .map(|bar| with_separator(bar, h, t))
             .when_some(h.background, |d, c| d.bg(rgb(c)))
-            .border_color(rgb(t.line))
             .px(px(h.padding));
         for (i, (tab, r)) in tab_slots(g, s).iter().enumerate() {
             let style = if tab == id {
@@ -200,7 +216,7 @@ impl PanelWindow {
             if i > 0 {
                 bar = bar.child(div().flex_shrink_0().w(px(h.tab_gap)))
             }
-            bar = bar.child(self.tab(g, Parts { id: tab, ..parts }, &style, r.w, area.h as f32))
+            bar = bar.child(self.tab(g, Parts { id: tab, ..parts }, &style, r.w, tab_height))
         }
         let mut space = div().flex_1().h_full();
         if p.movable && p.drag && h.drag.title() {
@@ -265,11 +281,11 @@ impl PanelWindow {
             id,
             compact,
             floating: g.floating,
+            collapsed: g.collapsed,
         };
         let base = box_at(screen_rect(g.rect))
             .id(format!("panel-{id}"))
-            .occlude()
-            .overflow_hidden();
+            .occlude();
         let surface = material::surface(base, b, g, s);
         surface
             .when(b.appearance().component.is_some(), |d| {
@@ -280,8 +296,12 @@ impl PanelWindow {
                     div().absolute().inset_0(),
                 ))
             })
-            .when(s.header.position != HeaderPosition::Hidden, |d| {
-                d.child(self.header(g, parts, s))
+            .map(|surface| match g.collapsed {
+                Some(axis) => surface.child(self.rail(g, parts, axis)),
+                None if s.header.position != HeaderPosition::Hidden => {
+                    surface.child(self.header(g, parts, s))
+                }
+                None => surface,
             })
     }
 }

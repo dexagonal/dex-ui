@@ -95,7 +95,8 @@ internal fun workspaceBackground(appearance: PanelAppearance): Backdrop? {
             }
         }
     }
-    val backdrop = if (Build.VERSION.SDK_INT >= 31 && !appearance.reducedTransparency) {
+    val clipped = appearance.clipBackgroundToPanels
+    val backdrop = if (clipped || Build.VERSION.SDK_INT >= 31 && !appearance.reducedTransparency) {
         val layer = rememberGraphicsLayer()
         remember(layer) { Backdrop(layer) }
     } else null
@@ -104,7 +105,9 @@ internal fun workspaceBackground(appearance: PanelAppearance): Backdrop? {
         .onGloballyPositioned { backdrop.position = it.positionInRoot() }
         .drawWithContent {
             backdrop.layer.record { this@drawWithContent.drawContent() }
-            drawLayer(backdrop.layer)
+            // In clipped mode the surfaces draw this layer through their own
+            // native shapes. The shader still runs once in workspace coordinates.
+            if (!clipped) drawLayer(backdrop.layer)
         }) { spec.content(ctx) }
     return backdrop
 }

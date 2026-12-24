@@ -67,13 +67,17 @@ export function validate(data: unknown, c: Catalog): asserts data is Layout {
         n.tabs.forEach(add)
       } else {
         check(
-          only(n, ['kind', 'axis', 'ratio', 'first', 'second', 'link']) &&
+          only(n, ['kind', 'axis', 'ratio', 'first', 'second', 'link', 'collapsed']) &&
             n.kind === 'split' &&
             (n.axis === 'x' || n.axis === 'y') &&
             Number.isFinite(n.ratio) &&
             n.ratio > 0 &&
             n.ratio < 1,
         )
+        if (n.collapsed !== undefined)
+          check(
+            (n.collapsed === 'first' || n.collapsed === 'second') && n[n.collapsed]?.kind === 'stack',
+          )
         if (n.link !== undefined) {
           const value = n.axis + n.ratio
           check(validID(n.link) && (!links.has(n.link) || links.get(n.link) === value))

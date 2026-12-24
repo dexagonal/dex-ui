@@ -40,6 +40,15 @@ enum class DragSource {
     internal val handleEnabled get() = this == All || this == Handle
 }
 
+/** The rule between a panel header and its content. A null color uses the theme. */
+data class HeaderSeparator(
+    val visible: Boolean = true,
+    val color: Color? = null,
+    val thickness: Dp = 1.dp
+) {
+    internal val extent get() = if (visible) thickness.bounded(1f, 16f) else 0.dp
+}
+
 data class PanelHeader(
     val position: HeaderPosition = HeaderPosition.Top,
     val height: Dp = 48.dp,
@@ -53,7 +62,8 @@ data class PanelHeader(
     val selection: Color? = null,
     val inactive: Color? = null,
     val grip: Grip = Grip.Hidden,
-    val drag: DragSource = DragSource.All
+    val drag: DragSource = DragSource.All,
+    val separator: HeaderSeparator = HeaderSeparator()
 ) {
     internal val extent get() = if (position == HeaderPosition.Hidden) 0.dp else height.bounded(48f, 144f).coerceAtLeast(48.dp)
     internal fun contains(y: Float, h: Float) = when (position) {
@@ -70,15 +80,25 @@ data class PanelBorder(
     val shadow: Color = Color.Black.copy(alpha = 0.2f), val shadowRadius: Dp = 0.dp,
     val durationMillis: Int = 140
 )
+enum class CollapsedTabs { Both, Icons, Labels }
+enum class StripAction { Expand, Overlay, None }
+data class PanelCollapse(
+    val tabs: CollapsedTabs = CollapsedTabs.Both,
+    val click: StripAction = StripAction.Expand,
+    val hover: StripAction = StripAction.None,
+    val hoverDelay: Int = 300
+)
 data class PanelStyle(
     val material: PanelMaterial = PanelMaterial(),
     val header: PanelHeader = PanelHeader(),
     val shape: PanelShape = PanelShape(),
-    val border: PanelBorder = PanelBorder()
+    val border: PanelBorder = PanelBorder(),
+    val collapse: PanelCollapse = PanelCollapse()
 )
 
 data class PanelGroup(
-    val tabs: List<String>, val active: String, val compact: Boolean = false, val floating: Boolean = false
+    val tabs: List<String>, val active: String, val compact: Boolean = false, val floating: Boolean = false,
+    val collapsed: PanelAxis? = null
 )
 enum class PanelPart { Header, Tab, DragHandle, Actions, Menu, Divider, DropIndicator, Surface }
 data class PanelPartContext(val part: PanelPart, val group: PanelGroup, val id: String, val label: String) {
@@ -102,7 +122,9 @@ data class PanelAppearance(
     val dropRadius: Dp? = null,
     val reducedMotion: Boolean = false,
     val reducedTransparency: Boolean = false,
-    val lowPower: Boolean = false
+    val lowPower: Boolean = false,
+    /** Sample the shared background inside the panel outlines only. */
+    val clipBackgroundToPanels: Boolean = false
 ) {
     fun resolve(context: PanelGroup, id: String = context.active): PanelStyle {
         val base = workspace?.invoke(defaults) ?: defaults

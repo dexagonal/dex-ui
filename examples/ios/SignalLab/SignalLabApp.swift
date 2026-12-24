@@ -145,6 +145,7 @@ private enum LabStyle {
         switch self {
         case .standard: break
         case .paper:
+            a.defaults.collapse = PanelCollapse(tabs: .labels, hover: .overlay)
             a.defaults.shape = .square
             a.defaults.header.font = .system(.subheadline, design: .monospaced, weight: .bold)
             a.defaults.header.tabStyle = .boxed
@@ -152,10 +153,13 @@ private enum LabStyle {
             a.defaults.border.color = .primary
             a.defaults.border.width = 2
         case .aurora:
+            a.defaults.collapse = PanelCollapse(tabs: .icons, click: .overlay, hover: .overlay)
             a.background = .aurora
+            a.clipBackgroundToPanels = true
             a.defaults.material = PanelMaterial(.glass, opacity: 0.64, blur: 12, saturation: 1.35)
             a.defaults.shape = .continuous(18)
             a.defaults.header.height = 48
+            a.defaults.header.separator.visible = false
             a.defaults.header.tabStyle = .pill
             a.defaults.header.tabPadding = 8
             a.defaults.header.padding = 4
@@ -183,9 +187,16 @@ private enum LabStyle {
                         Image(systemName: "equal").font(.headline).rotationEffect(.degrees(-60)))
                 }
                 if context.part == .tab && context.selected && !context.group.compact {
+                    let dot = Circle().fill(.indigo).frame(width: 6, height: 6)
+                        .accessibilityHidden(true).allowsHitTesting(false)
+                    if context.group.collapsed != nil {
+                        return AnyView(child.frame(width: 24, height: 24).overlay(alignment: .topTrailing) {
+                            dot.offset(x: 4, y: -4)
+                        })
+                    }
                     return AnyView(
                         HStack(spacing: 4) {
-                            Circle().fill(.indigo).frame(width: 6, height: 6)
+                            dot
                             child
                         })
                 }

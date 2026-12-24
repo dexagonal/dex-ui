@@ -26,6 +26,11 @@ export interface Group {
   tabs: string[]
   active: string
   floating: boolean
+  /** x takes a fixed width (vertical strip), y a fixed height (horizontal strip). */
+  collapsed?: Axis
+  collapsible?: boolean
+  /** Bounds available for a live preview next to a collapsed group. */
+  overlay?: Rect
 }
 export interface Divider {
   rect: Rect
@@ -37,6 +42,8 @@ export interface Divider {
   high: number
   enabled: boolean
   link?: string
+  /** Active tab of the adjacent group toggled by double-click or double-tap. */
+  toggle?: string
 }
 export interface Projection {
   compact: boolean
@@ -72,28 +79,50 @@ export function hit(r: Rect, x: number, y: number): Zone | null {
   return u < 0.24 ? 'left' : u > 0.76 ? 'right' : v < 0.25 ? 'top' : v > 0.75 ? 'bottom' : 'stack'
 }
 
+const strip = 44
+
 function min(n: Node, axis: Axis, c: Catalog, gap: number): number {
   if (n.kind === 'stack')
     return Math.max(
       ...n.tabs.map((t) => (axis === 'x' ? (c[t]?.minWidth ?? 168) : (c[t]?.minHeight ?? 120))),
     )
-  const a = min(n.first, axis, c, gap),
-    b = min(n.second, axis, c, gap)
+  const rail = axis === n.axis ? strip : 2 * strip
+  const a = n.collapsed === 'first' ? rail : min(n.first, axis, c, gap),
+    b = n.collapsed === 'second' ? rail : min(n.second, axis, c, gap)
   return n.axis === axis ? a + b + gap : Math.max(a, b)
 }
 
-function arrange(n: Node, p: Projection, c: Catalog, r: Rect, path: string, gap: number) {
+function arrange(
+  n: Node,
+  p: Projection,
+  c: Catalog,
+  r: Rect,
+  path: string,
+  gap: number,
+  locked: Set<string>,
+) {
   if (n.kind === 'stack') {
     p.groups.push({ rect: r, tabs: [...n.tabs], active: n.active, floating: false })
     return
   }
-  const { axis, first, second, ratio, link } = n
+  const { axis, first, second, ratio, link, collapsed } = n
   const dim = axis === 'x' ? 'w' : 'h'
-  const span = r[dim] - gap,
-    low = min(first, axis, c, gap),
-    high = Math.max(low, span - min(second, axis, c, gap))
+  const span = r[dim] - gap
+  const fixed = collapsed && (collapsed === 'first' ? strip : span - strip)
+  const low = fixed ?? min(first, axis, c, gap)
+  const high = fixed ?? Math.max(low, span - min(second, axis, c, gap))
   const offset = clamp(Math.round(span * ratio), low, high)
   const rect = { ...r, [axis]: r[axis] + offset, [dim]: gap }
+  const enabled = !collapsed && resizable(n, c)
+  // A folded track keeps its linked ratio, but its fixed strip must not clamp its peers.
+  if (collapsed && link && !resizable(n, c)) locked.add(link)
+  const a = first.kind === 'stack' && first.active
+  const b = second.kind === 'stack' && second.active
+  const toggle = collapsed
+    ? collapsed === 'first'
+      ? a
+      : b
+    : enabled && (a && b ? (offset < span / 2 ? a : b) : a || b)
   p.dividers.push({
     rect,
     axis,
@@ -102,17 +131,37 @@ function arrange(n: Node, p: Projection, c: Catalog, r: Rect, path: string, gap:
     offset,
     low,
     high,
-    enabled: resizable(n, c),
-    ...(link ? { link } : {}),
+    enabled,
+    ...(toggle ? { toggle } : {}),
+    ...(link && !collapsed ? { link } : {}),
   })
-  arrange(first, p, c, { ...r, [dim]: offset }, path + '0', gap)
-  arrange(second, p, c, { ...r, [axis]: r[axis] + offset + gap, [dim]: span - offset }, path + '1', gap)
+  for (const side of ['first', 'second'] as const) {
+    const leading = side === 'first'
+    const child = n[side]
+    const frame = leading
+      ? { ...r, [dim]: offset }
+      : { ...r, [axis]: r[axis] + offset + gap, [dim]: span - offset }
+    arrange(child, p, c, frame, path + (leading ? '0' : '1'), gap, locked)
+    if (child.kind !== 'stack') continue
+    const group = p.groups.at(-1)!
+    if (enabled) group.collapsible = true
+    if (side === collapsed) {
+      const desired = Math.round(span * ratio)
+      const size = Math.min(
+        span - strip,
+        Math.max(min(child, axis, c, gap), leading ? desired : span - desired),
+      )
+      group.collapsed = axis
+      group.overlay = { ...r, [axis]: r[axis] + (leading ? strip + gap : offset - size), [dim]: size }
+    }
+  }
 }
-function synchronize(dividers: Divider[]) {
+function synchronize(dividers: Divider[], locked: Set<string>) {
   const clamps = new Map<string, number>()
   const linked = dividers.filter((d) => d.link).map((d) => ({ ...d }))
   for (const d of dividers) {
     if (!d.link) continue
+    if (locked.has(d.link)) d.enabled = false
     for (const other of linked) {
       if (other.link !== d.link) continue
       d.enabled &&= other.enabled
@@ -124,6 +173,7 @@ function synchronize(dividers: Divider[]) {
       d.high = d.low
     } else if (d.offset < d.low || d.offset > d.high)
       clamps.set(d.link, clamp(d.offset, d.low, d.high) / d.span)
+    if (!d.enabled) delete d.toggle
   }
   return clamps
 }
@@ -144,8 +194,9 @@ export function project(s: Layout, window: string, v: Viewport, c: Catalog): Pro
     if (active) p.groups.push({ tabs: list, rect, active, floating: false })
     return p
   }
-  if (root) arrange(root, p, c, rect, '', gap)
-  const bounds = synchronize(p.dividers)
+  const locked = new Set<string>()
+  if (root) arrange(root, p, c, rect, '', gap, locked)
+  const bounds = synchronize(p.dividers, locked)
   if (root && bounds.size) {
     const copy = structuredClone(root)
     walk(copy, (n) => {
@@ -153,8 +204,8 @@ export function project(s: Layout, window: string, v: Viewport, c: Catalog): Pro
     })
     p.dividers = []
     p.groups = []
-    arrange(copy, p, c, rect, '', gap)
-    synchronize(p.dividers)
+    arrange(copy, p, c, rect, '', gap, locked)
+    synchronize(p.dividers, locked)
   }
   for (const { id, frame } of scene.floats) {
     const fw = clamp(w * frame.w, c[id]?.minWidth ?? 168, w)

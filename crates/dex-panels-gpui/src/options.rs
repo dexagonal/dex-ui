@@ -58,6 +58,7 @@ pub enum Action {
     SplitBelow,
     Clone,
     CloseCopy,
+    ToggleGroup,
     Float,
     Extract,
     Gather,
@@ -66,7 +67,7 @@ pub enum Action {
     Menu,
     Keys,
 }
-pub const ACTIONS: [Action; 17] = [
+pub const ACTIONS: [Action; 18] = [
     Action::Previous,
     Action::Next,
     Action::PreviousPane,
@@ -77,6 +78,7 @@ pub const ACTIONS: [Action; 17] = [
     Action::SplitBelow,
     Action::Clone,
     Action::CloseCopy,
+    Action::ToggleGroup,
     Action::Float,
     Action::Extract,
     Action::Gather,
@@ -99,6 +101,7 @@ impl Action {
             Self::SplitBelow => "Split below",
             Self::Clone => "Clone as tab",
             Self::CloseCopy => "Close copy",
+            Self::ToggleGroup => "Collapse or expand group",
             Self::Float => "Float or dock",
             Self::Extract => "Open in new window",
             Self::Gather => "Gather windows",
@@ -120,6 +123,7 @@ impl Action {
             Self::SplitBelow => "splitBelow",
             Self::Clone => "clone",
             Self::CloseCopy => "closeCopy",
+            Self::ToggleGroup => "toggleGroup",
             Self::Float => "floating",
             Self::Extract => "extract",
             Self::Gather => "gather",
@@ -135,8 +139,8 @@ pub fn default_shortcuts() -> Keymap {
     ACTIONS
         .into_iter()
         .zip([
-            "left", "right", "up", "down", "m", "r", "l", "d", "c", "x", "f", "w", "g", "z", "y",
-            "p", "k",
+            "left", "right", "up", "down", "m", "r", "l", "d", "c", "x", "h", "f", "w", "g", "z",
+            "y", "p", "k",
         ])
         .map(|(action, key)| (action.id().to_owned(), format!("alt-shift-{key}")))
         .collect()
@@ -203,6 +207,8 @@ pub type OnChange = Rc<dyn Fn(&Panels)>;
 pub struct Options {
     pub title: String,
     pub titles: BTreeMap<String, String>,
+    /// Optional icon glyphs keyed by source panel ID.
+    pub icons: BTreeMap<String, String>,
     pub content: Content,
     pub appearance: crate::Appearance,
     pub appearances: Vec<(String, crate::Appearance)>,
@@ -231,6 +237,7 @@ impl Options {
         Self {
             title: title.into(),
             titles,
+            icons: BTreeMap::new(),
             content,
             appearance: Default::default(),
             appearances: vec![],

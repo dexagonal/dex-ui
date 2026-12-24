@@ -8,7 +8,7 @@ import {
   type Viewport,
 } from '@dexagonal/panels'
 import type { PanelWorkspace } from './workspace.js'
-import type { Mode } from './options.js'
+import type { Mode, Theme } from './options.js'
 import { button, cleanup, el } from './elements.js'
 import { measureFrame } from './desktop.js'
 import { addSwitcher } from './chrome.js'
@@ -16,8 +16,10 @@ import { TabStrips } from './tab-strip.js'
 
 import { Skin } from './skin.js'
 import { Frames } from './frames.js'
+import { stripPreview } from './strip-preview.js'
 
 export class Surface {
+  readonly preview = stripPreview(this)
   readonly skin = new Skin(this)
   readonly strips = new TabStrips()
   readonly doc: Document
@@ -35,15 +37,15 @@ export class Surface {
   menu?: HTMLElement
   lastActive = Date.now()
   abortGesture?: () => void
-  private beforeFocus: Mode = 'auto'
-  private order: string[]
-  private previous?: string
-  private frames = new Frames()
-  private dispose: (() => void)[] = []
-  private timeout?: number
-  private focusBack?: HTMLElement
-  private lastWidth = -1
-  private lastHeight = -1
+  #beforeFocus: Mode = 'auto'
+  #order: string[]
+  #previous?: string
+  #frames = new Frames()
+  #dispose: (() => void)[] = []
+  #timeout?: number
+  #focusBack?: HTMLElement
+  #lastWidth = -1
+  #lastHeight = -1
 
   constructor(
     readonly host: PanelWorkspace,
@@ -51,7 +53,7 @@ export class Surface {
     readonly id: string,
     readonly name: string,
   ) {
-    this.order = [...new Set(host.options.order ?? [])]
+    this.#order = [...new Set(host.options.order ?? [])]
     this.doc = root.ownerDocument
     this.win = this.doc.defaultView!
     root.classList.add('dx-surface')
@@ -78,7 +80,8 @@ export class Surface {
       let child = event.target as HTMLElement | null
       while (child && child.parentElement !== root) child = child.parentElement
       const panel = child?.dataset.panel
-      if (panel && panel !== this.sheet && host.bodies.get(panel) === child) host.select(panel)
+      if (panel && panel !== this.sheet && panel !== this.preview.id && host.bodies.get(panel) === child)
+        host.select(panel)
     }
     let resizeFrame = 0
     const resize = () => {
@@ -97,7 +100,7 @@ export class Surface {
       if (this.chrome.hasAttribute('data-pointer') === pointer) return
       for (const s of host.windows.values()) s.chrome.toggleAttribute('data-pointer', pointer)
     }
-    this.dispose.push(
+    this.#dispose.push(
       () => {
         observer.disconnect()
         this.win.cancelAnimationFrame(resizeFrame)
@@ -144,9 +147,9 @@ export class Surface {
   // A new popup can receive input after its stylesheet loads but before its
   // scheduled resize. Flush that resize first so it won't dismiss the new UI.
   refreshSize() {
-    if (this.lastWidth === this.root.clientWidth && this.lastHeight === this.root.clientHeight) return
+    if (this.#lastWidth === this.root.clientWidth && this.#lastHeight === this.root.clientHeight) return
     this.abortGesture?.()
-    if (this.lastWidth >= 0) this.host.moves.cancel()
+    if (this.#lastWidth >= 0) this.host.moves.cancel()
     this.render()
   }
   get labels() {
@@ -167,8 +170,8 @@ export class Surface {
     const { root, floats } = this.state
     const local = [...groups(root).flatMap((g) => g.tabs), ...floats.map((f) => f.id).sort()]
     return [
-      ...this.order.filter((t) => local.includes(t)),
-      ...local.filter((t) => !this.order.includes(t)),
+      ...this.#order.filter((t) => local.includes(t)),
+      ...local.filter((t) => !this.#order.includes(t)),
     ]
   }
   active() {
@@ -176,8 +179,8 @@ export class Surface {
     const ids = this.ordered()
     return ids.includes(focus)
       ? focus
-      : this.previous && ids.includes(this.previous)
-        ? this.previous
+      : this.#previous && ids.includes(this.#previous)
+        ? this.#previous
         : (this.projection.groups[0]?.active ?? ids[0])
   }
   keyboardPanel() {
@@ -193,12 +196,12 @@ export class Surface {
     const i = list.indexOf(target)
     if (i < 0) return
     list.splice(i + Number(after), 0, id)
-    this.order = list
+    this.#order = list
     this.host.options.onOrder?.(list, this.id)
     this.render()
   }
   setMode(mode: Mode) {
-    if (mode === 'focus' && this.mode !== 'focus') this.beforeFocus = this.mode
+    if (mode === 'focus' && this.mode !== 'focus') this.#beforeFocus = this.mode
     this.mode = mode
     this.sheet = undefined
     this.render()
@@ -206,7 +209,7 @@ export class Surface {
   }
   toggleFocus(id = this.active()) {
     if (id) this.host.select(id)
-    this.setMode(this.mode === 'focus' ? this.beforeFocus : 'focus')
+    this.setMode(this.mode === 'focus' ? this.#beforeFocus : 'focus')
     if (id) this.host.focus(id)
   }
   showSheet(id?: string) {
@@ -216,6 +219,13 @@ export class Surface {
   }
   tab(id: string) {
     return this.doc.getElementById(this.host.prefix + id + '-tab') ?? this.host.bodies.get(id) ?? null
+  }
+  group(id: string) {
+    return this.projection.groups.find((g) => g.tabs.includes(id))
+  }
+  groupAction(id: string) {
+    const group = this.group(id)
+    return group?.collapsed ? 'expand' : group?.collapsible ? 'collapse' : undefined
   }
   focusControl(target: HTMLElement | null) {
     if (!target) return
@@ -229,16 +239,16 @@ export class Surface {
     if (target.dataset.tab) this.strips.focus(target.dataset.tab)
   }
   announce(message: string) {
-    this.win.clearTimeout(this.timeout)
+    this.win.clearTimeout(this.#timeout)
     this.toast.textContent = message
-    this.timeout = this.win.setTimeout(() => {
+    this.#timeout = this.win.setTimeout(() => {
       this.toast.textContent = ''
     }, 2600)
   }
   popup(node: HTMLElement, id: string, trigger?: HTMLElement) {
     this.closeMenu()
     const current = this.doc.activeElement as HTMLElement | null
-    this.focusBack =
+    this.#focusBack =
       trigger ??
       (current && this.root.contains(current) && this.keyboardPanel() === id
         ? current
@@ -253,10 +263,10 @@ export class Surface {
     this.skin.closeMenu()
     this.menu.remove()
     this.menu = undefined
-    if (this.focusBack?.hasAttribute('aria-haspopup'))
-      this.focusBack.setAttribute('aria-expanded', 'false')
-    if (restore) this.focusControl(this.focusBack ?? null)
-    this.focusBack = undefined
+    if (this.#focusBack?.hasAttribute('aria-haspopup'))
+      this.#focusBack.setAttribute('aria-expanded', 'false')
+    if (restore) this.focusControl(this.#focusBack ?? null)
+    this.#focusBack = undefined
   }
   hideMove() {
     this.skin.clearIndicator()
@@ -292,8 +302,8 @@ export class Surface {
     if (!p.compact || !first) return p
     let focused = first.tabs.includes(layout.focus)
       ? layout.focus
-      : this.previous && first.tabs.includes(this.previous)
-        ? this.previous
+      : this.#previous && first.tabs.includes(this.#previous)
+        ? this.#previous
         : first.active
     // Focusing the right hand pane must not replace the left hand pane.
     const [primary, secondary] = this.projection.groups
@@ -343,23 +353,24 @@ export class Surface {
   }
   // A change of focus between visible docked panels affects only the active styling.
   // Custom renderers can read focus from the host, so let them run as usual.
-  private restyleFocus() {
+  #restyleFocus() {
     const design = this.host.appearance
     if (this.projection.compact || design?.components || design?.group) return false
     const id = this.host.store.layout.focus
-    const group = this.projection.groups.find((g) => g.tabs.includes(id))
+    const group = this.group(id)
     if (group && (group.active !== id || group.floating)) return false
     if (group) {
-      this.previous = id
+      this.#previous = id
       this.strips.focus(id)
     }
-    this.frames.highlight(id)
+    this.#frames.highlight(id)
     return true
   }
   repaint(simple: boolean) {
+    this.preview.close()
     this.abortGesture?.()
     this.skin.configure(this.host.appearance)
-    if (simple && this.frames.updateMaterials(this)) this.closeMenu()
+    if (simple && this.#frames.updateMaterials(this)) this.closeMenu()
     else this.render()
   }
   render(focusOnly = false) {
@@ -368,13 +379,14 @@ export class Surface {
     const { clientWidth, clientHeight } = this.root
     if (
       focusOnly &&
-      this.lastWidth === clientWidth &&
-      this.lastHeight === clientHeight &&
-      this.restyleFocus()
+      !this.preview.id &&
+      this.#lastWidth === clientWidth &&
+      this.#lastHeight === clientHeight &&
+      this.#restyleFocus()
     )
       return
-    this.lastWidth = clientWidth
-    this.lastHeight = clientHeight
+    this.#lastWidth = clientWidth
+    this.#lastHeight = clientHeight
     const old = this.doc.activeElement
     const oldId = old?.id
     const oldGroup = this.chrome.contains(old)
@@ -382,9 +394,11 @@ export class Surface {
       : undefined
     const list = this.ordered()
     const focus = this.host.store.layout.focus
-    if (list.includes(focus) && this.sheet !== focus) this.previous = focus
+    if (list.includes(focus) && this.sheet !== focus) this.#previous = focus
     if (!list.includes(this.sheet ?? '')) this.sheet = undefined
     const p = this.layout(this.host.store.layout)
+    const visible = new Set(p.groups.filter((g) => !g.collapsed).map((g) => g.active))
+    this.preview.close(false, visible)
     this.projection = p
     if (!p.compact || p.groups[1]?.active !== this.sheet) this.sheet = undefined
     this.root.dataset.compact = String(p.compact)
@@ -402,7 +416,6 @@ export class Surface {
         this.chrome.append(gather)
       }
     }
-    const visible = new Set(p.groups.map((g) => g.active))
     for (const id of list) {
       const b = this.host.bodies.get(id)!
       if (b.hidden === visible.has(id) || b.dataset.window !== this.id) {
@@ -413,7 +426,7 @@ export class Surface {
       // A custom header can omit the tab referenced by aria-labelledby.
       b.setAttribute('aria-label', this.host.view(id).title)
     }
-    this.frames.build(this, p)
+    this.#frames.build(this, p)
     if (p.compact && this.mode !== 'focus' && list.length) addSwitcher(this, list)
     this.position(p)
     if (old && !old.isConnected) {
@@ -424,17 +437,23 @@ export class Surface {
     }
   }
   position(p: Projection) {
-    this.frames.position(p)
+    this.#frames.position(p)
+    this.#frames.mask(this.root)
+  }
+  setTheme(theme: Theme) {
+    this.root.dataset.dexTheme = theme
+    this.#frames.mask(this.root)
   }
   destroy() {
+    this.preview.close()
     this.abortGesture?.()
     this.closeMenu()
-    for (const fn of this.dispose.splice(0)) fn()
-    this.win.clearTimeout(this.timeout)
+    for (const fn of this.#dispose.splice(0)) fn()
+    this.win.clearTimeout(this.#timeout)
     for (const node of this.root.querySelectorAll(':scope > dialog.dx-dialog')) node.remove()
     this.strips.reset()
     this.skin.dispose()
-    this.frames.clear()
+    this.#frames.clear()
     this.chrome.remove()
     this.overlay.remove()
     this.toast.remove()
