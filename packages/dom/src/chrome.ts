@@ -12,7 +12,8 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
   const b = button(doc, view.title, bottom ? 'dx-nav-tab' : 'dx-tab', () => {
     if (s.sheet) s.showSheet()
     if (bottom && s.mode === 'compare' && s.companion === id) s.companion = s.active()
-    host.select(id, true)
+    host.select(id, !bottom)
+    if (bottom) s.focusControl(doc.getElementById(b.id))
   })
   b.setAttribute('role', 'tab')
   b.setAttribute('aria-selected', String(active))
@@ -43,7 +44,6 @@ function tab(s: Surface, id: string, active: boolean, bottom: boolean, group?: G
     e.preventDefault()
     const next = list[(index + list.length) % list.length]!
     next.click()
-    doc.getElementById(next.id)?.focus()
   })
   const policy = host.store.catalog[id]!
   const g = group ?? s.projection.groups.find((g) => g.tabs.includes(id)) ?? s.projection.groups[0]!
@@ -97,6 +97,7 @@ export function addGroup(s: Surface, g: Group, index: number) {
     }
   }
   for (const t of s.projection.compact ? [id] : g.tabs) list.append(tab(s, t, t === id, false, g))
+  s.strips.observe(list, host.store.layout.focus)
   header.append(list)
   if (sheet) header.append(symbol(doc, 'dismiss', labels.dismiss, () => s.showSheet()))
   else {
@@ -197,5 +198,6 @@ export function addSwitcher(s: Surface, ids: string[]) {
   nav.setAttribute('aria-label', s.name)
   const active = s.active()
   for (const id of ids) nav.append(tab(s, id, id === active, true))
+  s.strips.observe(nav, s.host.store.layout.focus)
   s.chrome.append(nav)
 }

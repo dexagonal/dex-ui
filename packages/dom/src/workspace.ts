@@ -193,7 +193,6 @@ export class PanelWorkspace {
     if (!s) return
     if (!s.doc.hasFocus()) s.win.focus()
     s.focusControl(s.tab(id))
-    s.tab(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   private cyclePanes(forward: boolean, id?: string) {
     // A focused float comes to the front. Keep its traversal order independent of z-order.
