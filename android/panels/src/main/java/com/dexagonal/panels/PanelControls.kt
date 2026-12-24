@@ -31,7 +31,7 @@ private fun Modifier.panelFocus(host: Host, id: String): Modifier {
 internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: Boolean, modifier: Modifier,
                        floating: Boolean = false) {
     val group = PanelGroup(tabs, active, compact, floating)
-    val style = host.appearance.resolve(group)
+    val style = host.appearance.resolve(group, host.store.source(active))
     val position = style.header.position
     val focused = host.panes.size > 1 && active == host.store.focus
     val line = if (focused) host.theme.accent else host.theme.muted.copy(alpha = 0.18f)
@@ -47,7 +47,7 @@ internal fun PanelCard(host: Host, tabs: List<String>, active: String, compact: 
                 }
                 else Modifier
             Box(Modifier.weight(1f).fillMaxWidth().then(focus)) {
-                key(active) { host.content(active) }
+                host.Body(active)
                 if (floating && host.store.panel(active).policy.resize) {
                     Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
                         .panelMotion(host, active, Handle.Corner).testTag("corner-$active")
@@ -111,7 +111,7 @@ private fun HandleGrip(host: Host, group: PanelGroup, h: PanelHeader) {
 @Composable
 private fun PanelTab(host: Host, group: PanelGroup, id: String) {
     val panel = host.store.panel(id)
-    val h = host.appearance.resolve(group,id).header
+    val h = host.appearance.resolve(group,panel.source).header
     val active = id == group.active
     val color = if (active) h.color ?: host.theme.accent else h.inactive ?: host.theme.muted
     val fill = h.selection ?: host.theme.accent.copy(alpha = 0.12f)

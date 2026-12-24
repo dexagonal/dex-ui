@@ -6,7 +6,7 @@ import { actions, binding, keymap, type Keymap, type Action } from './shortcuts.
 import { Surface } from './surface.js'
 import { alignPopup, popupPosition, type Placement } from './desktop.js'
 import { MoveSession } from './move.js'
-import { openKeys, openMenu, openDestination, refreshShortcuts } from './menu.js'
+import { allowsViewAction, openKeys, openMenu, openDestination, refreshShortcuts } from './menu.js'
 
 /** One coordinator per application workspace. Use run for operations that can open a host window. */
 export class PanelWorkspace {
@@ -16,6 +16,8 @@ export class PanelWorkspace {
   readonly moves = new MoveSession(this)
   readonly prefix = 'dx-' + uuid() + '-'
   private cleanups: (() => void)[] = []
+  private releases = new Map<string, () => void>()
+  private copies?: Layout['copies']
   private shortcuts: Keymap
   private theme: Theme
   private design?: Appearance
@@ -37,21 +39,14 @@ export class PanelWorkspace {
       if (!Object.hasOwn(options.panels, id)) throw new PanelError('missing')
     for (const w of store.layout.windows.slice(1)) store.dispatch({ type: 'recover', window: w.id })
     try {
-      for (const id of Object.keys(store.catalog)) {
-        const body = el(root.ownerDocument, 'section', 'dx-body')
-        body.id = this.prefix + id + '-panel'
-        body.dataset.panel = id
-        body.setAttribute('role', 'tabpanel')
-        body.setAttribute('aria-labelledby', this.prefix + id + '-tab')
-        body.tabIndex = 0
-        body.hidden = true
-        this.bodies.set(id, body)
-        const release = this.view(id).mount(body)
-        if (release) this.cleanups.push(release)
-      }
+      this.syncViews()
       this.attach(root, 'main', this.labels.main)
       this.cleanups.push(
-        store.subscribe(({ reason }) => this.sync(reason === 'focus')),
+        store.subscribe(({ reason, copiedFrom }) => {
+          if (['split', 'clone', 'closeCopy', 'restore', 'undo', 'redo'].includes(reason))
+            this.syncViews(copiedFrom)
+          this.sync(reason === 'focus')
+        }),
         cleanup(this.main.win, 'pagehide', (event) => {
           this.moves.cancel()
           // A cached page keeps its JS heap. Reattach the actual containers before losing their hosts.
@@ -78,7 +73,7 @@ export class PanelWorkspace {
     return this.options.allowWindows !== false
   }
   canTearOff(id: string) {
-    const policy = this.store.catalog[id]
+    const policy = this.store.policy(id)
     const allow = this.options.allowTearOff
     return (
       this.supportsWindows &&
@@ -86,7 +81,7 @@ export class PanelWorkspace {
       policy.move !== false &&
       policy.drag !== false &&
       policy.transfer !== false &&
-      (typeof allow === 'function' ? allow(id) : allow !== false)
+      (typeof allow === 'function' ? allow(this.store.source(id)) : allow !== false)
     )
   }
   tearOff(id: string, revision: number, placement: Placement) {
@@ -106,7 +101,40 @@ export class PanelWorkspace {
     return changed
   }
   view(id: string) {
-    return this.options.panels[id]!
+    const source = this.store.source(id)
+    const view = this.options.panels[source]!
+    return source === id ? view : { ...view, title: view.title + ' · ' + id.split('.').at(-1) }
+  }
+  private syncViews(copiedFrom?: string) {
+    // Registered views belong to the host for its lifetime, even if an app
+    // temporarily excludes one from its current layout. Only copies can close.
+    const { copies } = this.store.layout
+    const added = this.bodies.size ? [] : Object.keys(this.store.catalog)
+    for (const id of Object.keys(copies ?? {})) {
+      if (!this.bodies.has(id)) added.push(id)
+    }
+    const removed = Object.keys(this.copies ?? {}).filter((id) => !copies || !Object.hasOwn(copies, id))
+    this.copies = copies
+    if (!added.length && !removed.length) return
+    for (const id of removed) {
+      this.releases.get(id)?.()
+      this.releases.delete(id)
+      this.bodies.get(id)!.remove()
+      this.bodies.delete(id)
+    }
+    for (const id of added) {
+      const body = el(this.root.ownerDocument, 'section', 'dx-body')
+      body.id = this.prefix + id + '-panel'
+      body.dataset.panel = id
+      body.setAttribute('role', 'tabpanel')
+      body.setAttribute('aria-labelledby', this.prefix + id + '-tab')
+      body.tabIndex = 0
+      body.hidden = true
+      this.bodies.set(id, body)
+      const release = this.options.panels[this.store.source(id)]!.mount(body, id, copiedFrom)
+      if (release) this.releases.set(id, release)
+    }
+    this.options.onViewsChange?.(this.bodies)
   }
   getSurface(id: string) {
     return this.windows.get(owner(this.store.layout, id).id)!
@@ -244,6 +272,15 @@ export class PanelWorkspace {
       case 'resize':
         s.focusResize(id)
         return
+      case 'splitRight':
+      case 'splitBelow':
+        changed = this.run({ type: 'split', id, axis: action === 'splitRight' ? 'x' : 'y' })
+        if (changed && s.mode !== 'auto') s.setMode('auto')
+        break
+      case 'clone':
+      case 'closeCopy':
+        changed = this.run({ type: action, id })
+        break
       case 'undo':
       case 'redo':
         changed = this.history(action)
@@ -284,12 +321,13 @@ export class PanelWorkspace {
     if (!combo) return
     const action = actions.find((a) => this.shortcuts[a] === combo)
     if (!action) return
+    const moving = s.doc.activeElement === s.guide ? s.root.dataset.moving : undefined
+    const current = moving ?? s.keyboardPanel()
+    if (!allowsViewAction(this.store, action, current)) return
     e.preventDefault()
     e.stopPropagation()
     if (e.repeat && !['next', 'previous', 'nextPane', 'previousPane'].includes(action)) return
-    const moving = s.doc.activeElement === s.guide ? s.root.dataset.moving : undefined
     if (moving) this.focus(moving)
-    const current = moving ?? s.keyboardPanel()
     s.closeMenu(true)
     if (current) this.invoke(action, current)
     else if (action === 'previousPane' || action === 'nextPane') this.cyclePanes(action === 'nextPane')
@@ -300,6 +338,8 @@ export class PanelWorkspace {
     this.closing = true
     this.moves.cancel()
     for (const fn of this.cleanups.splice(0).reverse()) fn()
+    for (const release of this.releases.values()) release()
+    this.releases.clear()
     this.closeChildren()
     this.main?.destroy()
     this.windows.clear()

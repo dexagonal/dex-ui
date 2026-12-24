@@ -46,6 +46,8 @@ pub(super) enum Rule {
     Move,
     Drag,
     Resize,
+    Split,
+    Clone,
     Float,
     Transfer,
     TearOff,
@@ -56,6 +58,7 @@ impl Panels {
         if !self.options.edit_policies {
             return;
         }
+        let id = self.layout().source(&id).to_owned();
         let mut policies = self.catalog().clone();
         let Some(p) = policies.get_mut(&id) else {
             return;
@@ -64,6 +67,8 @@ impl Panels {
             Rule::Move => &mut p.movable,
             Rule::Drag => &mut p.drag,
             Rule::Resize => &mut p.resize,
+            Rule::Split => &mut p.split,
+            Rule::Clone => &mut p.clone_tab,
             Rule::Float => &mut p.float,
             Rule::Transfer => &mut p.transfer,
             Rule::TearOff => {
@@ -85,7 +90,7 @@ impl Panels {
         };
         let mut list = vec![];
         for w in &self.layout().windows {
-            if w.id != current.id && !self.catalog()[id].transfer {
+            if w.id != current.id && !self.policy(id).transfer {
                 continue;
             }
             let mut ids = vec![];
@@ -274,10 +279,23 @@ impl Panels {
                 self.cycle(window, panel, action == Action::Previous, cx)
             }
             Action::Menu => open(Menu::Panel(id)),
+            Action::SplitRight | Action::SplitBelow => self.perform(
+                Command::Split {
+                    id,
+                    axis: if action == Action::SplitRight {
+                        dex_panels::Axis::X
+                    } else {
+                        dex_panels::Axis::Y
+                    },
+                },
+                cx,
+            ),
+            Action::Clone => self.perform(Command::Clone { id }, cx),
+            Action::CloseCopy => self.perform(Command::CloseCopy { id }, cx),
             Action::Extract => self.extract(id, None, cx),
             Action::Float => self.float_or_dock(window, id, cx),
             Action::Move => {
-                if !self.catalog()[&id].movable {
+                if !self.policy(&id).movable {
                     self.refusal(Error::Locked, cx)
                 } else if self.placements(&id).is_empty() {
                     self.refusal(Error::Target, cx)
@@ -298,7 +316,7 @@ impl Panels {
                     .surface(window)
                     .is_ok_and(|w| w.floats.iter().any(|f| f.id == id))
                 {
-                    if self.catalog()[&id].resize {
+                    if self.policy(&id).resize {
                         self.menu = Some((window.into(), Menu::Frame(id)))
                     } else {
                         self.refusal(Error::ResizeDisabled, cx)
@@ -442,6 +460,22 @@ impl Panels {
         );
         true
     }
+    pub(super) fn allows_view_action(&self, action: Action, id: &str) -> bool {
+        let allowed = match action {
+            Action::SplitRight | Action::SplitBelow => {
+                self.store.policy(id).is_some_and(|p| p.split)
+            }
+            Action::Clone => self.store.policy(id).is_some_and(|p| p.clone_tab),
+            Action::CloseCopy => return self.layout().copies.contains_key(id),
+            _ => return true,
+        };
+        allowed
+            && self
+                .layout()
+                .owner(id)
+                .is_ok_and(|w| !w.floats.iter().any(|f| f.id == id))
+    }
+
     pub(super) fn key(
         &mut self,
         window: &str,
@@ -503,12 +537,11 @@ impl Panels {
         else {
             return false;
         };
-        self.invoke(
-            window,
-            &source.unwrap_or_else(|| self.active(window)),
-            a,
-            cx,
-        );
+        let id = source.unwrap_or_else(|| self.active(window));
+        if !self.allows_view_action(a, &id) {
+            return false;
+        }
+        self.invoke(window, &id, a, cx);
         true
     }
 }

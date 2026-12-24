@@ -33,7 +33,7 @@ extension PanelWorkspace {
     private func switchButton(_ panel: Panel) -> some View {
         let selected = panel.id == store.focus
         let group = PanelGroup(tabs: store.order, active: store.focus, compact: true)
-        let h = appearance.resolve(group, id: panel.id).header
+        let h = appearance.resolve(group, id: panel.source).header
         let b = Button {
             store.select(panel.id)
         } label: {

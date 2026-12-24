@@ -96,6 +96,8 @@ export const text = {
     drag: 'Drag with a pointer',
     transfer: 'Move between windows',
     resize: 'Resize',
+    split: 'Split into a new pane',
+    clone: 'Clone as tab',
     float: 'Float above other panels',
   },
   restore: 'Restore defaults',

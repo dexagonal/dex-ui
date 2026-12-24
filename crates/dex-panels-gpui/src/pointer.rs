@@ -47,7 +47,7 @@ fn locate(
     v: Viewport,
     id: &str,
     q: Position,
-    appearance: &Appearance,
+    resolve: impl Fn(&dex_panels::Group) -> PanelStyle,
 ) -> Option<DropSite> {
     if q.x < 0. || q.y < 0. || q.x > v.width || q.y > v.height {
         return None;
@@ -56,7 +56,7 @@ fn locate(
         if group.rect.zone(q.x, q.y).is_none() {
             continue;
         }
-        let style = appearance.resolve(group, &group.active);
+        let style = resolve(group);
         let bar = strip(group, &style);
         if !style.shape.contains(group.rect, q) {
             return None;
@@ -224,7 +224,7 @@ impl Panels {
             valid: false,
             label: self.t("Choose a different destination"),
         };
-        let Some(site) = locate(&p, v, id, q, self.appearance()) else {
+        let Some(site) = locate(&p, v, id, q, |g| self.style(g, &g.active)) else {
             return Some((target, None));
         };
         let command = Command::Place {
@@ -270,7 +270,7 @@ impl Panels {
                     .floats
                     .iter()
                     .find(|f| &f.id == id)?;
-                let frame = resize_frame(f.frame, *rect, v, d, *size, &self.catalog()[id]);
+                let frame = resize_frame(f.frame, *rect, v, d, *size, self.policy(id));
                 Some(Command::Frame {
                     id: id.clone(),
                     frame,
@@ -425,7 +425,12 @@ mod tests {
             }],
             dividers: vec![],
         };
-        let hit = |x, y| locate(&p, v, "c", Position { x, y }, &Appearance::default()).unwrap();
+        let hit = |x, y| {
+            locate(&p, v, "c", Position { x, y }, |g| {
+                Appearance::default().resolve(g, &g.active)
+            })
+            .unwrap()
+        };
         assert_eq!(hit(30., 15.).zone, Zone::Before);
         assert!(hit(116., 15.).line.is_some());
         assert_eq!(hit(430., 400.).zone, Zone::Stack);
@@ -435,7 +440,7 @@ mod tests {
         a.defaults.header.position = HeaderPosition::Bottom;
         a.defaults.header.height = 52.;
         a.defaults.shape = Shape::Chamfer([28.; 4]);
-        let hit = |x, y| locate(&p, v, "c", Position { x, y }, &a);
+        let hit = |x, y| locate(&p, v, "c", Position { x, y }, |g| a.resolve(g, &g.active));
         assert!(hit(2., 2.).is_none());
         assert_eq!(hit(30., 615.).unwrap().zone, Zone::Before);
         assert_ne!(hit(30., 15.).unwrap().zone, Zone::Before);

@@ -19,7 +19,7 @@ public struct PanelWorkspace<Content: View>: View {
     }
     let labels: PanelLabels
     let settings: (() -> Void)?
-    let content: (String) -> Content
+    let content: (String, String) -> Content
     @State var pair: String?
     @State var pairAnchor: String?
     @FocusState var keyboardPane: String?
@@ -38,6 +38,17 @@ public struct PanelWorkspace<Content: View>: View {
         store: PanelStore, theme: PanelTheme = .init(), labels: PanelLabels = .init(),
         appearance: PanelAppearance = .init(), settings: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (String) -> Content
+    ) {
+        self.init(store: store, theme: theme, labels: labels, appearance: appearance, settings: settings) {
+            source, _ in content(source)
+        }
+    }
+
+    /// The first argument selects the registered panel, the second identifies one view.
+    public init(
+        store: PanelStore, theme: PanelTheme = .init(), labels: PanelLabels = .init(),
+        appearance: PanelAppearance = .init(), settings: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (String, String) -> Content
     ) {
         self.store = store
         self.theme = theme
@@ -85,6 +96,8 @@ public struct PanelWorkspace<Content: View>: View {
             ) {
                 workspaceSize = proxy.size
                 geometry = wide ? store.project(proxy.size, gap: theme.gap) : nil
+                if let pair, store.panel(pair) == nil { self.pair = nil }
+                if let sheet, store.panel(sheet.id) == nil { self.sheet = nil }
                 if pair != store.focus { pairAnchor = store.focus }
             }
             .sheet(item: $sheet) { panel in

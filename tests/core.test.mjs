@@ -23,24 +23,25 @@ const fixture = (name) =>
       'utf8',
     ),
   )
-const { catalog, start, steps } = fixture('trace')
+const trace = fixture('trace')
+const { catalog, start } = trace
 const viewport = { width: 997, height: 661, gap: 9 }
 const frame = { x: 0.15, y: 0.24, w: 0.4, h: 0.5 }
 const resize = { type: 'resize', window: 'main', path: '', ratio: 0.5 }
 const refuses = (code) => (error) => error instanceof PanelError && error.code === code
 
-test('replays Rust layouts, refusals and exact pixel geometry', () => {
+function compareTrace({ start, catalog, steps }, snapshots) {
   let layout = start
-  const snapshots = fixture('expected')
   assert.equal(snapshots.length, steps.length)
-  for (const [index, { command, error, order }] of steps.entries()) {
+  for (const [index, { command, error, order, focus }] of steps.entries()) {
     const original = structuredClone(layout)
     if (error) {
       assert.throws(() => apply(layout, command, catalog), refuses(error))
       assert.deepEqual(layout, original)
     } else {
       layout = apply(layout, command, catalog)
-      assert.equal(layout.windows.map((w) => tabs(w).join('')).join('/'), order)
+      if (focus !== undefined) assert.equal(layout.focus, focus)
+      if (order !== undefined) assert.equal(layout.windows.map((w) => tabs(w).join('')).join('/'), order)
     }
     assert.deepEqual(
       { layout, projection: project(layout, 'main', viewport, catalog) },
@@ -48,6 +49,92 @@ test('replays Rust layouts, refusals and exact pixel geometry', () => {
       JSON.stringify(command),
     )
   }
+}
+
+test('replays Rust layouts, refusals and exact pixel geometry', () => {
+  compareTrace(trace, fixture('expected'))
+})
+
+test('split and clone views share Rust placements, identity, permissions and projections', () => {
+  compareTrace(fixture('copies'), fixture('copies-expected'))
+})
+
+test('copies avoid ID collisions and deep edits are atomic, reversible and bounded', () => {
+  const name = 'x'.repeat(96)
+  const reserved = 'x'.repeat(92) + '.2'
+  const rules = { [name]: { split: true, clone: true }, [reserved]: {} }
+  const store = new PanelStore(workspace(stack(name, reserved)), rules)
+  const origins = []
+  store.subscribe(({ copiedFrom }) => {
+    if (copiedFrom) origins.push(copiedFrom)
+  })
+  const next = store.split(name, 'x')
+  assert.notEqual(next, reserved)
+  for (let i = 1; i < 32; i++) store.split(store.layout.focus, i % 2 ? 'y' : 'x')
+  const deepest = store.layout.focus
+  assert.equal(store.source(deepest), name)
+  assert.equal(store.policy(deepest), store.catalog[name])
+  assert.equal(origins[1], next)
+  const unchanged = store.layout
+  assert.throws(() => store.split(deepest, 'x'), refuses('invalid'))
+  assert.equal(store.layout, unchanged)
+  const extra = store.clone(deepest)
+  assert.equal(store.source(extra), name)
+  store.closeCopy(extra)
+  assert.deepEqual(store.layout, unchanged)
+  store.history('undo')
+  assert.equal(store.layout.focus, extra)
+  store.history('redo')
+  assert.deepEqual(store.layout, unchanged)
+  assert.deepEqual(parseLayout(JSON.stringify(unchanged), rules), unchanged)
+})
+
+test('restoring copies checks new grants and prevents changing a live view’s source', () => {
+  const base = workspace(stack('a', 'b'))
+  const rules = { a: { clone: true, split: true }, b: { clone: true } }
+  const store = new PanelStore(base, rules)
+  const extra = store.clone('a')
+  const saved = store.layout
+  const impostor = structuredClone(saved)
+  impostor.copies[extra].source = 'b'
+  assert.throws(() => store.dispatch({ type: 'restore', layout: impostor }), refuses('invalid'))
+  for (const copy of [
+    { source: extra, kind: 'clone' },
+    { source: 'missing', kind: 'clone' },
+    { source: 'a', kind: 'unknown' },
+    { source: 'a', kind: 'clone', policy: { clone: true } },
+  ]) {
+    const invalid = { ...saved, copies: { [extra]: copy } }
+    assert.throws(() => new PanelStore(invalid, rules), PanelError)
+  }
+  store.configure({ a: { split: true, move: false }, b: rules.b })
+  assert.equal(store.policy(extra).move, false)
+  assert.throws(() => store.clone(extra), refuses('cloneDisabled'))
+  assert.equal(store.canUndo, false)
+  store.closeCopy(extra)
+  assert.deepEqual(store.layout, base)
+  assert.throws(() => store.dispatch({ type: 'restore', layout: saved }), refuses('cloneDisabled'))
+  assert.throws(() => parseLayout(JSON.stringify(saved), store.catalog), refuses('cloneDisabled'))
+  store.configure(rules)
+  assert.equal(store.split('a', 'y'), extra)
+  store.dispatch({ type: 'restore', layout: saved })
+  assert.deepEqual(store.layout, saved)
+})
+
+test('a lone copy in another window can close and refocus its floating source', () => {
+  const store = new PanelStore(workspace(stack('a', 'b')), { a: { split: true, clone: true }, b: {} })
+  const id = store.clone('a')
+  store.dispatch({ type: 'extract', id, window: 'other' })
+  store.dispatch({ type: 'float', id: 'a', frame })
+  store.dispatch({ type: 'float', id: 'b', frame })
+  assert.throws(() => store.split('a', 'x'), refuses('target'))
+  assert.throws(() => store.clone('a'), refuses('target'))
+  store.dispatch({ type: 'focus', id })
+  store.closeCopy(id)
+  assert.equal(store.layout.focus, 'a')
+  assert.equal(store.layout.windows.length, 1)
+  assert.equal(store.layout.windows[0].floats.at(-1).id, 'a')
+  assert.equal(store.layout.copies, undefined)
 })
 
 test('drag, move, float, transfer and resize have independent policies', () => {

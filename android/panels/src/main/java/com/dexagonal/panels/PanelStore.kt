@@ -18,7 +18,8 @@ class PanelStore(
     var bindings by mutableStateOf(PanelBindings())
         private set
     var onPreferences: ((PanelBindings, Map<String, PanelPolicy>) -> Unit)? = null
-    val policies get() = panels.associate { it.id to it.policy }
+    val registered get() = panels.filter { it.id == it.source }
+    val policies get() = registered.associate { it.id to it.policy }
     private var catalog = JSONObject(PanelPolicy.encode(policies)).also { require(it.length() == panels.size) }
     private var document: JSONObject
     private val history = ArrayDeque<Pair<JSONObject, List<String>>>()
@@ -39,12 +40,14 @@ class PanelStore(
     init {
         val input = JSONObject(layout)
         val data = input.optJSONObject("layout") ?: input
-        document = call(data).getJSONObject("layout")
+        document = call(data, importing = true).getJSONObject("layout")
         val windows = document.getJSONArray("windows")
         for (i in 1 until windows.length()) {
             val command = command("recover").put("window", windows.getJSONObject(i).getString("id"))
             document = call(document, command).getJSONObject("layout")
         }
+        this.panels = views(panels, document)
+        order = this.panels.map { it.id }
         val saved = input.optJSONArray("order")?.strings()
         if (saved != null && saved.sorted() == order.sorted()) order = saved
         focus = document.getString("focus")
@@ -52,9 +55,9 @@ class PanelStore(
 
     private fun command(name: String) = JSONObject().put("type", name)
     private fun call(layout: JSONObject, cmd: JSONObject? = null, viewport: JSONObject? = null,
-                     rules: JSONObject = catalog): JSONObject {
+                     rules: JSONObject = catalog, importing: Boolean = false): JSONObject {
         val request = JSONObject().put("layout", layout).put("catalog", rules)
-            .put("command", cmd).put("viewport", viewport)
+            .put("command", cmd).put("viewport", viewport).put("importing", importing)
         val result = JSONObject(PanelsBridge.call(request.toString()))
         if (result.has("error")) throw PanelException(result.getString("error"))
         return result
@@ -63,7 +66,15 @@ class PanelStore(
     fun snapshot(): String = JSONObject().put("layout", document).put("order", JSONArray(order)).toString()
     fun layout() = document.toString()
     fun panel(id: String): Panel = panels.first { it.id == id }
+    fun source(id: String): String = panel(id).source
     fun select(id: String) = send(command("focus").put("id", id), false)
+
+    fun split(id: String, axis: PanelAxis): String? =
+        if (send(command("split").put("id", id).put("axis", axis.name.lowercase()))) focus else null
+
+    fun clone(id: String): String? = if (send(command("clone").put("id", id))) focus else null
+
+    fun closeCopy(id: String) = send(command("closeCopy").put("id", id))
 
     fun move(id: String, target: String, edge: Edge, drag: Boolean = false) =
         send(command("place").put("window", "main").put("id", id)
@@ -93,6 +104,7 @@ class PanelStore(
         to.addLast(document to order)
         document = doc
         order = old
+        syncViews()
         commit()
     }
 
@@ -104,10 +116,10 @@ class PanelStore(
 
     /** Only the host grants permissions. Imported layout data never changes them. */
     fun configure(rules: Map<String, PanelPolicy>) {
-        require(order.containsAll(rules.keys))
+        require(policies.keys.containsAll(rules.keys))
         val next = JSONObject(PanelPolicy.encode(policies + rules))
         call(document, rules = next)
-        panels = panels.map { p -> Panel(p.id, p.title, rules[p.id] ?: p.policy, p.icon) }
+        panels = views(registered.map { p -> Panel(p.id, p.title, rules[p.id] ?: p.policy, p.icon) }, document)
         catalog = next
         history.clear()
         future.clear()
@@ -121,9 +133,10 @@ class PanelStore(
     fun restore(data: String): Boolean {
         val source = JSONObject(data)
         val layout = source.optJSONObject("layout") ?: source
-        val ids = source.optJSONArray("order")?.strings() ?: panels.map { it.id }
-        if (ids.sorted() != order.sorted() || layout.getJSONArray("windows").length() != 1 ||
-            order.indices.any { ids[it] != order[it] && !panel(order[it]).policy.move }) {
+        val expected = views(registered, layout).map { it.id }
+        val ids = source.optJSONArray("order")?.strings() ?: expected
+        if (ids.sorted() != expected.sorted() || layout.getJSONArray("windows").length() != 1 ||
+            order.indices.any { ids.getOrNull(it) != order[it] && !panel(order[it]).policy.move }) {
             lastError = "invalid"
             return false
         }
@@ -159,6 +172,9 @@ class PanelStore(
         if (edit) remember()
         if (replacingOrder != null) order = replacingOrder
         document = next
+        when (cmd.getString("type")) {
+            "split", "clone", "closeCopy", "restore" -> syncViews(cmd.optString("id"))
+        }
         commit()
         return true
     }
@@ -169,6 +185,19 @@ class PanelStore(
         if (history.size > 32) history.removeFirst()
     }
 
+    private fun syncViews(origin: String? = null) {
+        val next = views(registered, document)
+        val ids = next.map { it.id }
+        if (panels.map { it.id } == ids) return
+        panels = next
+        val current = ids.toSet()
+        if (order.toSet() == current) return
+        val valid = order.filter { it in current }.toMutableList()
+        val at = valid.indexOf(origin).let { if (it < 0) valid.size else it + 1 }
+        valid.addAll(at, ids - valid.toSet())
+        order = valid
+    }
+
     private fun commit() {
         canUndo = history.isNotEmpty()
         canRedo = future.isNotEmpty()
@@ -176,5 +205,14 @@ class PanelStore(
         lastError = null
         revision++
         onCommit(snapshot())
+    }
+}
+
+private fun views(base: List<Panel>, document: JSONObject): List<Panel> {
+    val copies = document.optJSONObject("copies") ?: return base
+    val registered = base.associateBy { it.id }
+    return base + copies.keys().asSequence().sorted().mapNotNull { id ->
+        val source = copies.optJSONObject(id)?.optString("source")
+        registered[source]?.let { Panel(id, it) }
     }
 }

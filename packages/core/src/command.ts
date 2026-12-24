@@ -1,8 +1,8 @@
 import {
   check,
+  sourceId,
   owner,
   surface,
-  groups,
   nodeAt,
   walk,
   resizable,
@@ -13,8 +13,9 @@ import {
   type Command,
   type Policy,
 } from './model.js'
-import { validate } from './validate.js'
-import { absorb, remove, insert } from './edit.js'
+import { validate, checkAddedCopies } from './validate.js'
+import { addCopy, closeCopy, viewPolicies } from './copies.js'
+import { absorb, remove, insert, focus } from './edit.js'
 
 function allow(p: Policy, drag: boolean, transfer: boolean) {
   check(p.move !== false, 'locked')
@@ -42,8 +43,11 @@ const compareKeys = [
 ]
 function restore(s: Layout, layout: Layout, c: Catalog) {
   validate(layout, c)
-  for (const [id, p] of Object.entries(c)) {
-    const old = owner(s, id),
+  checkAddedCopies(layout, c, s)
+  for (const id of layout.windows.flatMap(tabs)) {
+    const source = sourceId(layout, id),
+      p = c[source]!
+    const old = owner(s, source !== id && sourceId(s, id) === id ? source : id),
       next = owner(layout, id)
     if (old.id !== next.id) allow(p, false, true)
     if (
@@ -63,7 +67,8 @@ function restore(s: Layout, layout: Layout, c: Catalog) {
   return structuredClone(layout)
 }
 
-function execute(s: Layout, cmd: Command, c: Catalog) {
+function execute(s: Layout, cmd: Command, catalog: Catalog) {
+  const c = viewPolicies(s, catalog)
   const take = (id: string, dest: string, drag = false) => {
     const w = owner(s, id)
     allow(c[id]!, drag, w.id !== dest)
@@ -71,20 +76,16 @@ function execute(s: Layout, cmd: Command, c: Catalog) {
     s.focus = id
   }
   switch (cmd.type) {
-    case 'focus': {
-      const w = owner(s, cmd.id)
-      const g = groups(w.root).find((g) => g.tabs.includes(cmd.id))
-      if (g) g.active = cmd.id
-      else
-        w.floats.push(
-          ...w.floats.splice(
-            w.floats.findIndex((f) => f.id === cmd.id),
-            1,
-          ),
-        )
-      s.focus = cmd.id
+    case 'split':
+    case 'clone':
+      addCopy(s, cmd, c)
       break
-    }
+    case 'closeCopy':
+      closeCopy(s, cmd.id)
+      break
+    case 'focus':
+      focus(s, cmd.id)
+      break
     case 'place':
       check(['left', 'right', 'top', 'bottom', 'stack', 'before', 'after'].includes(cmd.zone))
       take(cmd.id, cmd.window, cmd.drag)
@@ -107,7 +108,7 @@ function execute(s: Layout, cmd: Command, c: Catalog) {
       if (cmd.frame.w !== f.frame.w || cmd.frame.h !== f.frame.h)
         check(p.resize !== false, 'resizeDisabled')
       f.frame = { ...cmd.frame }
-      execute(s, { type: 'focus', id: cmd.id }, c)
+      execute(s, { type: 'focus', id: cmd.id }, catalog)
       break
     }
     case 'extract':
@@ -141,7 +142,7 @@ function execute(s: Layout, cmd: Command, c: Catalog) {
       break
     }
     case 'restore':
-      return restore(s, cmd.layout, c)
+      return restore(s, cmd.layout, catalog)
     default:
       check(false)
   }

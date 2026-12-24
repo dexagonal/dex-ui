@@ -44,7 +44,7 @@ export function destinations(host: PanelWorkspace, id: string) {
   const result: Destination[] = []
   const source = owner(host.store.layout, id)
   for (const s of host.windows.values()) {
-    if (source.id !== s.id && host.store.catalog[id]?.transfer === false) continue
+    if (source.id !== s.id && host.store.policy(id)?.transfer === false) continue
     for (const g of s.projection.groups) {
       if (g.floating) continue
       const target =
@@ -331,8 +331,8 @@ export class MoveSession {
       let layout: Layout
       if (c.mobile) {
         if (revision !== this.host.store.revision) throw new PanelError('stale')
-        if (this.host.store.catalog[id]?.move === false) throw new PanelError('locked')
-        if (this.host.store.catalog[id]?.drag === false) throw new PanelError('dragDisabled')
+        if (this.host.store.policy(id)?.move === false) throw new PanelError('locked')
+        if (this.host.store.policy(id)?.drag === false) throw new PanelError('dragDisabled')
         layout = this.host.store.layout
       } else layout = this.host.store.preview(this.command(c), revision)
       const area = c.line ?? s.layout(layout).groups.find((g) => g.tabs.includes(id))?.rect
@@ -380,7 +380,7 @@ export class MoveSession {
   }
   keyboard(id: string) {
     const s = this.host.getSurface(id)
-    if (this.host.store.catalog[id]?.move === false) {
+    if (this.host.store.policy(id)?.move === false) {
       this.host.issue('locked', s)
       return
     }

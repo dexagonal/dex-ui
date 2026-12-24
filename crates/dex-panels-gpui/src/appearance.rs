@@ -226,6 +226,7 @@ pub enum Part {
 pub struct PartContext<'a> {
     pub part: Part,
     pub id: &'a str,
+    pub source: &'a str,
     pub window: &'a str,
     pub theme: Theme,
     pub selected: bool,
@@ -307,6 +308,10 @@ impl Appearance {
     }
 }
 impl Panels {
+    pub(super) fn style(&self, group: &Group, id: &str) -> PanelStyle {
+        self.appearance()
+            .resolve(group, self.displayed_layout().source(id))
+    }
     pub fn appearance(&self) -> &Appearance {
         &self.options.appearance
     }

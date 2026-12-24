@@ -22,7 +22,7 @@ fun PanelSettings(
     initial: String? = null,
     dismiss: () -> Unit
 ) {
-    var selected by remember(store) { mutableStateOf(store.focus) }
+    var selected by remember(store) { mutableStateOf(store.source(store.focus)) }
     var message by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = dismiss) {
         Surface(shape = MaterialTheme.shapes.extraLarge) {
@@ -39,7 +39,7 @@ fun PanelSettings(
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     if (editPolicies) {
                         Heading(labels.policies)
-                        Choice(store.panel(selected).title, store.order, { store.panel(it).title }) { selected = it }
+                        Choice(store.panel(selected).title, store.registered.map { it.id }, { store.panel(it).title }) { selected = it }
                         val p = store.panel(selected).policy
                         fun set(rule: PanelPolicy) {
                             store.configure(mapOf(selected to rule))
@@ -48,6 +48,8 @@ fun PanelSettings(
                         Flag(labels.move, p.move) { set(p.copy(move = it)) }
                         Flag(labels.drag, p.drag) { set(p.copy(drag = it)) }
                         Flag(labels.resizeFlag, p.resize) { set(p.copy(resize = it)) }
+                        Flag(labels.split, p.split) { set(p.copy(split = it)) }
+                        Flag(labels.clone, p.clone) { set(p.copy(clone = it)) }
                         Flag(labels.floating, p.float) { set(p.copy(float = it)) }
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     }

@@ -147,7 +147,7 @@ impl MenuRows<'_> {
 
     fn panel_rows(&self, b: &Panels, id: &str) -> Vec<Row> {
         let mut rows = vec![];
-        let p = &b.catalog()[id];
+        let p = b.policy(id);
         let floating = b
             .layout()
             .owner(id)
@@ -194,6 +194,16 @@ impl MenuRows<'_> {
         if p.resize && !compact {
             rows.push(Row::action(b, Action::Resize, id))
         }
+        for action in [
+            Action::SplitRight,
+            Action::SplitBelow,
+            Action::Clone,
+            Action::CloseCopy,
+        ] {
+            if b.allows_view_action(action, id) {
+                rows.push(Row::action(b, action, id));
+            }
+        }
         rows.push(Row::action(b, Action::PreviousPane, id));
         rows.push(Row::action(b, Action::NextPane, id));
         rows.push(Row::action(b, Action::Keys, id));
@@ -211,17 +221,19 @@ impl MenuRows<'_> {
     }
 
     fn rules(&self, b: &Panels, id: &str) -> Vec<Row> {
-        let p = &b.catalog()[id];
+        let p = b.policy(id);
         [
             ("Move", Rule::Move, p.movable),
             ("Drag", Rule::Drag, p.drag),
             ("Resize", Rule::Resize, p.resize),
             ("Move between windows", Rule::Transfer, p.transfer),
             ("Float", Rule::Float, p.float),
+            ("Split into a new pane", Rule::Split, p.split),
+            ("Clone as tab", Rule::Clone, p.clone_tab),
             (
                 "Drag outside to open a window",
                 Rule::TearOff,
-                !b.tear_off_disabled().contains(id),
+                !b.tear_off_disabled().contains(b.layout().source(id)),
             ),
         ]
         .into_iter()

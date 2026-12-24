@@ -25,7 +25,7 @@ export interface PanelsProps {
   className?: string
   appearance?: Appearance
   components?: Components
-  children: (id: string) => ReactNode
+  children: (source: string, viewId: string) => ReactNode
 }
 
 /** Positions stable portal roots. Rendering application content remains React's responsibility. */
@@ -52,10 +52,13 @@ export const Panels = forwardRef<PanelWorkspace, PanelsProps>(function Panels(
     const workspace = new PanelWorkspace(root.current!, store, {
       ...options,
       panels,
+      onViewsChange(views) {
+        setContainers(new Map(views))
+        options.onViewsChange?.(views)
+      },
       appearance: slots.bind(current.current.design, current.current.components),
     })
     host.current = workspace
-    setContainers(workspace.bodies)
     return () => {
       workspace.destroy()
       host.current = null
@@ -66,7 +69,9 @@ export const Panels = forwardRef<PanelWorkspace, PanelsProps>(function Panels(
     <div ref={root} className={className}>
       <Chrome slots={slots} />
       {containers &&
-        Array.from(containers, ([id, container]) => createPortal(children(id), container, id))}
+        Array.from(containers, ([id, container]) =>
+          createPortal(children(store.source(id), id), container, id),
+        )}
     </div>
   )
 })

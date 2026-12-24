@@ -1,0 +1,39 @@
+{
+  "catalog": {
+    "a": { "split": true, "clone": true, "minWidth": 200 },
+    "b": { "split": true, "transfer": false, "float": false, "resize": false },
+    "c": { "clone": true, "move": false },
+    "d": {}
+  },
+  "start": {
+    "version": 1, "focus": "a",
+    "windows": [{ "id":"main", "root":{"kind":"stack","tabs":["a","b","c","d"],"active":"a"},"floats":[] }]
+  },
+  "steps": [
+    { "command":{"type":"split","id":"a","axis":"x"}, "focus":"a.2" },
+    { "command":{"type":"split","id":"a.2","axis":"y"}, "focus":"a.3" },
+    { "command":{"type":"closeCopy","id":"a.3"}, "focus":"a.2" },
+    { "command":{"type":"split","id":"a.2","axis":"y"}, "focus":"a.3" },
+    { "command":{"type":"clone","id":"a.3"}, "focus":"a.4" },
+    { "command":{"type":"clone","id":"a"}, "focus":"a.5" },
+    { "command":{"type":"extract","id":"a.3","window":"extra"}, "focus":"a.3" },
+    { "command":{"type":"split","id":"a.3","axis":"x"}, "focus":"a.6" },
+    { "command":{"type":"closeCopy","id":"a.3"}, "focus":"a.6" },
+    { "command":{"type":"recover","window":"extra"}, "focus":"a.6" },
+    { "command":{"type":"clone","id":"b"}, "error":"cloneDisabled" },
+    { "command":{"type":"split","id":"b","axis":"y"}, "focus":"b.2" },
+    { "command":{"type":"extract","id":"b.2","window":"other"}, "error":"transferDisabled" },
+    { "command":{"type":"float","id":"b.2","frame":{"x":0.1,"y":0.1,"w":0.4,"h":0.4}}, "error":"floatDisabled" },
+    { "command":{"type":"resize","window":"main","path":"","ratio":0.6}, "error":"resizeDisabled" },
+    { "command":{"type":"split","id":"c","axis":"x"}, "error":"splitDisabled" },
+    { "command":{"type":"clone","id":"c"}, "focus":"c.2" },
+    { "command":{"type":"place","id":"c.2","window":"main","target":"a","zone":"left"}, "error":"locked" },
+    { "command":{"type":"closeCopy","id":"c.2"}, "focus":"c" },
+    { "command":{"type":"closeCopy","id":"c"}, "error":"target" },
+    { "command":{"type":"clone","id":"d"}, "error":"cloneDisabled" },
+    { "command":{"type":"split","id":"d","axis":"y"}, "error":"splitDisabled" },
+    { "command":{"type":"split","id":"a.2","axis":"y"}, "focus":"a.3" },
+    { "command":{"type":"closeCopy","id":"a.3"}, "focus":"a.2" },
+    { "command":{"type":"split","id":"missing","axis":"x"}, "error":"unknownPanel" }
+  ]
+}

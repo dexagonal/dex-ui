@@ -1,8 +1,33 @@
 import SwiftUI
 
 extension PanelWorkspace {
+    func editView(_ action: PanelAction, id: String) {
+        switch action {
+        case .splitRight, .splitBelow:
+            guard store.split(id, axis: action == .splitRight ? .x : .y) != nil else { return }
+            pair = nil
+            single = false
+        case .clone: store.clone(id)
+        case .closeCopy: store.closeCopy(id)
+        default: return
+        }
+        if store.lastError == nil { keyboardPane = store.focus }
+    }
+
+    private func viewButton(_ action: PanelAction, _ id: String) -> some View {
+        Button {
+            editView(action, id: id)
+        } label: {
+            Text(action.title(labels))
+            if let chord = store.bindings.values[action] { Text(chord.title) }
+        }
+    }
+
     @ViewBuilder
     func actions(_ id: String, canPair: Bool) -> some View {
+        ForEach([PanelAction.splitRight, .splitBelow, .clone, .closeCopy], id: \.self) { action in
+            if store.allows(action, for: id) { viewButton(action, id) }
+        }
         if paneOrder.count > 1 {
             ForEach([PanelAction.previousPane, .nextPane], id: \.self) { action in
                 Button {

@@ -105,7 +105,7 @@ pub fn titles() -> BTreeMap<String, String> {
         .map(|(id, name)| (id.into(), name.into()))
         .collect()
 }
-fn catalog() -> Catalog {
+pub fn catalog() -> Catalog {
     PANELS
         .into_iter()
         .map(|(id, _)| {
@@ -119,6 +119,8 @@ fn catalog() -> Catalog {
             (
                 id.to_owned(),
                 Policy {
+                    split: true,
+                    clone_tab: true,
                     min_width,
                     min_height,
                     ..Default::default()

@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val inputs = listOf("library","scope","spectrum","controls","notes").mapIndexed { index,id ->
-            Panel(id,Copy.titles[index],PanelPolicy(minWidth = if (index == 0 || index == 3) 196 else 168)) {
+            Panel(id,Copy.titles[index],PanelPolicy(minWidth = if (index == 0 || index == 3) 196 else 168,
+                split = true, clone = true)) {
                 Symbol(index,it)
             }
         }

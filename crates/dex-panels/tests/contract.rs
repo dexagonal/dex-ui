@@ -3,6 +3,11 @@ use serde_json::{Value, json};
 
 const TRACE: &str = include_str!("fixtures/trace.json");
 
+#[test]
+fn shared_copy_trace() {
+    compare_trace(include_str!("fixtures/copies.json"), "copies-expected.json")
+}
+
 fn start() -> (Layout, Catalog) {
     let t: Value = serde_json::from_str(TRACE).unwrap();
     (
@@ -16,8 +21,15 @@ fn command(json: Value) -> Command {
 
 #[test]
 fn shared_trace() {
-    let (mut s, c) = start();
-    let t: Value = serde_json::from_str(TRACE).unwrap();
+    compare_trace(TRACE, "expected.json")
+}
+
+fn compare_trace(trace: &str, filename: &str) {
+    let t: Value = serde_json::from_str(trace).unwrap();
+    let (mut s, c): (Layout, Catalog) = (
+        serde_json::from_value(t["start"].clone()).unwrap(),
+        serde_json::from_value(t["catalog"].clone()).unwrap(),
+    );
     let mut snapshots = vec![];
     for step in t["steps"].as_array().unwrap() {
         let cmd = command(step["command"].clone());
@@ -26,13 +38,18 @@ fn shared_trace() {
             assert_eq!(json!(next.unwrap_err()), step["error"], "{step}");
         } else {
             s = next.unwrap();
-            let order = s
-                .windows
-                .iter()
-                .map(|w| w.panels().join(""))
-                .collect::<Vec<_>>()
-                .join("/");
-            assert_eq!(order, step["order"], "{step}");
+            if step["focus"].is_string() {
+                assert_eq!(s.focus, step["focus"], "{step}");
+            }
+            if step["order"].is_string() {
+                let order = s
+                    .windows
+                    .iter()
+                    .map(|w| w.panels().join(""))
+                    .collect::<Vec<_>>()
+                    .join("/");
+                assert_eq!(order, step["order"], "{step}");
+            }
             s.validate(&c).unwrap();
         }
         let projection = s
@@ -50,13 +67,89 @@ fn shared_trace() {
         snapshots.push(json!({"layout":s,"projection":projection}));
     }
     // The TypeScript tests replay the same trace against these full snapshots.
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/expected.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(filename);
     if std::env::var_os("DEX_UPDATE_GOLDEN").is_some() {
         std::fs::write(&path, serde_json::to_string(&snapshots).unwrap() + "\n").unwrap();
     }
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(json!(snapshots), golden)
+}
+
+#[test]
+fn copy_permissions_check_imports_and_protect_live_views() {
+    let (layout, mut rules) = start();
+    rules.get_mut("a").unwrap().clone_tab = true;
+    let saved = layout
+        .apply(&Command::Clone { id: "a".into() }, &rules)
+        .unwrap();
+    let mut store = PanelStore::new(saved.clone(), rules.clone()).unwrap();
+    rules.get_mut("a").unwrap().clone_tab = false;
+    rules.get_mut("a").unwrap().movable = false;
+    store.configure(rules.clone()).unwrap();
+    assert!(!store.policy("a.2").unwrap().movable);
+    let close = Edit::Run(Command::CloseCopy { id: "a.2".into() });
+    store.dispatch(&close, store.revision()).unwrap();
+    assert!(store.layout().copies.is_empty());
+    assert_eq!(saved.validate_import(&rules), Err(Error::CloneDisabled));
+    let restore = Command::Restore { layout: saved };
+    assert_eq!(
+        store.layout().apply(&restore, &rules),
+        Err(Error::CloneDisabled)
+    );
+}
+
+#[test]
+fn long_view_ids_and_reserved_suffixes_remain_unique() {
+    let long = "x".repeat(96);
+    let reserved = format!("{}.2", &long[..92]);
+    let rules = Catalog::from([
+        (
+            long.clone(),
+            Policy {
+                split: true,
+                clone_tab: true,
+                ..Default::default()
+            },
+        ),
+        (reserved.clone(), Policy::default()),
+    ]);
+    let mut state = Layout::new(
+        Node::Stack {
+            tabs: vec![long.clone(), reserved.clone()],
+            active: long.clone(),
+        },
+        &long,
+    );
+    for _ in 0..32 {
+        state = state
+            .apply(
+                &Command::Split {
+                    id: state.focus.clone(),
+                    axis: Axis::Y,
+                },
+                &rules,
+            )
+            .unwrap();
+        assert_ne!(state.focus, reserved);
+        assert_eq!(state.source(&state.focus), long);
+    }
+    let next = Command::Split {
+        id: state.focus.clone(),
+        axis: Axis::X,
+    };
+    assert_eq!(state.apply(&next, &rules), Err(Error::Invalid));
+    assert!(
+        state
+            .apply(
+                &Command::Clone {
+                    id: state.focus.clone()
+                },
+                &rules
+            )
+            .is_ok()
+    );
 }
 
 #[test]

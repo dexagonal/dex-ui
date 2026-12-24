@@ -1,4 +1,4 @@
-import { check, type Catalog, type Layout, type Rect, type Node } from './model.js'
+import { check, sourceId, type Catalog, type Layout, type Rect, type Node } from './model.js'
 
 const validID = (s: unknown): s is string => typeof s === 'string' && /^[a-zA-Z0-9._:-]{1,96}$/.test(s)
 const record = (o: unknown) => typeof o === 'object' && o !== null && !Array.isArray(o)
@@ -19,22 +19,31 @@ export function normalized(r: Rect) {
 
 export function validate(data: unknown, c: Catalog): asserts data is Layout {
   const s = data as Layout
-  check(record(s) && only(s, ['version', 'focus', 'windows']))
+  check(record(s) && only(s, ['version', 'focus', 'windows', 'copies']))
   check(s.version === 1, 'version')
-  const count = Object.keys(c).length
+  const views = s.copies
+  check(views === undefined || record(views))
+  const count = Object.keys(c).length + (views ? Object.keys(views).length : 0)
   check(count > 0 && count <= 512 && Array.isArray(s.windows) && s.windows[0]?.id === 'main')
+  if (views)
+    for (const [id, copy] of Object.entries(views)) {
+      check(validID(id) && !Object.hasOwn(c, id) && record(copy) && only(copy, ['source', 'kind']))
+      check(copy.kind === 'split' || copy.kind === 'clone')
+      check(validID(copy.source) && Object.hasOwn(c, copy.source), 'unknownPanel')
+    }
   const seen = new Set<string>(),
     windows = new Set<string>(),
     active = new Set<string>()
   const add = (id: string) => {
     check(validID(id))
-    const p = c[id]
-    check(Object.hasOwn(c, id) && p, 'unknownPanel')
+    const source = sourceId(s, id),
+      p = c[source]
+    check(Object.hasOwn(c, source) && p, 'unknownPanel')
     check(record(p))
     check(
       [p.minWidth ?? 168, p.minHeight ?? 120].every((v) => Number.isFinite(v) && v >= 1 && v <= 100000),
     )
-    for (const key of ['move', 'drag', 'resize', 'transfer', 'float'] as const)
+    for (const key of ['move', 'drag', 'resize', 'transfer', 'float', 'split', 'clone'] as const)
       check(p[key] === undefined || typeof p[key] === 'boolean')
     check(!seen.has(id), 'duplicate')
     seen.add(id)
@@ -86,6 +95,21 @@ export function validate(data: unknown, c: Catalog): asserts data is Layout {
   check(active.has(s.focus))
 }
 
+export function checkAddedCopies(layout: Layout, c: Catalog, current?: Layout) {
+  if (!layout.copies) return
+  for (const [id, copy] of Object.entries(layout.copies)) {
+    const old = current?.copies && Object.hasOwn(current.copies, id) ? current.copies[id] : undefined
+    if (old) {
+      check(copy.source === old.source)
+      if (copy.kind === old.kind) continue
+    }
+    check(
+      c[copy.source]?.[copy.kind] === true,
+      copy.kind === 'clone' ? 'cloneDisabled' : 'splitDisabled',
+    )
+  }
+}
+
 export function parseLayout(source: string, c: Catalog): Layout {
   check(source.length <= 1048576)
   let data: unknown
@@ -95,5 +119,6 @@ export function parseLayout(source: string, c: Catalog): Layout {
     check(false)
   }
   validate(data, c)
+  checkAddedCopies(data, c)
   return data
 }

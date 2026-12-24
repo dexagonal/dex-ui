@@ -6,6 +6,8 @@ public struct PanelPolicy: Codable, Equatable, Sendable {
     public var resize = true
     public var transfer = true
     public var float = true
+    public var split = false
+    public var clone = false
     public var minWidth = 168.0
     public var minHeight = 120.0
     public init() {}
@@ -13,17 +15,29 @@ public struct PanelPolicy: Codable, Equatable, Sendable {
 
 public struct Panel: Identifiable, Sendable {
     public let id: String
+    public let source: String
     public let title: String
     public let icon: String
     public let policy: PanelPolicy
 
     public init(_ id: String, title: String, icon: String, policy: PanelPolicy = .init()) {
         self.id = id
+        self.source = id
         self.title = title
         self.icon = icon
         self.policy = policy
     }
+
+    init(copy id: String, of panel: Panel) {
+        self.id = id
+        source = panel.id
+        title = panel.title + " · " + String(id.split(separator: ".").last ?? Substring(id))
+        icon = panel.icon
+        policy = panel.policy
+    }
 }
+
+public enum PanelAxis: String, Sendable { case x, y }
 
 public enum PanelEdge: String, CaseIterable, Sendable {
     case left, right, top, bottom, stack, before, after
@@ -32,6 +46,11 @@ public enum PanelEdge: String, CaseIterable, Sendable {
 public struct PanelLabels: Sendable {
     public var move = "Move"
     public var adjust = "Resize panels"
+    public var split = "Split into a new pane"
+    public var splitRight = "Split right"
+    public var splitBelow = "Split below"
+    public var clone = "Clone as tab"
+    public var closeCopy = "Close copy"
     public var actions = "Panel actions"
     public var earlier = "Move earlier"
     public var later = "Move later"

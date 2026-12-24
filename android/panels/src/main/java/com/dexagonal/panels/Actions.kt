@@ -65,6 +65,7 @@ internal fun Actions(host: Host, group: PanelGroup) {
                                 })
                             }
                         }
+                        ViewActions(host, id, ::close)
                         if (store.canUndo) DropdownMenuItem(text = { Text(l.undo) }, onClick = { store.undo(); close() })
                         if (store.canRedo) DropdownMenuItem(text = { Text(l.redo) }, onClick = { store.redo(); close() })
                         if (host.wide && !host.docked) DropdownMenuItem(text = { Text(l.full) }, onClick = { host.show(false); close() })
@@ -100,7 +101,7 @@ internal fun Actions(host: Host, group: PanelGroup) {
 @Composable
 internal fun PanelSheet(host: Host, id: String, dismiss: () -> Unit) {
     val group = PanelGroup(listOf(id),id,compact = true,floating = true)
-    val style = host.appearance.resolve(group)
+    val style = host.appearance.resolve(group, host.store.source(id))
     val h = style.header
     val title = host.store.panel(id).title
     val bar: @Composable () -> Unit = {
@@ -121,7 +122,7 @@ internal fun PanelSheet(host: Host, id: String, dismiss: () -> Unit) {
         PanelSurface(host,group,style,Modifier.fillMaxWidth(),backdrop = null) {
             Column {
                 if (h.position != HeaderPosition.Bottom) bar()
-                Box(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) { host.content(id) }
+                Box(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) { host.Body(id) }
                 if (h.position == HeaderPosition.Bottom) bar()
             }
         }

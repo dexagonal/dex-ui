@@ -5,7 +5,7 @@ extension PanelWorkspace {
         -> some View
     {
         let group = PanelGroup(tabs: tabs, active: active, floating: floating, compact: compact)
-        let style = effectiveAppearance.resolve(group)
+        let style = effectiveAppearance.resolve(group, id: store.source(active))
         let h = style.header
         return VStack(spacing: 0) {
             if h.position == .top {
@@ -31,11 +31,13 @@ extension PanelWorkspace {
     }
 
     @ViewBuilder private func panelBody(_ id: String, headerHidden: Bool) -> some View {
-        let view = content(id).id(id)
-        if headerHidden {
-            view.focusable().focused($keyboardPane, equals: id)
-        } else {
-            view
+        if let panel = store.panel(id) {
+            let view = content(panel.source, id).id(id)
+            if headerHidden {
+                view.focusable().focused($keyboardPane, equals: id)
+            } else {
+                view
+            }
         }
     }
 
@@ -107,7 +109,7 @@ extension PanelWorkspace {
         let space = token
         let id = panel.id
         let active = id == group.active
-        let h = appearance.resolve(group, id: id).header
+        let h = appearance.resolve(group, id: panel.source).header
         let label = Button {
             if !group.compact || pair != nil { store.select(id) }
         } label: {

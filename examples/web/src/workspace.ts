@@ -14,12 +14,13 @@ import studio from '../../../fixtures/studio.json'
 import { load, save } from './storage.js'
 import { panelIds } from './icons.js'
 
+const views = { split: true, clone: true }
 export const base: Catalog = {
-  library: { minWidth: 196 },
-  scope: { minWidth: 240, minHeight: 184 },
-  controls: { minWidth: 208 },
-  spectrum: { minHeight: 152 },
-  notes: {},
+  library: { ...views, minWidth: 196 },
+  scope: { ...views, minWidth: 240, minHeight: 184 },
+  controls: { ...views, minWidth: 208 },
+  spectrum: { ...views, minHeight: 152 },
+  notes: views,
 }
 export const templates = {
   studio: studio as Layout,
@@ -64,19 +65,23 @@ export function bindings() {
     return keymap()
   }
 }
-export function order() {
+export function order(layout: Layout) {
   const value = load<string[]>('order', [])
-  return Array.isArray(value) ? value.filter((t) => panelIds.some((id) => id === t)) : []
+  return Array.isArray(value)
+    ? value.filter((t) => panelIds.some((id) => id === t) || Object.hasOwn(layout.copies ?? {}, t))
+    : []
 }
 export function createStore() {
   const policies = rules()
   let initial = templates.studio
   try {
-    initial = parseLayout(JSON.stringify(load('layout', initial)), policies)
+    initial = parseLayout(JSON.stringify(load('layout', initial)), base)
   } catch {
     /* Keep the last serialized snapshot until the next successful edit. */
   }
-  const store = new PanelStore(initial, policies)
+  // User switches limit future actions. Previously opened views belong to the saved workspace.
+  const store = new PanelStore(initial, base)
+  if (policies !== base) store.configure(policies)
   store.subscribe((e) => {
     if (e.reason === 'policy') save('rules', store.catalog)
     else save('layout', e.layout)

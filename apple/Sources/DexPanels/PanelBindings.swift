@@ -2,6 +2,7 @@ import SwiftUI
 
 public enum PanelAction: String, CaseIterable, Codable, Sendable {
     case previous, next, previousPane, nextPane, undo, redo, earlier, later, settings
+    case splitRight, splitBelow, clone, closeCopy
     func title(_ text: PanelLabels) -> String {
         switch self {
         case .previous: text.previous
@@ -13,6 +14,10 @@ public enum PanelAction: String, CaseIterable, Codable, Sendable {
         case .earlier: text.earlier
         case .later: text.later
         case .settings: text.settings
+        case .splitRight: text.splitRight
+        case .splitBelow: text.splitBelow
+        case .clone: text.clone
+        case .closeCopy: text.closeCopy
         }
     }
 }
@@ -70,6 +75,7 @@ public struct PanelBindings: Codable, Equatable, Sendable {
         .previous: .init("←"), .next: .init("→"), .previousPane: .init("↑"), .nextPane: .init("↓"),
         .undo: .init("z"), .redo: .init("y"),
         .earlier: .init("b"), .later: .init("a"), .settings: .init("k"),
+        .splitRight: .init("l"), .splitBelow: .init("d"), .clone: .init("c"), .closeCopy: .init("x"),
     ]
     public init() {}
     public var valid: Bool {
@@ -83,6 +89,7 @@ extension PanelWorkspace {
         HStack {
             ForEach(PanelAction.allCases, id: \.self) { action in
                 if let shortcut = store.bindings.values[action]?.shortcut,
+                    store.allows(action, for: keyboardPane ?? store.focus),
                     action != .settings || settings != nil
                 {
                     Button(action.title(labels)) { invoke(action) }.keyboardShortcut(shortcut)
@@ -116,6 +123,8 @@ extension PanelWorkspace {
         case .undo: store.undo()
         case .redo: store.redo()
         case .settings: settings?()
+        case .splitRight, .splitBelow, .clone, .closeCopy:
+            editView(action, id: keyboardPane ?? store.focus)
         case .previousPane, .nextPane:
             focusPane(from: keyboardPane ?? store.focus, next: action == .nextPane)
         case .previous, .next:

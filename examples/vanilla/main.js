@@ -10,17 +10,31 @@ const copy = {
   prompt: 'Start typing here. Drag a tab or title bar outside this window to open it separately.',
 }
 const tree = split('x', 0.52, stack('edit'), split('y', 0.65, stack('preview'), stack('count')))
-const store = new PanelStore(workspace(tree), { edit: {}, preview: {}, count: {} })
-const input = document.createElement('textarea')
-input.placeholder = copy.prompt
-input.setAttribute('aria-label', copy.edit)
-const preview = document.createElement('p'),
-  count = document.createElement('output')
-const field = (title, node) => ({
+const store = new PanelStore(workspace(tree), {
+  edit: { split: true, clone: true },
+  preview: { split: true },
+  count: { clone: true },
+})
+let draft = ''
+const readers = new Set()
+const field = (title, tag, render) => ({
   title,
   mount: (container) => {
+    const node = document.createElement(tag)
     node.className = 'pad'
+    if (tag === 'textarea') {
+      node.placeholder = copy.prompt
+      node.setAttribute('aria-label', title)
+      node.addEventListener('input', () => {
+        draft = node.value
+        for (const read of readers) read()
+      })
+    }
     container.append(node)
+    const update = () => render(node)
+    readers.add(update)
+    update()
+    return () => readers.delete(update)
   },
 })
 new PanelWorkspace(document.getElementById('desk'), store, {
@@ -43,15 +57,14 @@ new PanelWorkspace(document.getElementById('desk'), store, {
     },
   },
   panels: {
-    edit: field(copy.edit, input),
-    preview: field(copy.preview, preview),
-    count: field(copy.count, count),
+    edit: field(copy.edit, 'textarea', (node) => {
+      if (node.value !== draft) node.value = draft
+    }),
+    preview: field(copy.preview, 'p', (node) => {
+      node.textContent = draft
+    }),
+    count: field(copy.count, 'output', (node) => {
+      node.textContent = draft.trim().split(/\s+/).filter(Boolean).length + ' ' + copy.words
+    }),
   },
 })
-function update() {
-  preview.textContent = input.value
-  const words = input.value.trim().split(/\s+/).filter(Boolean)
-  count.textContent = words.length + ' ' + copy.words
-}
-input.addEventListener('input', update)
-update()

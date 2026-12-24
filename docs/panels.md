@@ -15,7 +15,8 @@ Use the standalone **Signal Lab** to exercise that contract. A choice of signal 
 | Object | Owner and lifetime |
 | --- | --- |
 | Resource | Application session. A document, stream, task or instrument may outlive every window. |
-| Panel | One registered view with a stable, opaque ID. Opening a second view of a resource gives it a new ID. |
+| Panel | A registered source of content, appearance and permissions. Its original view uses the registered ID. |
+| Copy | A separate view with its own ID. Its source always points directly to a registered panel. |
 | Stack | Ordered tab IDs and one active member. Contains no view objects. |
 | Split | Two subtrees, a logical axis and a preferred share for the first child. Nest them to create arbitrary rows and columns. |
 | Float | A panel above a window's tree with a logical rectangle and stacking order. |
@@ -50,7 +51,8 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 ### Invariants
 
 - The first window is `main` and window IDs are unique. Each registered panel has exactly one placement. Each stack has one or more distinct tabs and selects a member. The focused panel exists and is active in its stack or floating.
-- Accept 1 to 512 panels per workspace and a tree depth of at most 32 with the root at depth zero. Minima must be finite and between 1 and 100,000 logical units. The mobile bridge caps a request at 1 MiB.
+- Count originals and copies together. Accept 1 to 512 views per workspace and a tree depth of at most 32 with the root at depth zero. Minima must be finite and between 1 and 100,000 logical units. The mobile bridge caps a request at 1 MiB.
+- Each entry in the optional `copies` map has one placement. For example, `"plot.2": {"source":"plot","kind":"split"}` records a new pane. The kind is `split` or `clone`. It identifies the permission used to create the view. Later docking changes its placement. The map contains no application data or permissions.
 - A split is binary. Its ratio is finite and strictly between zero and one. Empty stacks disappear and single-child splits collapse. A secondary window that loses its last panel closes.
 - A command either returns a valid replacement or an identifiable error. It cannot partially remove a source. Stale drag targets, unknown IDs, cyclic or excessively deep trees, incompatible versions and malformed geometry must not alter a working workspace.
 - The host validates a restored document against its current catalog and capabilities. Keep the last good layout or fall back to a known template on failure. Import and export must never include application content. A future version needs an explicit migration or a clean version error.
@@ -63,7 +65,10 @@ Floats store a panel ID and a normalized frame `{x,y,w,h}` relative to the windo
 | Focus a panel | Activate its tab. Raise a float. Transfer keyboard focus to the receiving view using the host adapter. |
 | Reorder | Drop before or after a tab. Show an insertion line. Resolve the index after removing the source. |
 | Stack | Drop in a group's centre. Append to its tabs and select the incoming panel. |
-| Split | Drop at its left, right, top or bottom edge. Split the target group, defaulting to equal shares. Treat a whole-window target separately from a local target. |
+| Dock at an edge | Move an existing view to the left, right, top or bottom edge. Split the target group, defaulting to equal shares. Treat a whole-window target separately from a local target. |
+| Split right or below | Create a view of the same panel beside the selected stack. Use equal shares along x or y. Preserve the stack and focus the new view. |
+| Clone as tab | Insert a new view after the selected tab in its current stack and focus it. |
+| Close copy | Remove an extra view. Prefer its own stack or the surviving sibling when returning focus. Keep the registered panel. |
 | Resize | Drag a separator or use arrows. Clamp to both subtree minima. Snap to halves, thirds and independent parallel dividers within five logical units. Prefer the closest valid stop. Double-click or press Enter to equalize. |
 | Align | Equalize a split or use aligned rows in a grid. Matching dividers can share a ratio. Constrain the shared move to all participants. |
 | Float | Move above the current dock. A title grip repositions it. A corner or a command resizes it. Dock through the menu or a drop. |
@@ -102,6 +107,10 @@ The host configures each panel and can expose a subset as editable preferences. 
 | resize | Disable manual resizing of that float or any divider affecting the panel, including an inactive tab. Adaptive reflow still runs. |
 | transfer | Keep the panel in its current logical window. It may still move within that window. |
 | float | Deny entry into the floating layer. Permit docking an existing float if allowed. |
+| split | Prevent new split views. Defaults to false. |
+| clone | Prevent new tab copies. Defaults to false. |
+
+When a view cannot split, clone or close, omit the corresponding menu items and leave their keyboard shortcuts available to the host. A copy can still close after its creation permission changes.
 
 The host may omit support for extra OS windows or floats, especially on mobile. Disable or omit those commands and retain an in-window alternative. Closing an OS window is an exceptional recovery event, never a shortcut for ordinary transfers. Layout permissions govern placement. They do not authenticate users or authorize application data access.
 
@@ -132,6 +141,8 @@ Register actions by semantic ID. The default modifier pair is **⌥⇧** on Appl
 | M | Move. Tab cycles destinations, arrows choose an edge, Space stacks, Enter confirms, Escape cancels. |
 | R | Resize the current float or focus the nearest enabled separator that affects this panel. Arrows adjust the size. Enter centres a separator. |
 | F, W, G | Float or dock, extract, gather |
+| L, D | `splitRight`, `splitBelow`. Open a copy to the right or below. |
+| C, X | `clone`, `closeCopy`. Open another tab or close the focused copy. |
 | Z, Y | Undo, redo layout |
 | P, K | Panel menu, shortcut settings |
 

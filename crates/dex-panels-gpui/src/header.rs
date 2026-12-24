@@ -32,6 +32,7 @@ impl Parts<'_> {
             PartContext {
                 part,
                 id: self.id,
+                source: self.board.displayed_layout().source(self.id),
                 window: &self.window.id,
                 theme: self.board.theme(),
                 label,
@@ -57,7 +58,7 @@ impl PanelWindow {
             compact: scene.compact,
             floating: board.appearance().component.is_some()
                 && board
-                    .layout()
+                    .displayed_layout()
                     .owner(id)
                     .is_ok_and(|w| w.floats.iter().any(|f| f.id == id)),
         }
@@ -73,7 +74,7 @@ impl PanelWindow {
         let b = parts.board;
         let id = parts.id;
         let selected = id == g.active;
-        let p = &b.catalog()[id];
+        let p = b.policy(id);
         let h = &s.header;
         let drag = p.movable && p.drag;
         let t = b.theme();
@@ -178,7 +179,7 @@ impl PanelWindow {
     fn header(&self, g: &Group, parts: Parts, s: &PanelStyle) -> AnyElement {
         let (b, id) = (parts.board, parts.id);
         let t = b.theme();
-        let p = &b.catalog()[id];
+        let p = b.policy(id);
         let h = &s.header;
         let area = strip(g, s);
         let mut bar = div()
@@ -194,7 +195,7 @@ impl PanelWindow {
             let style = if tab == id {
                 s.clone()
             } else {
-                b.appearance().resolve(g, tab)
+                b.style(g, tab)
             };
             if i > 0 {
                 bar = bar.child(div().flex_shrink_0().w(px(h.tab_gap)))

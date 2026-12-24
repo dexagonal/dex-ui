@@ -1,4 +1,29 @@
-import { check, groups, split, stack, walk, type Node, type Surface, type Zone } from './model.js'
+import {
+  check,
+  groups,
+  owner,
+  split,
+  type Layout,
+  stack,
+  walk,
+  type Node,
+  type Surface,
+  type Zone,
+} from './model.js'
+
+export function focus(s: Layout, id: string) {
+  const w = owner(s, id)
+  const g = groups(w.root).find((g) => g.tabs.includes(id))
+  if (g) g.active = id
+  else
+    w.floats.push(
+      ...w.floats.splice(
+        w.floats.findIndex((f) => f.id === id),
+        1,
+      ),
+    )
+  s.focus = id
+}
 
 function cut(n: Node | null, id: string): Node | null {
   if (!n) return null

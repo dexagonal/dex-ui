@@ -1,6 +1,6 @@
 import { apply } from './command.js'
-import { check, type Catalog, type Command, type Layout } from './model.js'
-import { validate } from './validate.js'
+import { check, sourceId, type Catalog, type Command, type Layout, type Axis } from './model.js'
+import { validate, checkAddedCopies } from './validate.js'
 
 function freeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -13,6 +13,8 @@ export interface Change {
   layout: Layout
   revision: number
   reason: Command['type'] | 'undo' | 'redo' | 'policy'
+  /** Immediate view that was split or cloned. Omitted on restore and history traversal. */
+  copiedFrom?: string
 }
 export type Listener = (event: Change) => void
 
@@ -31,6 +33,7 @@ export class PanelStore {
     private readonly capacity = 32,
   ) {
     validate(initial, policies)
+    checkAddedCopies(initial, policies)
     this.state = freeze(structuredClone(initial))
     this.rules = freeze(structuredClone(policies))
   }
@@ -39,6 +42,23 @@ export class PanelStore {
   }
   get catalog() {
     return this.rules
+  }
+  source(id: string) {
+    return sourceId(this.state, id)
+  }
+  policy(id: string) {
+    return this.rules[this.source(id)]
+  }
+  split(id: string, axis: Axis) {
+    this.dispatch({ type: 'split', id, axis })
+    return this.state.focus
+  }
+  clone(id: string) {
+    this.dispatch({ type: 'clone', id })
+    return this.state.focus
+  }
+  closeCopy(id: string) {
+    this.dispatch({ type: 'closeCopy', id })
   }
   get revision() {
     return this.serial
@@ -69,7 +89,7 @@ export class PanelStore {
       if (this.undoStack.length > this.capacity) this.undoStack.shift()
       this.redoStack = []
     }
-    this.notify(next, cmd.type)
+    this.notify(next, cmd.type, cmd.type === 'split' || cmd.type === 'clone' ? cmd.id : undefined)
   }
   configure(policy: Catalog) {
     validate(this.state, policy)
@@ -89,9 +109,9 @@ export class PanelStore {
     to.push(this.state)
     this.notify(next, direction)
   }
-  private notify(layout: Layout, reason: Change['reason']) {
+  private notify(layout: Layout, reason: Change['reason'], copiedFrom?: string) {
     this.state = freeze(layout)
-    const change = { layout, revision: ++this.serial, reason }
+    const change = { layout, revision: ++this.serial, reason, ...(copiedFrom && { copiedFrom }) }
     for (const fn of this.listeners) fn(change)
   }
 }

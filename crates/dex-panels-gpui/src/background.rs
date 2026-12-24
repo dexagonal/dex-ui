@@ -117,7 +117,7 @@ impl PanelWindow {
         };
         #[cfg(feature = "shaders")]
         if let Some(worker) = &mut self.backdrop.worker {
-            content = worker.frame(scene, bounds, a, time, fps);
+            content = worker.frame(scene, bounds, |g| b.style(g, &g.active), time, fps);
             if worker.failed() {
                 fps = if custom.is_some() { a.fps } else { 0 }
             }

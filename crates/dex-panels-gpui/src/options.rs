@@ -54,6 +54,10 @@ pub enum Action {
     NextPane,
     Move,
     Resize,
+    SplitRight,
+    SplitBelow,
+    Clone,
+    CloseCopy,
     Float,
     Extract,
     Gather,
@@ -62,13 +66,17 @@ pub enum Action {
     Menu,
     Keys,
 }
-pub const ACTIONS: [Action; 13] = [
+pub const ACTIONS: [Action; 17] = [
     Action::Previous,
     Action::Next,
     Action::PreviousPane,
     Action::NextPane,
     Action::Move,
     Action::Resize,
+    Action::SplitRight,
+    Action::SplitBelow,
+    Action::Clone,
+    Action::CloseCopy,
     Action::Float,
     Action::Extract,
     Action::Gather,
@@ -87,6 +95,10 @@ impl Action {
             Self::NextPane => "Next pane",
             Self::Move => "Move panel",
             Self::Resize => "Resize panels",
+            Self::SplitRight => "Split right",
+            Self::SplitBelow => "Split below",
+            Self::Clone => "Clone as tab",
+            Self::CloseCopy => "Close copy",
             Self::Float => "Float or dock",
             Self::Extract => "Open in new window",
             Self::Gather => "Gather windows",
@@ -104,6 +116,10 @@ impl Action {
             Self::NextPane => "nextPane",
             Self::Move => "move",
             Self::Resize => "resize",
+            Self::SplitRight => "splitRight",
+            Self::SplitBelow => "splitBelow",
+            Self::Clone => "clone",
+            Self::CloseCopy => "closeCopy",
             Self::Float => "floating",
             Self::Extract => "extract",
             Self::Gather => "gather",
@@ -119,7 +135,8 @@ pub fn default_shortcuts() -> Keymap {
     ACTIONS
         .into_iter()
         .zip([
-            "left", "right", "up", "down", "m", "r", "f", "w", "g", "z", "y", "p", "k",
+            "left", "right", "up", "down", "m", "r", "l", "d", "c", "x", "f", "w", "g", "z", "y",
+            "p", "k",
         ])
         .map(|(action, key)| (action.id().to_owned(), format!("alt-shift-{key}")))
         .collect()
@@ -169,7 +186,10 @@ pub fn valid_shortcuts(keys: &Keymap) -> bool {
 
 /// The content factory owns panel state. It may return a clone of a long-lived GPUI entity.
 pub struct PanelFrame {
+    /// Unique instance. Use this key for local view state.
     pub id: String,
+    /// Registered panel supplying this view's content and policy.
+    pub source: String,
     pub window: String,
     pub body: Rect,
     pub theme: Theme,

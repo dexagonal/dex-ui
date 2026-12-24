@@ -60,6 +60,8 @@ struct SignalLab: View {
         ]
         let panels = ids.indices.map { index in
             var policy = PanelPolicy()
+            policy.split = true
+            policy.clone = true
             if index == 0 || index == 3 { policy.minWidth = 196 }
             return Panel(ids[index], title: Copy.panels[index], icon: icons[index], policy: policy)
         }

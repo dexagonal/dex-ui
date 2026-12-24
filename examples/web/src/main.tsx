@@ -113,7 +113,9 @@ function Header({
           {store.layout.windows.length > 1 &&
             action('gather', text.gather, () => host.current?.invoke('gather'))}
           <i />
-          {action('security', text.policies, () => settings.current?.open(store.layout.focus))}
+          {action('security', text.policies, () =>
+            settings.current?.open(store.source(store.layout.focus)),
+          )}
           {action('keyboard', text.keys, () => host.current?.showShortcuts())}
           {action('palette', text[nextStyle[preset]], changeStyle)}
           {action('brush', text.appearance, edit)}
@@ -149,7 +151,7 @@ function App() {
       panels: views,
       allowTearOff: (id) => tearOffRules.current[id] !== false,
       title: text.title + ' · ' + text.lab,
-      order: order(),
+      order: order(store.layout),
       keymap: bindings(),
       onKeymap: (keys) => save('keys', keys),
       onOrder: (ids, window) => {
@@ -193,7 +195,7 @@ function App() {
         {design.editing && (
           <AppearanceEditor
             {...design.editor}
-            focus={store.layout.focus}
+            focus={store.source(store.layout.focus)}
             select={(id) => host.current?.select(id, false)}
             close={toggleEditor}
           />
@@ -207,6 +209,7 @@ function App() {
         <span>
           <Icon name="windows" size={15} />
           {Object.keys(views).length +
+            Object.keys(store.layout.copies ?? {}).length +
             ' ' +
             text.panels +
             ' · ' +

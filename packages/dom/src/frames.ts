@@ -55,7 +55,12 @@ export class Frames {
     for (const g of s.projection.groups) {
       if (g.tabs.length !== 1) return false
       const f = this.frames.get(g.active)!
-      const next = resolveAppearance(s.host.appearance, g, g.active, s.host.view(g.active).appearance)
+      const next = resolveAppearance(
+        s.host.appearance,
+        g,
+        s.host.store.source(g.active),
+        s.host.view(g.active).appearance,
+      )
       if (!f.style.material || !next.material || !sameFrame(f.style, next)) return false
       changes.push({ f, material: next.material })
     }

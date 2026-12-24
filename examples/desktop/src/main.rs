@@ -67,8 +67,18 @@ fn run(cx: &mut App) {
     options.tear_off_disabled = config.tear_off_disabled;
     options.presets = data::presets();
     options.appearances = appearance::presets();
-    options.on_change = Rc::new(move |b| files.remember(b));
-    let store = PanelStore::new(config.layout, config.policies).expect("validated workspace");
+    let editors = model.editors.clone();
+    options.on_change = Rc::new(move |b| {
+        editors
+            .borrow_mut()
+            .retain(|id, _| id == "notes" || b.layout().copies.contains_key(id));
+        files.remember(b);
+    });
+    // Load views under the host's limits, then apply user preferences to future edits.
+    let mut store = PanelStore::new(config.layout, data::catalog()).expect("validated workspace");
+    store
+        .configure(config.policies)
+        .expect("validated policies");
     let panels = Panels::open_with(
         store,
         options,

@@ -71,13 +71,16 @@ import '@dexagonal/panels-dom/style.css'
 import {Panels} from '@dexagonal/panels-react'
 import {createRoot} from 'react-dom/client'
 const layout = workspace(split('x', 0.6, stack('first'), stack('second')))
-const store = new PanelStore(layout, {first: {}, second: {transfer: false}})
+const store = new PanelStore(layout, {first: {split: true, clone: true}, second: {transfer: false}})
+const right = store.split('first', 'x')
+const tab = store.clone(right)
+store.closeCopy(tab)
 const names = {first: {title: 'First'}, second: {title: 'Second'}}
 const options = {panels: names, allowWindows: false}
 const appearance:Appearance={background:shaderBackground(),defaults:{material:{type:'glass'},shape:{type:'continuous'}},panels:{second:{header:{position:'bottom'}}}}
 const handle = {current:null as PanelWorkspace | null}
 createRoot(document.body).render(
-  <Panels ref={handle} options={options} store={store} appearance={appearance} components={{Tab:({label})=><strong>{label}</strong>}}>{id => <p>{id}</p>}</Panels>
+  <Panels ref={handle} options={options} store={store} appearance={appearance} components={{Tab:({label})=><strong>{label}</strong>}}>{(source, id) => <p data-view={id}>{source}</p>}</Panels>
 )`,
   )
   execFileSync(
